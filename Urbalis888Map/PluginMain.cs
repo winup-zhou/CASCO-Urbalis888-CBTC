@@ -824,7 +824,7 @@ namespace Urbalis888.Map
             if (!psdStateKnown)
             {
                 // PSD 状态未知只用于提示图标，不参与 PSD 未锁闭 EB
-                PsdStatusUnknown = OBCULevel >= 2
+                PsdStatusUnknown = OBCULevel >= 2 && Localised && TrainScreeningDone && RadioAvailable
                                    && IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
                 PsdOpen = false;
                 return;

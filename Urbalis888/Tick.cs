@@ -521,9 +521,9 @@ namespace Urbalis888 {
 
             // 显示出发与屏蔽门信息
             var commHealthy = radioNow && !UrbalisState.RadioFailure;
-            // PSD 状态只有在具备通信时才对车载有效。
+            // PSD 状态只有在通信有效、已定位且已完成筛选时才对车载有效。
             UrbalisState.PlatformDoorOpen = mapPlugin != null && mapPlugin.PsdOpen
-                                            && deviceCapability == DeviceCapability.Full && commHealthy;
+                                            && UrbalisState.IdentityAvailable;
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
                                  && !StationManager.NextStation.Pass;
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
@@ -1207,7 +1207,7 @@ namespace Urbalis888 {
             {
                 UrbalisState.EbState = 2;
             }
-            else if (localised && deviceCapability != DeviceCapability.None
+            else if (UrbalisState.IdentityAvailable
                      && signalMode == OperationLevel.CBTC
                      && mapPlugin?.PsdStatusUnknown == true)
             {
