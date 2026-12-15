@@ -189,6 +189,10 @@ namespace Urbalis888
 
         /// <summary>轨旁是否已完成列车头尾筛选（CBTC 升级前置条件）。</summary>
         public static bool TrainScreeningDone { get; set; }
+        /// <summary>列车已完成识别（定位、头尾筛选、无线通信均有效）。</summary>
+        public static bool IdentityAvailable { get; set; }
+        /// <summary>当前 CM/AM 可用（已定位、有有效移动授权）。</summary>
+        public static bool CmAmAvailable { get; set; }
 
         // ── BM 请求 ─────────────────────────────────────────────────────
         /// <summary>司机按下了 BM 按钮，正在等待「强制 / 非强制」选择。</summary>
@@ -329,6 +333,8 @@ namespace Urbalis888
             Localised = false;
             RadioAvailable = false;
             TrainScreeningDone = false;
+            IdentityAvailable = false;
+            CmAmAvailable = false;
             BMRequestPending = false;
             BMForced = false;
             BMActive = false;

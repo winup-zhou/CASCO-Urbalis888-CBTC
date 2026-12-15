@@ -43,6 +43,7 @@ namespace Urbalis888
                 {
                     ebState = EbState.None;
                     signalMode = OperationLevel.IXL;
+                    driveMode = DrivingMode.RM;
                     RMstatus = true;
                     UrbalisState.RadioFailure = false;
                     FixIncompatibleModes();

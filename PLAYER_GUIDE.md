@@ -387,7 +387,6 @@ file = UrbalisWayside.json
   "vehicle": {
     "deviceCapability": 2,
     "doorMode": 1,
-    "initialLevel": 0,
     "destination": 1,
     "trainNumber": 1001
   },
@@ -401,7 +400,8 @@ file = UrbalisWayside.json
   "signalSpecialIndex": 3,
   "signalApproachDistance": 1000,
   "radioZones": [
-    { "start": 0, "end": 8000 }
+    { "start": 0, "end": 3000 },
+    { "start": 3200, "end": 8000 }
   ],
   "alwaysLitZones": [
     { "start": 0, "end": 100 }
@@ -471,7 +471,7 @@ file = UrbalisWayside.json
 - `vehicle`：本线初始 OBCU 设定：
   - `deviceCapability`：0 无设备，1 仅点式 BM，2 完整 CBTC/通信能力；
   - `doorMode`：1 MM，2 AM，3 AA；
-  - `initialLevel`：0 IXL，1 BM，2 CBTC，只在场景开始时应用一次；
+- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC；省略时默认 2（CM-CBTC），只在场景开始时应用一次；
   - `destination` / `trainNumber`：目的地和车次号。
 - `territory`：单个 CBTC 区域 `{ start, end }`；如果要配置不连续区域，可改用：
 
@@ -487,7 +487,7 @@ file = UrbalisWayside.json
 - `signalCancelIndex`：CBTC 灭灯使用的信号索引；
 - `signalLightingScheme`：`Dark`、`LitApproachDark`、`Lit` 或 `LitSpecial`；
 - `signalSpecialIndex`、`signalApproachDistance`：特殊灯位索引和信号接近点灯距离；
-- `radioZones` / `alwaysLitZones`：无线覆盖和常点灯区段，数组为空表示全线/无区段；
+- `radioZones` / `alwaysLitZones`：无线覆盖和常点灯区段，数组为空表示全线/无区段；可配置多个不连续的区间；
 - `permanentSpeedLimits` / `temporarySpeedLimits`：永久和临时限速；
 - `protectionPoints`：带开放时间的防护点；
 - `stations`：每站一项，支持完整字段：

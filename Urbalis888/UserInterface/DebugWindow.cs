@@ -909,6 +909,15 @@ namespace Urbalis888
             y = DrawInfoPanel(g, x, y, width, "主要设备状态", status, Math.Min(height * 0.20f, 145f));
             if (y >= top + height - 30) return;
 
+            var panelLines = new[]
+            {
+                "RM[" + Config.PanelRM + "]=" + Urbalis888Ats.PanelRMOutput
+                + "   ATO[" + Config.PanelATO + "]=" + Urbalis888Ats.PanelATOOutput
+                + "   CBTC[" + Config.PanelCBTC + "]=" + Urbalis888Ats.PanelCBTCOutput,
+            };
+            y = DrawInfoPanel(g, x, y, width, "原版 panel 输出", panelLines, 60f);
+            if (y >= top + height - 30) return;
+
             var zc = new List<string>();
             if (Urbalis888Ats.mapPlugin != null)
             {
@@ -940,7 +949,7 @@ namespace Urbalis888
             }
             preLines.Add("BVE 先行列车位置: " + Fmt(Urbalis888Ats.Scenario?.SectionManager?.PreTrainLocation ?? double.NaN));
             if (preLines.Count == 0) preLines.Add("无前车信息");
-            y = DrawInfoPanel(g, x, y, width, "前车信息", preLines.ToArray(), Math.Min(height * 0.17f, 120f));
+            y = DrawInfoPanel(g, x, y, width, "前车信息", preLines.ToArray(), Math.Min(height * 0.11f, 75f));
             if (y >= top + height - 30) return;
 
             var st = StationManager.NextStation;
@@ -953,7 +962,7 @@ namespace Urbalis888
                 "计划发车: " + TimeText(st.DepartureTime) + "   进路开放: " + TimeText(st.RouteOpenTime),
                 "ATB: " + st.ATBtype + "   扣车: " + (Urbalis888Ats.mapPlugin?.TrainHold == true ? "是" : "否"),
             };
-            y = DrawInfoPanel(g, x, y, width, "站台信息", stationLines.ToArray(), Math.Min(height * 0.24f, 175f));
+            y = DrawInfoPanel(g, x, y, width, "站台信息", stationLines.ToArray(), Math.Min(height * 0.20f, 135f));
 
             // 信号机面板占据剩余高度
             var remain = Math.Max(54f, top + height - y);

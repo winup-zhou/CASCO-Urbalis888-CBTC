@@ -251,7 +251,6 @@ namespace Urbalis888 {
                     recommendSpeed = -10;
                     targetDistance = -10;
                     targetSpeed = -10;
-                    driveMode = DrivingMode.RM;
                     break;
                 case OperationLevel.BM:
                     // BM（点式）
@@ -415,6 +414,8 @@ namespace Urbalis888 {
             UrbalisState.Sync(signalMode, driveMode, doorMode, localised);
             UrbalisState.DeviceCapability = deviceCapability;
             UrbalisState.RadioAvailable = radioNow;
+            UrbalisState.IdentityAvailable = localised && UrbalisState.TrainScreeningDone
+                                             && UrbalisState.CommunicationHealthy;
             UrbalisState.BMActive = BMstatus;
             UrbalisState.BMForced = BMforced;
             // 定位且具备有效移动授权后才提示 CM/AM 可用
@@ -429,6 +430,8 @@ namespace Urbalis888 {
                             || (stoppingEndpoint != null
                                 && stoppingEndpoint.Location > location + 0.01
                                 && stoppingEndpoint.Location < Config.LessInf - 1))));
+            UrbalisState.CmAmAvailable = localised && deviceCapability != DeviceCapability.None
+                                         && hasValidMovementAuthority;
             if (localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
                 && hasValidMovementAuthority)
             {
@@ -870,10 +873,21 @@ namespace Urbalis888 {
                     handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
                     recommendSpeed_on_dmi = 0;
                     recommendSpeed = -10;
-                    ebSpeed = 0;
+                    ebSpeed = 3;
                     targetSpeed = 0;
                     targetDistance = -10;
                 }
+            }
+
+            // 未完成识别（未定位、未筛选或通信无效）时，即使处于 CM-CBTC，
+            // 也按 EB 干预速度 3 km/h、推荐速度 0 显示限速。
+            if (!UrbalisState.IdentityAvailable && driveMode < DrivingMode.RM)
+            {
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = -10;
+                ebSpeed = 3;
+                targetSpeed = 0;
+                targetDistance = -10;
             }
 
             if (doorOpen)
@@ -922,15 +936,20 @@ namespace Urbalis888 {
             {
                 UrbalisState.RecommendSpeedKmh = -1;
             }
-
-            // M10 优先级（从上到下）：RM 未定位 > RM 已定位 > 跳停 > 其它
-            if (!localised || deviceCapability == DeviceCapability.None
-                || UrbalisState.RMRMode || driveMode == DrivingMode.RM
-                || signalMode == OperationLevel.IXL)
+            if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM && !UrbalisState.IdentityAvailable)
             {
-                UrbalisState.SpecialState = localised
-                    ? SpecialStateKind.RmLocalised
-                    : SpecialStateKind.RmUnlocalised;
+                UrbalisState.RecommendSpeedKmh = 0;
+            }
+
+            // M10：定位显示在 CM/AM 可用前显示；CM/AM 可用后不再显示定位图标。
+            // 未定位时显示未定位帧，已定位但 CM/AM 不可用时显示定位帧。
+            if (!localised || deviceCapability == DeviceCapability.None)
+            {
+                UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
+            }
+            else if (!UrbalisState.CmAmAvailable)
+            {
+                UrbalisState.SpecialState = SpecialStateKind.RmLocalised;
             }
             else if (signalMode == OperationLevel.CBTC
                      && StationManager.ShouldShowPassIndicator(location, GetTrainLength()))
@@ -1190,12 +1209,15 @@ namespace Urbalis888 {
             }
             // Urbalis 按钮灯（RM / BM / ATB / ATO启动）
             // 只保留三个真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
-            WritePanel(panel, Config.PanelRM, UrbalisState.RMButtonLit ? 1 : 0);
             // ATO 启动按钮：不可用熄灭，可用但未接通闪烁，已接通常亮
             var atoAvailable = ATO.IsAvailable();
             var atoBlinking = atoAvailable && !UrbalisState.ATOActive && time % 1000 < 500;
-            WritePanel(panel, Config.PanelATO, UrbalisState.ATOActive || atoBlinking ? 1 : 0);
-            WritePanel(panel, Config.PanelCBTC, UrbalisState.Level == OperationLevel.CBTC ? 1 : 0);
+            PanelRMOutput = UrbalisState.RMButtonLit ? 1 : 0;
+            PanelATOOutput = UrbalisState.ATOActive || atoBlinking ? 1 : 0;
+            PanelCBTCOutput = UrbalisState.Level == OperationLevel.CBTC ? 1 : 0;
+            WritePanel(panel, Config.PanelRM, PanelRMOutput);
+            WritePanel(panel, Config.PanelATO, PanelATOOutput);
+            WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);
 
             SetEnabled(ButtonIds.Up, upbuttonClickable);
             SetEnabled(ButtonIds.Down, downbuttonClickable);

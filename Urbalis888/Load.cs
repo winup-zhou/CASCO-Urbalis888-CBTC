@@ -74,6 +74,10 @@ namespace Urbalis888
         public static bool RMsel = false;
         public static bool BMsel = false;
         public static int BMselStartTime = 0;
+        /// <summary>最近一次写入 BVE AtsPanelArray 的原版面板输出值，供调试窗口检查。</summary>
+        public static int PanelRMOutput = 0;
+        public static int PanelATOOutput = 0;
+        public static int PanelCBTCOutput = 0;
 
         /// <summary>是否选择了强制 BM（强制=红色 AM-BM，非强制=闪烁）。</summary>
         public static bool BMforced = false;
@@ -422,6 +426,9 @@ namespace Urbalis888
             downbuttonClickable = false;
             RMstatus = false;
             RMsel = false;
+            PanelRMOutput = 0;
+            PanelATOOutput = 0;
+            PanelCBTCOutput = 0;
             Touch = false;
             destination = 0;
             trainNumber = 0;
@@ -923,7 +930,7 @@ namespace Urbalis888
             if (!localised) signalMode = OperationLevel.IXL;                              // 未定位 → IXL
 
             if (signalMode > OperationLevel.IXL && driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;         // 有信号就至少 CM
-            if (signalMode == OperationLevel.IXL && driveMode != DrivingMode.RM) driveMode = DrivingMode.RM;        // 没信号就得是 RM
+            // IXL 不再自动切入 RM；进入 RM 必须由司机手动按 RM 按钮。
         }
 
         // ───────────────────────────── 工具 ─────────────────────────────

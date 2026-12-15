@@ -606,7 +606,7 @@ namespace Urbalis888.Display
             }
 
             var doorFrame = 3;
-            if ((int)UrbalisState.Driving < (int)DrivingMode.RM)
+            if (UrbalisState.Driving != DrivingMode.EUM)
             {
                 doorFrame = (int)UrbalisState.Door - 1;
                 if (doorFrame < 0 || doorFrame > 2) doorFrame = 3;
@@ -614,42 +614,58 @@ namespace Urbalis888.Display
             // M1：AM > CM > RMF/RMR/RM2 > ATC切除 > 其它
             var modeFrame = UrbalisState.RMRMode ? (int)DrivingMode.RM : (int)UrbalisState.Driving;
             if (modeFrame < 0 || modeFrame > 3) modeFrame = 3;
-            // M2：已选择RM > CM/AM后备(BM) > CM/AM-CBTC
-            var levelFrame = (UrbalisState.RMRMode || UrbalisState.Driving == DrivingMode.RM)
-                ? (int)OperationLevel.IXL
-                : UrbalisState.Level == OperationLevel.BM
-                    ? (int)OperationLevel.BM
-                    : UrbalisState.Level == OperationLevel.CBTC
-                        ? (int)OperationLevel.CBTC
-                        : 3;
+            // M2：显示当前控制级别；RM 只是驾驶模式，不再用来推断 IXL
+            var levelFrame = UrbalisState.Level == OperationLevel.BM
+                ? (int)OperationLevel.BM
+                : UrbalisState.Level == OperationLevel.CBTC
+                    ? (int)OperationLevel.CBTC
+                    : (int)OperationLevel.IXL;
             // M4：已定位且有设备能力时由 StopWindow 状态控制；未定位时状态本身为 None
             var m4Frame = (int)UrbalisState.StopWindow;
             // 右侧状态图标；右侧面板打开时不绘制
             if (!RightDialogOpen)
             {
-                if (!UrbalisState.OffMode)
+                if (identityAvailable)
                 {
-                    DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64, modeFrame);
-                    DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
+                    if (!UrbalisState.OffMode)
+                    {
+                        DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64, modeFrame);
+                        DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
+                    }
+                    if (UrbalisState.Driving != DrivingMode.RM)
+                    {
+                        // M3：自动折返可用时在可自动折返车站绿色闪烁，其他车站不显示
+                        if (UrbalisState.AutoTurnbackAvailable
+                            && Urbalis888Ats.time % 1000 < 500)
+                            DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
+                    }
+                    DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
+                    DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
+                    DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64, (int)UrbalisState.DepartureIndication);
+                    DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, UrbalisState.EbState);
+                    DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
+                        UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
+                    DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
+                        (int)UrbalisState.SpecialState);
                 }
-                if (UrbalisState.Driving != DrivingMode.RM)
+                else
                 {
-                    // M3：自动折返可用时在可自动折返车站绿色闪烁，其他车站不显示
-                    if (UrbalisState.AutoTurnbackAvailable
-                        && Urbalis888Ats.time % 1000 < 500)
-                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
+                    // 未完成识别/定位时，M 区只允许未授权开门、无线电无效和定位显示。
+                    if (UrbalisState.DoorRelease == DoorReleaseState.Released)
+                        DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
+                    if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)
+                        DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64, 0);
+                    if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
+                        || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
+                        DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
+                            (int)UrbalisState.SpecialState);
                 }
-                DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
-                DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
-                DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
-                DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64, (int)UrbalisState.DepartureIndication);
-                DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, UrbalisState.EbState);
-                DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
-                    UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
+                // 门模式显示的是门模式开关位置，只要不是 EUM 就一直显示。
+                if (UrbalisState.Driving != DrivingMode.EUM)
+                    DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
                 // 司机室激活状态图标与下方翻页按钮同中心线
                 DrawFrame(dc, "C5.png",
                     DmiLayout.UpButtonRect.X + DmiLayout.UpButtonRect.Width / 2f - 16.5f, 400, 64, 64, 2);
-                DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64, (int)UrbalisState.SpecialState);
             }
 
             // 牵引/制动状态始终显示；未接通状态退回惰行帧，避免隐藏 C1

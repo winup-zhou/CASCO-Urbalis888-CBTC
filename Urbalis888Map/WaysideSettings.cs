@@ -73,7 +73,8 @@ namespace Urbalis888.Map
     {
         public int DeviceCapability = -1;
         public int DoorMode = -1;
-        public int InitialLevel = -1;
+        /// <summary>场景开始时默认进入 CM-CBTC；显式设置为 0/1 才以 IXL/BM 开始。</summary>
+        public int InitialLevel = 2;
         public int Destination = -1;
         public int TrainNumber = -1;
     }
@@ -157,7 +158,7 @@ namespace Urbalis888.Map
                 {
                     Vehicle.DeviceCapability = document.Vehicle.DeviceCapability ?? -1;
                     Vehicle.DoorMode = document.Vehicle.DoorMode ?? -1;
-                    Vehicle.InitialLevel = document.Vehicle.InitialLevel ?? -1;
+                    Vehicle.InitialLevel = document.Vehicle.InitialLevel ?? 2;
                     Vehicle.Destination = document.Vehicle.Destination ?? -1;
                     Vehicle.TrainNumber = document.Vehicle.TrainNumber ?? -1;
                 }
@@ -201,6 +202,9 @@ namespace Urbalis888.Map
                 TerritoryEnd = Territories[Territories.Count - 1].End;
                 AddRanges(document.RadioZones, RadioZones);
                 AddRanges(document.AlwaysLitZones, AlwaysLitZones);
+                // 保留区间之间的空隙；连续/重叠区间合并，支持不连续无线覆盖区。
+                MergeRanges(RadioZones);
+                MergeRanges(AlwaysLitZones);
 
                 AddSpeedLimits(document.PermanentSpeedLimits, false);
                 AddSpeedLimits(document.TemporarySpeedLimits, true);
@@ -323,7 +327,8 @@ namespace Urbalis888.Map
                 }
 
                 MapLog.Write($"Wayside: stations={Stations.Count}, speedLimits={SpeedLimits.Count}, "
-                             + $"protectionPoints={ProtectionPoints.Count}");
+                             + $"protectionPoints={ProtectionPoints.Count}, "
+                             + $"radioZones={RadioZones.Count}, alwaysLitZones={AlwaysLitZones.Count}");
             }
             catch (Exception ex)
             {
