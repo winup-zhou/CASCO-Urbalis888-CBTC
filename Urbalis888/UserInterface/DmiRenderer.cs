@@ -595,7 +595,8 @@ namespace Urbalis888.Display
             // 车次号/目的地也必须完成定位、筛选且通信有效后才显示。
             var vehicleInfoAvailable = identityAvailable;
             // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
-            var cbtcStopPlaceholder = UrbalisState.Level == OperationLevel.CBTC
+            var cbtcStopPlaceholder = stationInfoAvailable
+                                      && UrbalisState.Level == OperationLevel.CBTC
                                       && StationManager.Stopped
                                       && !UrbalisState.ShowDepartureCountdown;
             DrawStationNameCentered(dc,
