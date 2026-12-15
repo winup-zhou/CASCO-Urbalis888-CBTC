@@ -415,6 +415,9 @@ namespace Urbalis888 {
             UrbalisState.RadioAvailable = radioNow;
             UrbalisState.IdentityAvailable = localised && UrbalisState.TrainScreeningDone
                                              && UrbalisState.CommunicationHealthy;
+            UrbalisState.CommunicationBm = signalMode == OperationLevel.BM
+                                           && deviceCapability == DeviceCapability.Full
+                                           && radioNow && !UrbalisState.RadioFailure;
             UrbalisState.BMActive = BMstatus;
             UrbalisState.BMForced = BMforced;
             // 定位且具备有效移动授权后才提示 CM/AM 可用
@@ -507,7 +510,8 @@ namespace Urbalis888 {
                                  && !StationManager.NextStation.Pass;
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
             var holdIndication = mapPlugin?.TrainHold == true;
-            if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy) {
+            if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy
+                && !UrbalisState.CommunicationBm) {
                 if (state.Speed == 0 && atStopPosition) {
                     // M6 优先级（从上到下）：请求关门 > 允许发车 > 扣车/等待 > 其它
                     var closeRequestActive = StationManager.NextStation.CloseRequestTime > 0

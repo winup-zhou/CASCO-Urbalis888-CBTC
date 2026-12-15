@@ -590,8 +590,17 @@ namespace Urbalis888.Display
             var commHealthy = UrbalisState.CommunicationHealthy;
             var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
             var identityAvailable = identified && commHealthy;
-            DrawStationNameCentered(dc, identityAvailable ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
-            DrawStationNameCentered(dc, identityAvailable ? Urbalis888Ats.destination : 0, topCol2, 39);
+            // 通信 BM 不显示轨旁站点计划信息；下一站/终点站保持 ---。
+            var stationInfoAvailable = identityAvailable && !UrbalisState.CommunicationBm;
+            // 车次号/目的地属于列车识别信息，在通信 BM 下仍然显示。
+            var vehicleInfoAvailable = commHealthy && UrbalisState.Localised;
+            // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
+            var cbtcStopPlaceholder = UrbalisState.Level == OperationLevel.CBTC
+                                      && StationManager.Stopped
+                                      && !UrbalisState.ShowDepartureCountdown;
+            DrawStationNameCentered(dc,
+                stationInfoAvailable && !cbtcStopPlaceholder ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
+            DrawStationNameCentered(dc, stationInfoAvailable ? Urbalis888Ats.destination : 0, topCol2, 39);
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
             {
                 var depTop = TimeSpan.FromMilliseconds(StationManager.NextStation.DepartureTime);
@@ -599,9 +608,13 @@ namespace Urbalis888.Display
                     string.Format("{0:D2}:{1:D2}:{2:D2}", (int)depTop.TotalHours % 24, depTop.Minutes, depTop.Seconds),
                     topCol3, 37, 20, White);
             }
+            else if (!RightDialogOpen && cbtcStopPlaceholder)
+            {
+                DrawTextCenter(dc, "--:--:--", topCol3, 37, 20, White);
+            }
             if (!RightDialogOpen)
             {
-                var rightDestination = identityAvailable ? GetStationName(Urbalis888Ats.destination) : "---";
+                var rightDestination = vehicleInfoAvailable ? GetStationName(Urbalis888Ats.destination) : "---";
                 DrawTextCentered(dc, rightDestination, DmiLayout.TopDestinationCenter, 20, 20, White);
             }
 
@@ -779,8 +792,7 @@ namespace Urbalis888.Display
             // 车次 / 日期时间
             if (!RightDialogOpen)
             {
-                var serviceNumber = UrbalisState.Localised && UrbalisState.TrainScreeningDone
-                                    && UrbalisState.CommunicationHealthy
+                var serviceNumber = UrbalisState.Localised && UrbalisState.CommunicationHealthy
                                     && Urbalis888Ats.trainNumber > 0
                     ? Urbalis888Ats.trainNumber.ToString("D4")
                     : "---";

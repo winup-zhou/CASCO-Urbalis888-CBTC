@@ -193,6 +193,8 @@ namespace Urbalis888
         public static bool IdentityAvailable { get; set; }
         /// <summary>当前 CM/AM 可用（已定位、有有效移动授权）。</summary>
         public static bool CmAmAvailable { get; set; }
+        /// <summary>当前为通信 BM（BM 且具备完整无线通信）。</summary>
+        public static bool CommunicationBm { get; set; }
 
         // ── BM 请求 ─────────────────────────────────────────────────────
         /// <summary>司机按下了 BM 按钮，正在等待「强制 / 非强制」选择。</summary>
@@ -287,9 +289,10 @@ namespace Urbalis888
             get
             {
                 var station = StationManager.NextStation;
-                return CommunicationHealthy
-                       && Level > OperationLevel.IXL
-                       && Localised
+        return CommunicationHealthy
+               && Level > OperationLevel.IXL
+               && !CommunicationBm
+               && Localised
                        && TrainScreeningDone
                        && !RMRMode
                        && !station.Pass
@@ -336,6 +339,7 @@ namespace Urbalis888
             TrainScreeningDone = false;
             IdentityAvailable = false;
             CmAmAvailable = false;
+            CommunicationBm = false;
             BMRequestPending = false;
             BMForced = false;
             BMActive = false;
