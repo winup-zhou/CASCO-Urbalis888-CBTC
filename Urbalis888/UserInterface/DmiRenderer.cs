@@ -592,8 +592,8 @@ namespace Urbalis888.Display
             var identityAvailable = identified && commHealthy;
             // 通信 BM 不显示轨旁站点计划信息；下一站/终点站保持 ---。
             var stationInfoAvailable = identityAvailable && !UrbalisState.CommunicationBm;
-            // 车次号/目的地依赖通信：无通信时始终显示 ---；通信 BM / CBTC 下显示。
-            var vehicleInfoAvailable = commHealthy && UrbalisState.Level > OperationLevel.IXL;
+            // 车次号/目的地也必须完成定位、筛选且通信有效后才显示。
+            var vehicleInfoAvailable = identityAvailable;
             // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
             var cbtcStopPlaceholder = UrbalisState.Level == OperationLevel.CBTC
                                       && StationManager.Stopped
@@ -792,7 +792,7 @@ namespace Urbalis888.Display
             // 车次 / 日期时间
             if (!RightDialogOpen)
             {
-                var serviceNumber = UrbalisState.Level > OperationLevel.IXL
+                var serviceNumber = UrbalisState.Localised && UrbalisState.TrainScreeningDone
                                     && UrbalisState.CommunicationHealthy
                                     && Urbalis888Ats.trainNumber > 0
                     ? Urbalis888Ats.trainNumber.ToString("D4")
