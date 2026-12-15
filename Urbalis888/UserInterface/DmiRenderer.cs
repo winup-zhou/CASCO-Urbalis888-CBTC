@@ -568,10 +568,11 @@ namespace Urbalis888.Display
         {
             // 顶部静态标签（字符串，不再烤在底图里）
             // 日志框（x=75，宽 375）内三等分，各列中心为 137.5 / 262.5 / 387.5
-            const float topCol1 = 137.5f, topCol2 = 262.5f, topCol3 = 387.5f;
-            DrawTextCenter(dc, "下一站", topCol1, 5, 20, GreyText);
-            DrawTextCenter(dc, "终点站", topCol2, 5, 20, GreyText);
-            DrawTextCenter(dc, "发车时间", topCol3, 5, 20, GreyText);
+            // 按参考图定位：三列中心约为 147 / 250 / 356
+            const float topCol1 = 147f, topCol2 = 250f, topCol3 = 356f;
+            DrawTextCenter(dc, "下一站", topCol1, 8, 20, GreyText);
+            DrawTextCenter(dc, "终点站", topCol2, 8, 20, GreyText);
+            DrawTextCenter(dc, "发车时间", topCol3, 8, 20, GreyText);
 
             DrawButtons(dc);
 
@@ -589,19 +590,19 @@ namespace Urbalis888.Display
             var commHealthy = UrbalisState.CommunicationHealthy;
             var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
             var identityAvailable = identified && commHealthy;
-            DrawStationNameCentered(dc, identityAvailable ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 37);
-            DrawStationNameCentered(dc, identityAvailable ? Urbalis888Ats.destination : 0, topCol2, 37);
+            DrawStationNameCentered(dc, identityAvailable ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
+            DrawStationNameCentered(dc, identityAvailable ? Urbalis888Ats.destination : 0, topCol2, 39);
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
             {
                 var depTop = TimeSpan.FromMilliseconds(StationManager.NextStation.DepartureTime);
                 DrawTextCenter(dc,
                     string.Format("{0:D2}:{1:D2}:{2:D2}", (int)depTop.TotalHours % 24, depTop.Minutes, depTop.Seconds),
-                    387.5f, 34, 20, White);
+                    topCol3, 37, 20, White);
             }
             if (!RightDialogOpen)
             {
                 var rightDestination = identityAvailable ? GetStationName(Urbalis888Ats.destination) : "---";
-                DrawTextCentered(dc, rightDestination, DmiLayout.RightColumn2Center, 20, 20, White);
+                DrawTextCentered(dc, rightDestination, DmiLayout.TopDestinationCenter, 20, 20, White);
             }
 
             var doorFrame = 3;
@@ -764,7 +765,8 @@ namespace Urbalis888.Display
                 var crew = Urbalis888Ats.CrewID.Count > 0
                     ? string.Concat(Urbalis888Ats.CrewID)
                     : "---";
-                DrawTextCentered(dc, crew, 740, 30, 20, Black);
+                DrawTextCentered(dc, crew,
+                    DmiLayout.CrewButtonRect.X + DmiLayout.CrewButtonRect.Width / 2f, 30, 20, Black);
             }
 
             // 离站倒计时：停准、通信正常、门关闭且存在发车时间

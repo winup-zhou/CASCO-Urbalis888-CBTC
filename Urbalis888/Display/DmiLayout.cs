@@ -7,10 +7,11 @@ namespace Urbalis888.Display
     /// </summary>
     public static class DmiLayout
     {
-        // 右侧区域（表盘右侧 x=440..800）均分为三列，列宽 120
+        // 右侧区域（表盘右侧 x=440..800）：中间列/右列按参考图定位
         public const float RightColumn1Center = 500f;
-        public const float RightColumn2Center = 620f;
-        public const float RightColumn3Center = 740f;
+        public const float RightColumn2Center = 584f;
+        public const float RightColumn3Center = 718f;
+        public const float TopDestinationCenter = 615f;
 
         // 工号对话框面板：内容（显示框/CLEAR/键盘）以 x=626.5 为中心
         public static RectangleF CrewDialogRect => new RectangleF(453, 1, 347, 599);
@@ -20,7 +21,7 @@ namespace Urbalis888.Display
 
         // 主界面按钮区域
         public static RectangleF LogFrameRect => new RectangleF(75, 475, 375, 87);
-        public static RectangleF CrewButtonRect => new RectangleF(688, 3, 104, 54);
+        public static RectangleF CrewButtonRect => new RectangleF(679, 3, 104, 54);
         public static RectangleF UpButtonRect => new RectangleF(459.5f, 469, 62, 62);
         public static RectangleF DownButtonRect => new RectangleF(459.5f, 536, 62, 62);
         public static RectangleF MenuButtonRectMain => new RectangleF(528, 536, 197, 62);

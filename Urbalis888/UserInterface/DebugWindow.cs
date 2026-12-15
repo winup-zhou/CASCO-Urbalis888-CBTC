@@ -24,13 +24,15 @@ namespace Urbalis888
         private static readonly Color ColText = Color.FromArgb(232, 238, 244);
         private static readonly Color ColDim = Color.FromArgb(155, 170, 185);
         private static readonly Color ColWhite = Color.FromArgb(255, 255, 255);
-        private static readonly Color ColRed = Color.FromArgb(210, 55, 55);
-        private static readonly Color ColYellow = Color.FromArgb(255, 232, 40);
-        private static readonly Color ColGreen = Color.FromArgb(64, 215, 112);
-        private static readonly Color ColBlue = Color.FromArgb(48, 151, 230);
-        private static readonly Color ColMagenta = Color.FromArgb(205, 70, 205);
+        // ATS 附件 B.3 推荐颜色
+        private static readonly Color ColRed = Color.FromArgb(255, 0, 0);
+        private static readonly Color ColYellow = Color.FromArgb(255, 255, 0);
+        private static readonly Color ColGreen = Color.FromArgb(51, 255, 0);
+        private static readonly Color ColBlue = Color.FromArgb(33, 150, 243);
+        private static readonly Color ColPink = Color.FromArgb(224, 64, 251);
         private static readonly Color ColOrange = Color.FromArgb(240, 150, 30);
-        private static readonly Color ColSignalOff = Color.FromArgb(70, 78, 86);
+        private static readonly Color ColSignalOff = Color.FromArgb(117, 117, 117);
+        private static readonly Color ColTrainBody = Color.FromArgb(84, 112, 135);
 
         private readonly Font fontTitle = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold, GraphicsUnit.Pixel);
         private readonly Font fontPanel = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold, GraphicsUnit.Pixel);
@@ -151,6 +153,14 @@ namespace Urbalis888
             {
                 var sz = g.MeasureString(mode, fontText);
                 g.DrawString(mode, fontText, b, w - sz.Width - 12, top + 3);
+
+                // ATS B.2.1 控制模式：当前调试环境为中央控制（中控，稳定绿色圆点）
+                var controlText = "中控";
+                var controlSize = g.MeasureString(controlText, fontText);
+                var controlX = w - sz.Width - 12 - controlSize.Width - 26;
+                g.DrawString(controlText, fontText, b, controlX + 14, top + 3);
+                using (var dot = new SolidBrush(ColGreen))
+                    g.FillEllipse(dot, controlX, top + 6, 9, 9);
             }
         }
 
@@ -333,7 +343,7 @@ namespace Urbalis888
                         try { occupied = sec.SectionIndexesTrainOn != null && sec.SectionIndexesTrainOn.Count > 0; }
                         catch { }
                         var color = occupied
-                            ? (signalMode == OperationLevel.CBTC ? ColRed : ColMagenta)
+                            ? (signalMode == OperationLevel.CBTC ? ColRed : ColPink)
                             : ColBlue;
                         using (var b = new SolidBrush(color))
                             g.FillRectangle(b, x0, trackY - 4, x1 - x0 - 1, 8);
@@ -362,21 +372,7 @@ namespace Urbalis888
                 var x = X(sig.Location);
                 if (!float.IsNaN(lastSignalX) && x - lastSignalX < 14f) continue;
                 lastSignalX = x;
-                var color = SignalColor(sig.Index);
-                using (var b = new SolidBrush(color))
-                using (var p = new Pen(ColWhite, 1.2f))
-                {
-                    g.FillEllipse(b, x - 6, trackY - 32, 12, 12);
-                    g.DrawEllipse(p, x - 6, trackY - 32, 12, 12);
-                }
-                if (signalMode == OperationLevel.CBTC && sig.Index < 99)
-                {
-                    using (var p = new Pen(ColBackground, 1.8f))
-                    {
-                        g.DrawLine(p, x - 4, trackY - 30, x + 4, trackY - 22);
-                        g.DrawLine(p, x - 4, trackY - 22, x + 4, trackY - 30);
-                    }
-                }
+                DrawSignalGlyph(g, x, trackY - 26, 14, sig.Index, signalMode == OperationLevel.CBTC);
             }
 
             var stations = Urbalis888Ats.Scenario?.Map?.Stations;
@@ -431,10 +427,10 @@ namespace Urbalis888
                     g.DrawString(train.Name, fontSmall, b, x - 14, trackY + 17);
             }
 
-            // 本列车：PDF 车次窗风格（车体 + 激活端绿条 + 方向箭头 + 状态字母）
+            // 本列车：ATS 车次窗（车体 + 激活端窄条 + 方向箭头 + 状态字母）
             var selfX = X(loc);
             var selfColor = DrivingColor(UrbalisState.Driving);
-            using (var b = new SolidBrush(Color.FromArgb(130, selfColor)))
+            using (var b = new SolidBrush(ColTrainBody))
             using (var p = new Pen(ColWhite, 1f))
             {
                 g.FillRectangle(b, selfX - 28, trackY - 10, 56, 20);
@@ -442,12 +438,13 @@ namespace Urbalis888
             }
             var reverser = -99;
             try { reverser = (int)(Urbalis888Ats.AtsPlugin?.Handles?.ReverserPosition ?? 0); } catch { }
-            using (var b = new SolidBrush(ColGreen))
+            var moving = Math.Abs(Urbalis888Ats.nowSpeed) > 0.1;
+            using (var b = new SolidBrush(selfColor))
             {
                 if (reverser > 0)
                 {
                     g.FillRectangle(b, selfX + 28, trackY - 10, 3, 20);
-                    g.FillPolygon(b, new[]
+                    if (moving) g.FillPolygon(b, new[]
                     {
                         new PointF(selfX + 31, trackY - 7),
                         new PointF(selfX + 39, trackY),
@@ -457,12 +454,18 @@ namespace Urbalis888
                 else if (reverser < 0)
                 {
                     g.FillRectangle(b, selfX - 31, trackY - 10, 3, 20);
-                    g.FillPolygon(b, new[]
+                    if (moving) g.FillPolygon(b, new[]
                     {
                         new PointF(selfX - 31, trackY - 7),
                         new PointF(selfX - 39, trackY),
                         new PointF(selfX - 31, trackY + 7),
                     });
+                }
+                else
+                {
+                    // 停车且方向不确定时，两端显示激活端，不显示方向箭头
+                    g.FillRectangle(b, selfX + 28, trackY - 10, 3, 20);
+                    g.FillRectangle(b, selfX - 31, trackY - 10, 3, 20);
                 }
             }
             using (var p = new Pen(ColText, 1.2f))
@@ -495,7 +498,7 @@ namespace Urbalis888
             // 站台/速度图例
             using (var b = new SolidBrush(ColDim))
             {
-                g.DrawString("白:本车速度  黄:推荐速度  红:EB干预  橙:MA终点 | 信号:●红/黄/绿/灰(CBTC叠加X)  区段:蓝空闲/红或紫占用",
+                g.DrawString("白:本车速度  黄:推荐速度  红:EB干预  橙:MA终点 | 信号:圆=非CBTC 方+X=CBTC 红/黄/绿/灰 | 区段:蓝空闲 粉=非CBTC占用 红=CBTC占用",
                     fontSmall, b, plotLeft, rect.Bottom - 16);
             }
         }
@@ -567,7 +570,7 @@ namespace Urbalis888
                     }
                     catch { }
                     var col = occupied
-                        ? (Urbalis888Ats.signalMode == OperationLevel.CBTC ? ColRed : ColMagenta)
+                        ? (Urbalis888Ats.signalMode == OperationLevel.CBTC ? ColRed : ColPink)
                         : ColBlue;
                     using (var b = new SolidBrush(Color.FromArgb(150, col)))
                         g.FillRectangle(b, x0, trackY + 17, x1 - x0 - 1, 8);
@@ -643,9 +646,8 @@ namespace Urbalis888
                     if (!(sections[i] is Section sec)) continue;
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
                     if (sec.Location < viewStart || sec.Location > viewEnd) continue;
-                    int idx;
-                    try { idx = sec.CurrentSignalIndex; }
-                    catch { continue; }
+                    var idx = GetOriginalSignalIndex(sec);
+                    if (idx == int.MaxValue) continue;
                     signalList.Add(new SignalInfo { Location = sec.Location, Index = idx });
                 }
             }
@@ -656,13 +658,8 @@ namespace Urbalis888
                 var x = ToX(sig.Location);
                 if (!float.IsNaN(lastSignalX) && x - lastSignalX < 12f) continue;
                 lastSignalX = x;
-                var color = SignalColor(sig.Index);
-                using (var b = new SolidBrush(color))
-                using (var p = new Pen(ColText, 1f))
-                {
-                    g.FillEllipse(b, x - 5, trackY - 59, 10, 10);
-                    g.DrawEllipse(p, x - 5, trackY - 59, 10, 10);
-                }
+                DrawSignalGlyph(g, x, trackY - 54, 11, sig.Index,
+                    Urbalis888Ats.signalMode == OperationLevel.CBTC);
                 using (var p = new Pen(Color.FromArgb(100, ColDim), 1f))
                     g.DrawLine(p, x, trackY - 49, x, trackY - 7);
                 using (var b = new SolidBrush(ColDim))
@@ -974,12 +971,11 @@ namespace Urbalis888
                 foreach (var sig in signals.Take(7))
                 {
                     if (lineY > rect.Bottom - 14) break;
-                    var color = SignalColor(sig.Index);
-                    using (var sb = new SolidBrush(color))
-                        g.FillEllipse(sb, rect.X + 12, lineY + 2, 9, 9);
+                    DrawSignalGlyph(g, rect.X + 17, lineY + 7, 11, sig.Index,
+                        Urbalis888Ats.signalMode == OperationLevel.CBTC);
                     var dist = sig.Location - Urbalis888Ats.location;
-                    var text = Fmt(sig.Location) + "m  距 " + Fmt(dist) + "m  信号显示 " + sig.Index + " (" + SignalText(sig.Index) + ")";
-                    g.DrawString(text, fontSmall, b, rect.X + 28, lineY);
+                    var text = Fmt(sig.Location) + "m  距 " + Fmt(dist) + "m  " + SignalText(sig.Index);
+                    g.DrawString(text, fontSmall, b, rect.X + 30, lineY);
                     lineY += 16.5f;
                 }
                 if (signals.Count == 0)
@@ -1047,11 +1043,9 @@ namespace Urbalis888
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
                     if (sec.Location < Urbalis888Ats.location - 20) continue;
                     if (sec.Location > Urbalis888Ats.location + 1200) continue;
-                    result.Add(new SignalInfo
-                    {
-                        Location = sec.Location,
-                        Index = sec.CurrentSignalIndex,
-                    });
+                    var idx = GetOriginalSignalIndex(sec);
+                    if (idx == int.MaxValue) continue;
+                    result.Add(new SignalInfo { Location = sec.Location, Index = idx });
                 }
             }
             catch { }
@@ -1105,8 +1099,34 @@ namespace Urbalis888
         {
             if (index >= 99) return "灭灯/无";
             if (index <= 0) return "禁止";
-            if (index == 1) return "注意";
-            return "开放";
+            if (index == 1) return "开放侧向";
+            return "开放直向";
+        }
+
+        /// <summary>
+        /// ATS 附件 B.2.2 正线信号机图标：
+        /// 非 CBTC 模式为单灯圆形，CBTC 模式为带黑色交叉的方灯。
+        /// </summary>
+        private static void DrawSignalGlyph(Graphics g, float cx, float cy, float size,
+            int index, bool cbtc)
+        {
+            var color = SignalColor(index);
+            using (var b = new SolidBrush(color))
+            {
+                if (cbtc)
+                {
+                    g.FillRectangle(b, cx - size / 2f, cy - size / 2f, size, size);
+                    using (var p = new Pen(Color.Black, Math.Max(1f, size * 0.14f)))
+                    {
+                        g.DrawLine(p, cx - size / 2f, cy - size / 2f, cx + size / 2f, cy + size / 2f);
+                        g.DrawLine(p, cx + size / 2f, cy - size / 2f, cx - size / 2f, cy + size / 2f);
+                    }
+                }
+                else
+                {
+                    g.FillEllipse(b, cx - size / 2f, cy - size / 2f, size, size);
+                }
+            }
         }
 
         private static Color DrivingColor(DrivingMode mode)
