@@ -824,7 +824,8 @@ namespace Urbalis888.Map
             if (!psdStateKnown)
             {
                 // PSD 状态未知只用于提示图标，不参与 PSD 未锁闭 EB
-                PsdStatusUnknown = IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
+                PsdStatusUnknown = OBCULevel >= 2
+                                   && IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
                 PsdOpen = false;
                 return;
             }
@@ -902,7 +903,8 @@ namespace Urbalis888.Map
                     ? TimeSpan.FromMilliseconds(station.DepartureTime)
                     : TimeSpan.Zero;
 
-                TrainHold = !NextStaPass
+                TrainHold = OBCULevel >= 2
+                            && !NextStaPass
                             && SelfTrainLocation <= station.StopPosition + MapConfig.StationEndDistance
                             && IsStationHoldActive(station, CurrentTime.TotalMilliseconds);
                 return;

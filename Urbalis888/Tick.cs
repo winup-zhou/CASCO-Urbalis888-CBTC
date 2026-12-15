@@ -158,8 +158,6 @@ namespace Urbalis888 {
                     destination = mapPlugin.WaysideDestination;
                 if (mapPlugin.WaysideTrainNumber >= 0)
                     trainNumber = mapPlugin.WaysideTrainNumber;
-                UrbalisState.PlatformDoorOpen = mapPlugin.PsdOpen;
-
                 if (!waysideInitialLevelApplied && mapPlugin.WaysideInitialLevel >= 0)
                 {
                     signalMode = (OperationLevel)mapPlugin.WaysideInitialLevel;
@@ -523,10 +521,14 @@ namespace Urbalis888 {
 
             // 显示出发与屏蔽门信息
             var commHealthy = radioNow && !UrbalisState.RadioFailure;
+            // PSD 状态只有在具备通信时才对车载有效。
+            UrbalisState.PlatformDoorOpen = mapPlugin != null && mapPlugin.PsdOpen
+                                            && deviceCapability == DeviceCapability.Full && commHealthy;
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
                                  && !StationManager.NextStation.Pass;
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
-            var holdIndication = mapPlugin?.TrainHold == true;
+            // BM 模式下没有扣车概念。
+            var holdIndication = signalMode == OperationLevel.CBTC && mapPlugin?.TrainHold == true;
             if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy
                 && !UrbalisState.CommunicationBm) {
                 if (state.Speed == 0 && atStopPosition) {
@@ -937,9 +939,9 @@ namespace Urbalis888 {
             if (stationStopDisplay && (doorOpen || UrbalisState.PlatformDoorOpen))
             {
                 recommendSpeed_on_dmi = 0;
-                ebSpeed = mapPlugin?.TrainHold == true ? 0 : 3;
+                ebSpeed = holdIndication ? 0 : 3;
             }
-            else if (stationStopDisplay && mapPlugin?.TrainHold == true)
+            else if (stationStopDisplay && holdIndication)
             {
                 // 扣车时无论车门是否关闭，EB 干预速度保持 0
                 ebSpeed = 0;
@@ -1206,6 +1208,7 @@ namespace Urbalis888 {
                 UrbalisState.EbState = 2;
             }
             else if (localised && deviceCapability != DeviceCapability.None
+                     && signalMode == OperationLevel.CBTC
                      && mapPlugin?.PsdStatusUnknown == true)
             {
                 UrbalisState.EbState = 3;
