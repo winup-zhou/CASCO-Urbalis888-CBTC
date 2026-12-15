@@ -1,0 +1,105 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Urbalis888</RootNamespace>
+    <AssemblyName>CASCO_Urbalis888_Ats</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>false</UseWPF>
+    <Platforms>AnyCPU;x86;x64</Platforms>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <Deterministic>true</Deterministic>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <NoWarn>$(NoWarn);CS1591;CS0618</NoWarn>
+    <!-- 中文注释较多，统一以 UTF-8 读写 -->
+    <CodePage>65001</CodePage>
+  </PropertyGroup>
+
+  <!--
+    BVE 的安装目录。BveEX 的公共 API 依赖 BveTs.exe / Mackoy.XmlInterfaces.dll / SlimDX.dll，
+    换机器或换 BVE 版本时只需要改这两个属性（或在命令行 -p:BveInstallDir=... 覆盖）。
+  -->
+  <PropertyGroup>
+    <BveInstallDir Condition="'$(BveInstallDir)' == '' AND Exists('C:\Program Files\mackoy\BveTs6\BveTs.exe')">C:\Program Files\mackoy\BveTs6</BveInstallDir>
+    <BveInstallDir Condition="'$(BveInstallDir)' == '' AND Exists('C:\Program Files (x86)\mackoy\BveTs5\BveTs.exe')">C:\Program Files (x86)\mackoy\BveTs5</BveInstallDir>
+    <BveInstallDir Condition="'$(BveInstallDir)' == ''">C:\Program Files\mackoy\BveTs6</BveInstallDir>
+    <BveExExtensionDir Condition="'$(BveExExtensionDir)' == ''">C:\Users\Public\Documents\BveEx\2.0\Extensions</BveExExtensionDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- BVE 本体程序集：只编译期引用，运行期由 BVE 进程提供 -->
+    <Reference Include="BveTs">
+      <HintPath>$(BveInstallDir)\BveTs.exe</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Mackoy.XmlInterfaces">
+      <HintPath>$(BveInstallDir)\Mackoy.XmlInterfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SlimDX">
+      <HintPath>$(BveInstallDir)\SlimDX.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- BveEx 的 DXDynamicTexture 扩展：运行期由宿主加载，不随插件复制 -->
+    <Reference Include="DXDynamicTexture">
+      <HintPath>$(BveExExtensionDir)\DXDynamicTexture.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      BveEX 宿主提供：运行期由 BveEX 注入，不能随插件一起复制，
+      否则会与宿主加载的同一程序集产生两份实例。
+    -->
+    <PackageReference Include="BveEx.PluginHost" Version="2.1.0" ExcludeAssets="runtime" />
+    <PackageReference Include="BveEx.CoreExtensions" Version="2.0.8" ExcludeAssets="runtime" />
+
+    <!-- 与 BveEX 宿主使用同一版本，避免 AppDomain 里出现两份 Harmony -->
+    <PackageReference Include="Lib.Harmony" Version="2.3.3" ExcludeAssets="runtime" />
+    <PackageReference Include="ObjectiveHarmonyPatch" Version="1.1.0" ExcludeAssets="runtime" />
+
+    <!-- 渲染后端（移植自 JREMonitors） -->
+    <PackageReference Include="Vortice.Direct2D1" Version="2.4.2" />
+    <PackageReference Include="Vortice.Direct3D11" Version="2.4.2" />
+    <PackageReference Include="Vortice.DXGI" Version="2.4.2" />
+    <PackageReference Include="Vortice.DirectX" Version="2.4.2" />
+    <PackageReference Include="Vortice.Mathematics" Version="1.4.25" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="bin\**;obj\**" />
+    <EmbeddedResource Remove="bin\**;obj\**" />
+    <None Remove="bin\**;obj\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Urbalis888Map\Urbalis888Map.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Urbalis888Map\UrbalisMapConfig.ini" Link="UrbalisMapConfig.ini">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DMI 状态/按钮图标素材（内嵌；Assets/Icons 只保留实际使用的图标） -->
+    <EmbeddedResource Include="Assets\Icons\*.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- DMI 提示音素材，随插件输出到 Sounds 目录 -->
+    <Content Include="Assets\Sounds\*.wav">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>Sounds\%(Filename)%(Extension)</Link>
+    </Content>
+  </ItemGroup>
+
+</Project>

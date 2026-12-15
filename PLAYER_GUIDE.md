@@ -1,0 +1,600 @@
+# Urbalis 888 CBTC 玩家说明
+
+适用版本：**BVE Trainsim 5.8 / 6**（需要安装 [BveEX](https://github.com/automatic9045/BveEX)）。
+**不兼容 OpenBVE。**
+
+---
+
+## 1. 插件组成
+
+本插件包含两个部分：
+
+| 部分 | 文件 | 作用 |
+| --- | --- | --- |
+| 车辆插件 | `CASCO_Urbalis888_Ats.dll` | DMI、驾驶模式、CBTC/BM 逻辑、声音等 |
+| MAP 插件 | `CASCO_Urbalis888_Map.dll` | 轨旁信号、车站、移动授权、筛选、TDT、站台门模拟等 |
+
+两个插件需要同时安装。只装车辆插件时，也可以运行基础 ATS 逻辑，但无法使用完整 CBTC 和 MAP 功能。
+
+推荐目录结构：
+
+```text
+任意插件目录/
+├── Urbalis888/
+│   ├── CASCO_Urbalis888_Ats.dll
+│   ├── UrbalisConfig.ini
+│   ├── Sounds/
+│   └── 其余依赖 DLL
+└── Urbalis888Map/
+    ├── CASCO_Urbalis888_Map.dll
+    ├── UrbalisMapConfig.ini
+    └── UrbalisWayside.json
+```
+
+`Sounds` 文件夹和同目录依赖 DLL 必须与车辆插件 DLL 放在一起。
+
+---
+
+## 2. 安装
+
+### 2.1 车辆插件
+
+把 `CASCO_Urbalis888_Ats.dll`、`UrbalisConfig.ini`、`Sounds` 和依赖 DLL 放到插件目录。
+
+在车辆文件同目录放置一个 `车辆文件名.VehiclePluginUsing.xml`，例如：
+
+```text
+YourVehicle.txt
+YourVehicle.VehiclePluginUsing.xml
+```
+
+内容示例：
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<BveExPluginUsing>
+  <Assembly Path="..\..\Plugins\Urbalis888\CASCO_Urbalis888_Ats.dll" />
+</BveExPluginUsing>
+```
+
+`Path` 可以按你的实际目录调整。仓库的 `Samples/VehiclePluginUsing.sample.xml` 可以直接改名使用。
+
+### 2.2 MAP 插件
+
+把 `CASCO_Urbalis888_Map.dll`、`UrbalisMapConfig.ini` 和 `UrbalisWayside.json` 放到同一个 MAP 插件目录。
+
+在地图目录放一个 `UrbalisMapPluginUsing.xml`：
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<BveExPluginUsing>
+  <Assembly Identifier="UrbalisMap" Path="..\..\Plugins\Urbalis888Map\CASCO_Urbalis888_Map.dll" />
+</BveExPluginUsing>
+```
+
+然后在线路 `Map.txt` 中加入：
+
+```text
+BveEx.MapPlugin.Load('UrbalisMapPluginUsing.xml');
+```
+
+仓库的 `Samples/Urbalis888Map.MapPluginUsing.xml` 可以作为模板。
+
+### 2.3 DMI 位置
+
+DMI 不会自动寻找驾驶台纹理，需要在 `UrbalisConfig.ini` 的 `[display]` 中设置 `hmiquad`：
+
+```ini
+hmiquad = 320,180;1120,180;1120,780;320,780
+```
+
+格式是驾驶台面板坐标中的：
+
+```text
+左上角;右上角;右下角;左下角
+```
+
+不设置或坐标不对时，DMI 不会显示在驾驶台上。车辆不同，坐标也不同，需要按车辆面板调整。
+
+驾驶台面板按钮 / 指示灯索引可在 `UrbalisConfig.ini` 的 `[panel]` 中设置：
+
+```ini
+[panel]
+; Panel 文件 panel[] 数组中的索引；-1 表示不输出
+rm = 29
+ato = 40
+cbtc = 28
+```
+
+分别对应 RM 按钮灯、ATO 启动按钮灯和 CBTC 指示灯。请按车辆实际面板调整。
+
+---
+
+## 3. 基本按键
+
+| 按键 | 作用 |
+| --- | --- |
+| `Insert` + `Home` | 满足条件时接通 ATO / AM |
+| `Insert` | RM 模式按钮；RM 指示灯亮起（速度低于 RM 限速且接近移动授权终点）时才可进入 RM |
+| `Home` | BM 选择；列车停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
+| 鼠标左键点击 DMI | 操作 DMI 按钮：司机号、菜单、亮度/音量、确认等 |
+| BVE 自带功能 | 快速快进、手动跳站等 BVE 原有操作仍可使用 |
+
+驾驶台上的 ATO 启动按钮灯：
+
+- 不具备接通条件时熄灭；
+- 具备接通条件但尚未接通时闪烁；
+- ATO 已接通时常亮。
+
+进入 RM 后，不会因为通信可用而被自动重新升级为 BM；需要正常选择 BM 或等待 CBTC 升级。
+
+---
+
+## 4. 驾驶模式与运营等级
+
+### 驾驶模式
+
+- **AM**：ATO 自动驾驶。
+- **CM**：受控人工驾驶。
+- **RM**：限制人工驾驶。
+- **RMR**：限制人工后退，换向手柄置于后退位时进入。
+
+### 运营等级
+
+- **IXL**：联锁级，不具备完整 CBTC 授权，按 RM 方式监控。
+- **BM**：点式后备模式。
+- **CBTC**：连续式移动闭塞模式。
+
+### BM 与 CBTC
+
+- 定位成功后，如果设备具备完整通信能力且无线可用，可从 IXL 原地升级为 **通信 BM**，不需要等待下一组主/填充应答器。
+- 列车完成头尾筛选、无线可用、且移动授权许可时，可从 BM / IXL 升级到 **CBTC**。
+- 通信 BM 使用前方下一架信号机主应答器的 `SendData` 延伸到下一架信号机的授权，不需要人工去信号机前刷应答器。
+- 如果前方信号机实际显示禁止（包括扣车站强制红灯），BM 不会把移动授权越过该信号机。
+- 如果 CBTC 移动授权恰好停在前方近处信号机前，会先保持 IXL，直到授权越过该信号机后再升级。
+- 强制 BM 会阻止自动升级到 CBTC。
+
+### 定位与 CBTC 区域
+
+- 未定位时显示 IXL/RM。
+- 需要连续通过两个应答器完成定位。
+- 如果线路配置了不连续的 CBTC 区域，列车车尾完全出清上一个区域后会失去定位；进入下一个区域必须重新累计应答器定位。
+- 重新定位后仍需要重新完成头尾筛选，才会升级到 CBTC。
+
+---
+
+## 5. 车站与 TDT
+
+### 车站显示
+
+DMI 上方显示：
+
+- 下一站
+- 终点站
+- 发车时间
+
+进入车站停车点范围、停稳并完成开门后，根据状态显示：
+
+- 停准后的停车窗；
+- 开门方向和车门使能；
+- 请求关门提示；
+- 扣车 X 图标；
+- `DEP` 和离站倒计时。
+
+### 扣车
+
+车站可以设置 `routeOpenTime`。只要当前车站的进路尚未开放，就会按扣车站处理；扣车站的信号机会在点亮状态下强制显示红灯。
+
+### 跳站
+
+- 跳站只在 **CBTC** 等级生效。
+- BM（无论是否有通信）和 IXL 下都会按正常停车站处理，BM 仍会自动停车。
+- 跳站时必须同时配置：
+  - `UrbalisWayside.json` 中该站的 `"pass": true`；
+  - BVE 的 `Stations.csv` 中该站到达时间填 `p`。
+- 跳停车站不显示停车窗、不扣车、不强制扣车信号红灯、不启动 TDT。
+- 跳站图标会在列车车尾完全出清站台后消失。
+
+### TDT（站台倒计时器）
+
+- TDT 以 MAP 中的结构模型 `TDT` 放置在站台上；线路只需要一种 TDT 结构模型。
+- 列车在站台开门后点亮。
+- 扣车期间显示 `H`。
+- 发车时间前显示三位倒计时，例如 `060`。
+- 归零后第一秒显示 `000`，之后改为正计时：`001`、`002`……
+- 列车越过出站信号机后熄灭。
+- TDT 的正计时行为与 DMI 离站倒计时不同：DMI 在超过发车时间后保持为 `0`，不会正计时。
+
+### 发车与起步
+
+- 到站、开门、关门后车辆开始移动时，门使能、发车指示、DEP 和顶部发车时间会同时消失。
+- 起步后停车窗会立即变为红车。
+- 车辆尾部完全离开站台后，停车窗消失。
+
+---
+
+## 6. 线路作者配置
+
+主要配置文件：
+
+- `UrbalisConfig.ini`：车辆插件配置，如 DMI 位置、车长、字体、界面显示、站名和提示文本等。
+- `UrbalisMapConfig.ini`：MAP 插件基础配置，如通信周期、前车筛选长度、防护距离等。
+- `UrbalisWayside.json`：线路轨旁设定，包含车辆初值、限速、防护点、CBTC 区域、信号点灯方案和车站设定。
+
+完整字段说明见 [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)。
+
+### 车长
+
+车辆长度由车辆插件配置决定，不再读取 BVE 车辆参数：
+
+```ini
+[safety]
+trainlength = 120
+```
+
+请按实际车辆编组长度修改。`trainlength <= 0` 时按 160m 兜底。
+
+### 车站时间
+
+每个车站可以配置：
+
+- `routeOpenTime`：进路开放时间，也是扣车结束时间；
+- `departureTime`：计划发车时间；
+- `closeRequestTime`：请求关门时间，也可以使用 `closeRequestBeforeDeparture`。
+
+时间格式支持 `HH:mm:ss`。MAP 插件会对 JSON 中的时间进行合法性检查并记录日志，非法时会自动兜底，不会读取 BVE 原始 `Stations.csv` 作为回退。
+
+### 不连续 CBTC 区域
+
+可以在 JSON 中使用：
+
+```json
+"territories": [
+  { "start": 0, "end": 3000 },
+  { "start": 5000, "end": 9000 }
+]
+```
+
+相邻或重叠的区段会合并。车尾出清一个区域后会失去定位，进入下一个区域需要重新用两个应答器定位。
+
+### TDT 结构
+
+线路的 `Structures.csv` 中加入 TDT 结构模型，例如：
+
+```text
+TDT,Structures\TDT.x
+```
+
+TDT 模型使用 `TDT.png` 贴图，所有站台实例共享同一张动态贴图。MAP 插件负责更新 TDT 内容。
+
+---
+
+## 6.1 完整的 `UrbalisConfig.ini` 示例
+
+下面是一份完整的车辆插件配置模板。`hmiquad`、`trainlength` 和 `[panel]` 三个灯的索引
+必须按自己的车辆修改；其余参数可保持默认。
+
+```ini
+[general]
+debug = false
+logfile = false
+
+[operation]
+maxspeed = 80
+recommendspeedoffset = -5
+recommenddeceleration = -2
+maxservicedeceleration = -4
+ebpatterndeceleration = -3
+tractioncutofftime = 1200
+reactiontime = 2000
+csmwarningoffset = 2.5
+rmspeed = 25
+rmrspeed = 5
+reversestepdistance = 5
+bmselecttimeout = 10
+acceleration = 0:3.3
+
+[safety]
+cbtcsafetydistance = 30
+bmsafetydistance = 20
+stationstartdistance = 100
+stationenddistance = 5
+passdisplaydistance = 300
+doorenablewindow = 1
+targetspeedshowdistance = 1000
+departrequesttime = 10
+trainlength = 120
+rmbuttondistance = 200
+targetpreviewseconds = 10
+
+[display]
+hmiwidth = 1024
+hmiheight = 768
+dmifont = SimHei
+dminumericfont = Arial
+dialspeedmax = 100
+showkmh = false
+hmiquad = 320,180;1120,180;1120,780;320,780
+touch = true
+touchcursor = false
+renderinterval = 200
+autobrightnessmin = 10
+autobrightnessmax = 100
+defaultbrightness = 40
+defaultvolume = 40
+
+[stationname]
+; 可选：编号 = 显示站名
+
+[panel]
+; 车辆 panel[] 中的指示灯索引；-1 表示不输出
+rm = 29
+ato = 40
+cbtc = 28
+
+[messagetext]
+1 = 模式可用
+2 = 请勿在车门开启时运行
+3 = 请确认车门
+4 = 请关门
+5 = 超速，触发紧急制动
+9 = 冲出移动授权
+10 = 列车后退
+11 = 正在选择驾驶模式
+12 = CM 启动中
+13 = 请确认司机号
+```
+
+注意：
+
+- `hmiquad` 不填时 DMI 不会显示；
+- `hmiheight` 只为旧配置兼容保留，实际高度会由 `hmiwidth` 按 4:3 自动计算；
+- `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
+- 站名从 `[stationname]` 的 `编号 = 文字` 读取，编号来自线路中的车站编号；
+- `[messagetext]` 可以覆盖内置提示文本。
+
+## 6.2 完整的 `UrbalisMapConfig.ini` 示例
+
+```ini
+[pretrain]
+name = ptrain
+trackkey =
+minlength = 160
+length = 160
+
+[safety]
+distance = 30
+positiontolerance = 5
+
+[communication]
+cycle = 600
+
+[wayside]
+file = UrbalisWayside.json
+```
+
+- `pretrain` 是前车识别和防护配置；`name` 留空时会考虑所有前方他列车；
+- `distance` 是防护点安全余量；
+- `cycle` 是 CC/ZC 通信周期，单位为毫秒；
+- `file` 是轨旁 JSON 文件名，必须和 MAP 插件 DLL 放在同一目录。
+
+## 6.3 完整的 `UrbalisWayside.json` 示例
+
+下面是一份完整模板。实际线路可按需要只保留部分限速、防护点和车站，但字段名称必须一致。
+
+```json
+{
+  "vehicle": {
+    "deviceCapability": 2,
+    "doorMode": 1,
+    "initialLevel": 0,
+    "destination": 1,
+    "trainNumber": 1001
+  },
+  "territory": {
+    "start": -100000000,
+    "end": 100000000
+  },
+  "stationMotionEndpoint": 5,
+  "signalCancelIndex": 255,
+  "signalLightingScheme": "Dark",
+  "signalSpecialIndex": 3,
+  "signalApproachDistance": 1000,
+  "radioZones": [
+    { "start": 0, "end": 8000 }
+  ],
+  "alwaysLitZones": [
+    { "start": 0, "end": 100 }
+  ],
+  "permanentSpeedLimits": [
+    { "location": 0, "limit": 80 }
+  ],
+  "temporarySpeedLimits": [
+    {
+      "location": 3000,
+      "limit": 40,
+      "startTime": "10:15:00",
+      "endTime": "10:30:00"
+    }
+  ],
+  "protectionPoints": [
+    {
+      "location": 7400,
+      "openTime": "10:09:00"
+    }
+  ],
+  "stations": [
+    {
+      "id": 1,
+      "name": "一橋",
+      "location": 0,
+      "stopPosition": 0,
+      "pass": false,
+      "nextStationId": 2,
+      "doorSide": 1,
+      "routeOpenTime": "09:54:00",
+      "departureTime": "09:55:00",
+      "closeRequestTime": "09:54:50",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    },
+    {
+      "id": 2,
+      "name": "二川",
+      "location": 1500,
+      "stopPosition": 1500,
+      "pass": true,
+      "nextStationId": 3,
+      "doorSide": 1,
+      "routeOpenTime": "09:57:00",
+      "departureTime": "09:57:30",
+      "closeRequestTime": "09:57:20",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    }
+  ]
+}
+```
+
+主要字段说明：
+
+- `vehicle`：本线初始 OBCU 设定：
+  - `deviceCapability`：0 无设备，1 仅点式 BM，2 完整 CBTC/通信能力；
+  - `doorMode`：1 MM，2 AM，3 AA；
+  - `initialLevel`：0 IXL，1 BM，2 CBTC，只在场景开始时应用一次；
+  - `destination` / `trainNumber`：目的地和车次号。
+- `territory`：单个 CBTC 区域 `{ start, end }`；如果要配置不连续区域，可改用：
+
+  ```json
+  "territories": [
+    { "start": 0, "end": 3000 },
+    { "start": 5000, "end": 9000 }
+  ]
+  ```
+
+  `territories` 配置后会覆盖 `territory`，相邻或重叠的区段会合并。
+- `stationMotionEndpoint`：扣车时移动授权终点在停车点后的附加距离，单位米；
+- `signalCancelIndex`：CBTC 灭灯使用的信号索引；
+- `signalLightingScheme`：`Dark`、`LitApproachDark`、`Lit` 或 `LitSpecial`；
+- `signalSpecialIndex`、`signalApproachDistance`：特殊灯位索引和信号接近点灯距离；
+- `radioZones` / `alwaysLitZones`：无线覆盖和常点灯区段，数组为空表示全线/无区段；
+- `permanentSpeedLimits` / `temporarySpeedLimits`：永久和临时限速；
+- `protectionPoints`：带开放时间的防护点；
+- `stations`：每站一项，支持完整字段：
+  - `id`、`name`、`location`、`stopPosition`；
+  - `pass`：跳停标记，仅在 CBTC 等级生效；
+  - `nextStationId`、`doorSide`、`stationType`；
+  - `routeOpenTime`：进路开放时间，存在该值的车站按扣车站处理；
+  - `departureTime`：计划发车时间；
+  - `closeRequestTime`：请求关门时间；也可以改用秒数：
+
+    ```json
+    "closeRequestBeforeDeparture": 10
+    ```
+
+  - `platformLength`：站台长度；
+  - `autoTurnback`：自动折返；
+  - `hasPlatformDoors`：是否设置站台门；
+  - `psdOpenDelay` / `psdCloseDelay` / `psdRandomRange`：站台门动作模拟参数，单位为毫秒。
+
+JSON 中所有时间使用 `HH:mm:ss`；留空字符串表示未配置。MAP 插件只校验 JSON 输入，
+不会回退读取 BVE 原始 `Stations.csv`。跳站车站还需要在 BVE 的 `Stations.csv` 中把到达时间写为 `p`。
+
+更完整的字段说明见 [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)。
+
+---
+
+## 7. 日志与排查
+
+### MAP 日志
+
+路径：
+
+```text
+Urbalis888Map 插件目录/urbalis888-map.log
+```
+
+MAP 日志每次启动 BVE 后重新创建，每个场景有清晰标题。常用的行包括：
+
+```text
+Station: 车辆位置 ... -> 车站 ...
+Screening: head=..., tail=..., done=..., routeOpen=..., location=..., MA=...
+OBCU: level=..., localised=..., radio=..., screening=..., MA=...
+BmMain: signal=..., beacon=..., sendData=..., stop=..., protect=...
+BmSignal: nextSignal=..., displayedStop=true, ...
+```
+
+其中：
+
+- `BmMain` 表示通信 BM 使用前方信号机主应答器的 `SendData` 延伸授权；
+- `BmSignal` 表示前方信号机实际显示禁止，BM 不会越过该信号机；
+- `OBCU` 行只在等级、定位、筛选、移动授权或信号保护状态变化时输出。
+
+### 车辆插件日志
+
+在 `UrbalisConfig.ini` 中启用：
+
+```ini
+[general]
+logfile = true
+```
+
+日志路径：
+
+```text
+Urbalis888 插件目录/urbalis888-plugin.log
+```
+
+车辆日志每个场景都有分隔标题。日常点击和音效开始不再输出，只有加载、DMI 初始化、场景错误等关键记录会保留。
+
+### 常见问题
+
+**DMI 不显示**
+
+检查 `hmiquad` 是否填写，以及车辆面板坐标是否正确。`touch = false` 时仍然显示，但不能点击。
+
+**无法升级 CBTC**
+
+检查：
+
+- 是否已通过两个应答器完成定位；
+- 无线是否可用；
+- 头尾筛选是否完成；
+- 是否处于 CBTC 区域；
+- 是否被近处信号机前的升级保护暂时阻止；
+- 是否选择了强制 BM。
+
+**无法进入通信 BM**
+
+检查：
+
+- 设备能力是否为 2；
+- 无线是否可用；
+- 是否已定位；
+- 是否处于 CBTC 区域；
+- 是否刚刚手动选择了 RM；
+- 是否被信号机前升级保护阻止。
+
+**TDT 不显示**
+
+确认线路已加载 TDT 结构模型，并且 MAP 插件已正常加载。TDT 不是常规文字标签，需要地图中实际放置 `TDT` 结构。
+
+---
+
+## 8. 运行要求
+
+- Windows 10 1803 或更高版本；
+- .NET Framework 4.8；
+- 支持 Direct3D 11 的显卡；
+- BVE Trainsim 5.8 / 6；
+- BveEX 插件框架。

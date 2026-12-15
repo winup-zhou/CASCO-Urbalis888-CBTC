@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  把本文件与车辆文件放在同一目录，并重命名为「车辆文件名.VehiclePluginUsing.xml」，
+  例如 SomeVehicle.txt → SomeVehicle.VehiclePluginUsing.xml。
+  Path 指向本插件 DLL（CASCO_Urbalis888_Ats.dll）的路径，可使用相对路径。
+-->
+<BveExPluginUsing>
+  <Assembly Path="..\..\Plugins\Urbalis888\CASCO_Urbalis888_Ats.dll" />
+</BveExPluginUsing>

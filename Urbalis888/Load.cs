@@ -1,0 +1,979 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Threading;
+using System.Windows.Forms;
+
+using BveEx.Extensions.Native;
+using BveEx.Extensions.Native.Input;
+using BveEx.PluginHost;
+using BveEx.PluginHost.Input;
+using BveTypes.ClassWrappers;
+
+using Urbalis888.Display;
+using MapPlugin = Urbalis888.Map.UrbalisMapPlugin;
+
+namespace Urbalis888
+{
+    public static partial class Urbalis888Ats
+    {
+        // ───────────────────────────── 运行期状态 ─────────────────────────────
+
+        public static bool doorOpen;
+        public static VehicleSpec vehicleSpec = new VehicleSpec(0, 0, 0, 0, 0);
+        public static double location = -114514;
+
+        public static List<string> debugMessages = new List<string>();
+        /// <summary>调试窗口速度曲线使用的历史采样（位置 m, 速度 km/h）。</summary>
+        internal static readonly List<KeyValuePair<double, double>> debugSpeedHistory =
+            new List<KeyValuePair<double, double>>();
+
+        // 卡斯柯特有的信息提示栏 类型：时间 信息 优先级
+        public static List<Tuple<int, int, int>> Messages = new List<Tuple<int, int, int>>();
+        public static int msgpos = 2;
+        public static int nowNextStationNumber = 0;
+
+        // 0: AM; 1: CM; 2: RM; 3: EUM
+        public static DrivingMode driveMode = DrivingMode.CM;
+        // 0: IXL; 1: BM（点式）; 2: CBTC（连续式）
+        public static OperationLevel signalMode = OperationLevel.CBTC;
+        // 1: MM; 2: AM; 3: AA
+        public static DoorMode doorMode = DoorMode.MM;
+        public static bool localised = false;
+        // 0: 没有 CBTC/BM; 1: 只有点式 BM; 2: 正常
+        public static DeviceCapability deviceCapability = DeviceCapability.Full;
+
+        // 定位策略：连续 2 个应答器才算定位成功（照 TGMT-CBTC-EX）
+        public static int BaliseCount = 0;
+        /// <summary>BM 停车点（推荐速度使用）与防护点（紧急制动干预使用）。</summary>
+        public static double BMStopPoint = -1;
+        public static double BMProtectionPoint = -1;
+        public static double BMMainStopPoint = -1;
+        public static double BMMainProtectionPoint = -1;
+        public static double BMFillStopPoint = -1;
+        public static double BMFillProtectionPoint = -1;
+        public static double BMMainSignalLocation = -1;
+        public static double BMFillSignalLocation = -1;
+        public static double BMSignalLocation = -1;
+        public static bool BMMainValid = false;
+        public static bool BMFillValid = false;
+        /// <summary>BM 推荐速度曲线使用的停车点终点。</summary>
+        public static SpeedLimit stoppingEndpoint = SpeedLimit.inf;
+
+        //按钮是否可以被点按？
+        public static bool upbuttonClickable = false;
+        public static bool downbuttonClickable = false;
+
+        public static bool closeRequest = false;
+
+        public static EbState ebState = EbState.None;
+
+        public static bool RMstatus = false;
+        public static bool BMstatus = false;
+        public static bool RMsel = false;
+        public static bool BMsel = false;
+        public static int BMselStartTime = 0;
+
+        /// <summary>是否选择了强制 BM（强制=红色 AM-BM，非强制=闪烁）。</summary>
+        public static bool BMforced = false;
+        public static bool Touch = false;
+        public static bool wheelslip = false;
+        public static int destination = 0;
+        public static int trainNumber = 0000;
+        public static bool CREWIDsel = false;
+        public static bool MenuOpen = false;
+        public static int MenuPage = 0;
+        public static List<int> CrewID = new List<int>();
+        public static List<int> lastCrewID = new List<int>();
+        public static float nowSpeed = 0;
+
+        public static double reverseStartLocation = Config.LessInf;
+
+        public static TrackLimit trackLimit = new TrackLimit();
+
+        public static Form debugWindow;
+        public static bool pluginReady = false;
+        internal static bool modeAvailableMessageShown = false;
+
+        // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
+
+        internal static PluginMain Plugin;
+        internal static INative Native;
+        internal static IBveHacker Hacker;
+        internal static Scenario Scenario;
+        internal static MapPlugin mapPlugin;
+        internal static bool MapPluginAvailable = false;
+
+        /// <summary>屏幕（DMI + TDT）渲染与触控后端。</summary>
+        internal static ScreenHost ScreenHost;
+
+        private static readonly object ClickLock = new object();
+        private static int PendingClickX = int.MinValue;
+        private static int PendingClickY = int.MinValue;
+
+        internal static AtsPlugin AtsPlugin => Scenario?.Vehicle?.Instruments?.AtsPlugin;
+
+        static Urbalis888Ats()
+        {
+            Config.Load(Path.Combine(Config.PluginDir, "UrbalisConfig.ini"));
+        }
+
+        // ───────────────────────────── 插件生命周期 ─────────────────────────────
+
+        internal static void Load(PluginMain plugin)
+        {
+            Plugin = plugin;
+            Native = plugin.NativeExtension;
+            Hacker = plugin.Hacker;
+            if (plugin.PluginSet != null)
+            {
+                plugin.PluginSet.AllPluginsLoaded += OnAllPluginsLoaded;
+            }
+
+            PluginLog.Enabled = Config.LogFile;
+            if (PluginLog.Enabled)
+            {
+                PluginLog.Reset();
+                PluginLog.Write($"Load: dir={Config.PluginDir}, native={(Native != null)}, hacker={(Hacker != null)}");
+            }
+
+            SoundManager.Initialize();
+
+            if (Config.Debug)
+            {
+                // WinForms 必须运行在 STA 线程上，否则创建窗口会抛异常并拖垮游戏进程
+                var debugThread = new Thread(() =>
+                {
+                    try
+                    {
+                        debugWindow = new DebugWindow();
+                        Application.Run(debugWindow);
+                    }
+                    catch (Exception ex)
+                    {
+                        PluginLog.Exception("DebugWindow", ex);
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = "Urbalis888.DebugWindow",
+                };
+                debugThread.SetApartmentState(ApartmentState.STA);
+                debugThread.Start();
+            }
+
+            if (Native != null)
+            {
+                Native.Opened += OnNativeOpened;
+                Native.VehicleSpecLoaded += OnVehicleSpecLoaded;
+                Native.Started += OnStarted;
+                Native.Closed += OnClosed;
+                Native.DoorOpened += OnDoorOpened;
+                Native.DoorClosed += OnDoorClosed;
+                Native.HornBlown += OnHornBlown;
+                Native.SignalUpdated += OnSignalUpdated;
+                Native.BeaconPassed += OnBeaconPassed;
+            }
+            else
+            {
+                Log("BveEx.Extensions.Native 不可用，面板与车辆状态将无法读取。");
+            }
+
+            if (Hacker != null)
+            {
+                Hacker.ScenarioCreated += OnScenarioCreated;
+                Hacker.ScenarioClosed += OnScenarioClosed;
+            }
+
+            // BveEX 的 AtsKeys 在插件构造时即可用；不依赖可能已经错过的 Native.Opened
+            SubscribeKeys();
+        }
+
+        internal static void DisposePlugin()
+        {
+            if (Plugin?.PluginSet != null)
+            {
+                Plugin.PluginSet.AllPluginsLoaded -= OnAllPluginsLoaded;
+            }
+            mapPlugin = null;
+            MapPluginAvailable = false;
+            if (Native != null)
+            {
+                Native.Opened -= OnNativeOpened;
+                Native.VehicleSpecLoaded -= OnVehicleSpecLoaded;
+                Native.Started -= OnStarted;
+                Native.Closed -= OnClosed;
+                Native.DoorOpened -= OnDoorOpened;
+                Native.DoorClosed -= OnDoorClosed;
+                Native.HornBlown -= OnHornBlown;
+                Native.SignalUpdated -= OnSignalUpdated;
+                Native.BeaconPassed -= OnBeaconPassed;
+                UnsubscribeKeys();
+                Native = null;
+            }
+
+            if (Hacker != null)
+            {
+                Hacker.ScenarioCreated -= OnScenarioCreated;
+                Hacker.ScenarioClosed -= OnScenarioClosed;
+                Hacker = null;
+            }
+
+            DisposeScreen();
+            SoundManager.Dispose();
+
+            if (debugWindow != null)
+            {
+                try { debugWindow.Close(); } catch { /* 关闭调试窗口失败不影响卸载 */ }
+                debugWindow = null;
+            }
+
+            Messages.Clear();
+            debugMessages.Clear();
+            debugSpeedHistory.Clear();
+            Scenario = null;
+            Plugin = null;
+        }
+
+        // ───────────────────────────── BVE 事件 ─────────────────────────────
+
+        private static void OnAllPluginsLoaded(object sender, EventArgs e)
+        {
+            mapPlugin = null;
+            MapPluginAvailable = false;
+            try
+            {
+                var plugins = Plugin?.PluginSet;
+                if (plugins == null) return;
+                foreach (var pair in plugins.MapPlugins)
+                {
+                    if (pair.Value is MapPlugin mp)
+                    {
+                        mapPlugin = mp;
+                        MapPluginAvailable = true;
+                        break;
+                    }
+                }
+                PluginLog.Write($"MapPlugin: available={MapPluginAvailable}");
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Exception("OnAllPluginsLoaded", ex);
+            }
+        }
+
+        /// <summary>
+        /// ATS プラグイン相当の機能が使えるようになった直後に呼ばれる。
+        /// <see cref="INative.AtsKeys"/> はシナリオ実行中しか取得できないため、ここで購読する。
+        /// </summary>
+        private static void OnNativeOpened(object sender, EventArgs e)
+        {
+            SubscribeKeys();
+        }
+
+        private static void SubscribeKeys()
+        {
+            UnsubscribeKeys();
+            var keys = Native?.AtsKeys;
+            if (keys == null) return;
+            keys.AnyKeyPressed += OnAnyKeyPressed;
+            keys.AnyKeyReleased += OnAnyKeyReleased;
+        }
+
+        private static void UnsubscribeKeys()
+        {
+            var keys = Native?.AtsKeys;
+            if (keys == null) return;
+            keys.AnyKeyPressed -= OnAnyKeyPressed;
+            keys.AnyKeyReleased -= OnAnyKeyReleased;
+        }
+
+        private static void OnVehicleSpecLoaded(object sender, EventArgs e)
+        {
+            var spec = Native?.VehicleSpec;
+            if (spec == null) return;
+            vehicleSpec = spec;
+        }
+
+        private static void OnStarted(object sender, StartedEventArgs e)
+        {
+            // 对应旧 ATS 插件的 Initialize(int brake)
+            ResetState();
+            // Native.Opened 可能在插件 Load 之前已经触发过，这里再订阅一次确保 ATS 按键可用
+            SubscribeKeys();
+
+            if (Scenario?.Vehicle?.Conductor != null)
+            {
+                // 站跳等情况下开始事件可能重复触发，先退订避免重复挂钩
+                Scenario.Vehicle.Conductor.DepartureRequested -= Conductor_Check;
+                Scenario.Vehicle.Conductor.DepartureRequested += Conductor_Check;
+            }
+
+            // 每节车厢的车门关闭请求（原 TR.BVEConductorChecker 的替代）
+            ScreenHost?.OnScenarioStarted();
+        }
+
+        private static void OnClosed(object sender, EventArgs e)
+        {
+            UnsubscribeKeys();
+
+            if (Scenario?.Vehicle?.Conductor != null)
+            {
+                Scenario.Vehicle.Conductor.DepartureRequested -= Conductor_Check;
+            }
+        }
+
+        private static void OnDoorOpened(object sender, EventArgs e)
+        {
+            doorOpen = true;
+            doorOpenTime = time;
+        }
+
+        private static void OnDoorClosed(object sender, EventArgs e)
+        {
+            doorOpen = false;
+            doorCloseTime = time;
+            closeRequest = false;
+        }
+
+        private static void OnHornBlown(object sender, HornBlownEventArgs e)
+        {
+            HornBlow((int)e.HornType);
+        }
+
+        private static void OnSignalUpdated(object sender, SignalUpdatedEventArgs e)
+        {
+            SetSignal(e.SignalIndex);
+        }
+
+        private static void OnBeaconPassed(object sender, BeaconPassedEventArgs e)
+        {
+            SetBeaconData(e);
+        }
+
+        private static void OnAnyKeyPressed(object sender, AtsKeyEventArgs e)
+        {
+            KeyDown(e.KeyName);
+        }
+
+        private static void OnAnyKeyReleased(object sender, AtsKeyEventArgs e)
+        {
+            KeyUp(e.KeyName);
+        }
+
+        private static void OnScenarioCreated(ScenarioCreatedEventArgs e)
+        {
+            Scenario = e.Scenario;
+            localised = false;
+            pluginReady = false;
+            modeAvailableMessageShown = false;
+
+            PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
+
+            try
+            {
+                ScreenHost?.Dispose();
+                ScreenHost = new ScreenHost(Hacker);
+                ScreenHost.Initialize(e.Scenario);
+                PluginLog.Write("ScreenHost initialized");
+            }
+            catch (Exception ex)
+            {
+                PluginLog.Exception("ScreenHost", ex);
+                Log("屏幕后端初始化失败: " + ex);
+                ScreenHost?.Dispose();
+                ScreenHost = null;
+            }
+        }
+
+        private static void OnScenarioClosed(EventArgs e)
+        {
+            DisposeScreen();
+            SoundManager.ResetScenarioState();
+            Scenario = null;
+        }
+
+        private static void DisposeScreen()
+        {
+            try { ScreenHost?.Dispose(); } catch (Exception ex) { Log("屏幕后端释放失败: " + ex); }
+            ScreenHost = null;
+        }
+
+        private static void ResetState()
+        {
+            a1Down = b1Down = false;
+            time = 0;
+            doorOpenTime = 0;
+            doorCloseTime = 0;
+            doorOpen = false;
+            location = -114514;
+            nowSpeed = 0;
+            nowNextStationNumber = 0;
+            msgpos = 2;
+            BaliseCount = 0;
+            deviceCapability = DeviceCapability.Full;
+            doorMode = DoorMode.MM;
+            driveMode = DrivingMode.CM;
+            signalMode = OperationLevel.CBTC;
+            localised = false;
+
+            upbuttonClickable = false;
+            downbuttonClickable = false;
+            RMstatus = false;
+            RMsel = false;
+            Touch = false;
+            destination = 0;
+            trainNumber = 0;
+            CrewID.Clear();
+            lastCrewID.Clear();
+            debugSpeedHistory.Clear();
+
+            lastAcc = 0;
+            lastSpeed = 0;
+            lastlocation = 0;
+            lastJudgeTime = 0;
+            MsglastShowTime = 0;
+            lastCbtcTickLocation = double.NaN;
+            cbtcTouchedTerritories.Clear();
+            PendingClickX = int.MinValue;
+            PendingClickY = int.MinValue;
+            ClearPressed();
+            RecordHoverMiss();
+            trackLimit.Reset();
+
+            lastDrawTime = 0;
+            movementEndpoint = SpeedLimit.inf;
+            nextLimit = null;
+            pluginReady = false;
+            modeAvailableMessageShown = false;
+            reverseStartLocation = Config.LessInf;
+
+            ebState = EbState.None;
+            localised = false;
+            closeRequest = false;
+            wheelslip = false;
+            BMStopPoint = -1;
+            BMProtectionPoint = -1;
+            BMMainStopPoint = -1;
+            BMMainProtectionPoint = -1;
+            BMFillStopPoint = -1;
+            BMFillProtectionPoint = -1;
+            BMMainSignalLocation = -1;
+            BMFillSignalLocation = -1;
+            BMSignalLocation = -1;
+            BMMainValid = false;
+            BMFillValid = false;
+            stoppingEndpoint = SpeedLimit.inf;
+            CREWIDsel = false;
+            MenuOpen = false;
+            MenuPage = 0;
+            BMsel = false;
+            BMselStartTime = 0;
+            BMstatus = false;
+            BMforced = false;
+            tractionInterlock = false;
+            waysideInitialLevelApplied = false;
+            atoEngaged = false;
+            atoWasMoving = false;
+            tractionCutoff = false;
+            tractionAppliedLastTick = false;
+            ebAccelLastSpeed = 0;
+            ebAccelLastTime = 0;
+            ebMeasuredAccel = 0;
+            wheelSlipModerate = false;
+
+            Messages.Clear();
+            debugMessages.Clear();
+
+            UrbalisState.Reset();
+            StationManager.ResetScenarioState();
+            SoundManager.ResetScenarioState();
+            ATO.ResetCache();
+            FixIncompatibleModes();
+        }
+
+        // ───────────────────────────── 触控 ─────────────────────────────
+
+        /// <summary>
+        /// 由渲染后端在检测到屏幕被点按后调用，坐标已换算到 DMI 的像素坐标系（800×600）。
+        /// 事件来自 BVE 主窗体的消息循环，因此先缓存，在下一次 Tick 里处理。
+        /// </summary>
+        public static void QueueScreenClick(int x, int y)
+        {
+            lock (ClickLock)
+            {
+                PendingClickX = x;
+                PendingClickY = y;
+            }
+        }
+
+        private static void DrainScreenClick()
+        {
+            int x, y;
+            lock (ClickLock)
+            {
+                if (PendingClickX == int.MinValue) return;
+                x = PendingClickX;
+                y = PendingClickY;
+                PendingClickX = int.MinValue;
+            }
+
+            OnScreenClick(x, y);
+        }
+
+        private static void Conductor_Check(object sender, EventArgs e)
+        {
+            // 原来的 TR.BVEConductorChecker 监听乘务员响铃，响铃即认为请求关门
+            if (nowSpeed > 0 || !doorOpen) closeRequest = false;
+            if (doorOpen) closeRequest = true;
+        }
+
+        /// <summary>
+        /// DMI 上的点按命中判定。渲染器按文档版面网格（530×592）绘制，
+        /// 这里先把画面像素换算回该网格，再按网格坐标判定。
+        /// </summary>
+        // ── 按钮按下状态（供绘制层显示按下效果） ──────────────────────
+        public static class ButtonIds
+        {
+        public const int None = 0, Crew = 1, Menu = 2, Up = 3, Down = 4, BMForce = 5, BMNormal = 6;
+        public const int Speaker = 7, Brightness = 8;
+        public const int OverlayClose = 9, OverlayMinus = 10, OverlayPlus = 11, LightAuto = 12;
+        public const int MenuEntryBase = 100;
+        public const int CrewKeyBase = 200;
+        public const int CrewClear = 300;
+        }
+
+        private static readonly bool[] ButtonEnabled = { true, true, true, true, true, true, true };
+
+        /// <summary>设置按钮可用状态（不可用时绘制为禁用配色且不响应）。</summary>
+        public static void SetEnabled(int id, bool enabled)
+        {
+            if (id > 0 && id < ButtonEnabled.Length) ButtonEnabled[id] = enabled;
+        }
+
+        public static bool IsEnabled(int id) =>
+            id > 0 && id < ButtonEnabled.Length && ButtonEnabled[id];
+        // ── 调试：鼠标悬停命中点（十字准星用） ──────────────────────────
+        /// <summary>最近一次鼠标命中的纹理坐标（调试准星用）。</summary>
+        public static float HoverX { get; private set; }
+        public static float HoverY { get; private set; }
+        public static bool HoverValid { get; private set; }
+        public static long HoverTick { get; private set; }
+
+        public static void RecordHover(int texX, int texY)
+        {
+            ConvertScreenToDmi(ref texX, ref texY);
+            HoverX = texX;
+            HoverY = texY;
+            HoverValid = true;
+            HoverTick = Environment.TickCount;
+        }
+
+        public static void RecordHoverMiss()
+        {
+            HoverValid = false;
+            HoverTick = Environment.TickCount;
+        }
+
+        /// <summary>命中点是否仍然值得显示（1.5 秒内的悬停）。</summary>
+        public static bool ShowHover =>
+            HoverValid && unchecked(Environment.TickCount - (int)HoverTick) < 1500;
+        private static int pressedButton;
+        private static long pressedAt;
+
+        public static void MarkPressed(int id)
+        {
+            pressedButton = id;
+            pressedAt = Environment.TickCount;
+        }
+
+        /// <summary>
+        /// 是否处于按下状态。直接跟随物理鼠标左键：
+        /// 即使 MouseUp 事件丢失，只要松开鼠标就会自动恢复弹起，不会卡住。
+        /// </summary>
+        public static bool IsPressed(int id)
+        {
+            if (pressedButton != id) return false;
+            if ((Control.MouseButtons & MouseButtons.Left) == 0)
+            {
+                pressedButton = ButtonIds.None;
+                return false;
+            }
+
+            return true;
+        }
+        /// <summary>鼠标松开时调用：立即回到弹起状态。</summary>
+        public static void ClearPressed()
+        {
+            pressedButton = ButtonIds.None;
+        }
+
+        /// <summary>鼠标按下时调用：命中按钮则立即进入按下视觉状态。</summary>
+        public static void QueueScreenPress(int x, int y)
+        {
+            ConvertScreenToDmi(ref x, ref y);
+            var id = HitTestButton(x, y);
+            if (id != ButtonIds.None) MarkPressed(id);
+        }
+
+        private static int HitTestButton(int x, int y)
+        {
+            if (MenuOpen)
+            {
+                var entries = DmiLayout.MenuEntries(MenuPage);
+                for (var i = 0; i < entries.Length; i++)
+                {
+                    if (DmiLayout.MenuButtonRect(i, entries.Length).Contains(x, y))
+                    {
+                        return ButtonIds.MenuEntryBase + i;
+                    }
+                }
+                return ButtonIds.None;
+            }
+
+            if (CREWIDsel)
+            {
+                if (DmiLayout.CrewClearRect.Contains(x, y)) return ButtonIds.CrewClear;
+                for (var i = 0; i < DmiLayout.CrewKeyLabels.Length; i++)
+                {
+                    if (DmiLayout.CrewKeyRect(i).Contains(x, y)) return ButtonIds.CrewKeyBase + i;
+                }
+                return ButtonIds.None;
+            }
+
+            if (BMsel)
+            {
+                if (DmiLayout.BMForceRect.Contains(x, y)) return ButtonIds.BMForce;
+                if (DmiLayout.BMNormalRect.Contains(x, y)) return ButtonIds.BMNormal;
+                return ButtonIds.None;
+            }
+
+            if (UrbalisState.Overlay != ScreenOverlay.None)
+            {
+                if (DmiLayout.OverlayCloseRect.Contains(x, y)) return ButtonIds.OverlayClose;
+                if (DmiLayout.OverlayMinusRect.Contains(x, y)) return ButtonIds.OverlayMinus;
+                if (DmiLayout.OverlayPlusRect.Contains(x, y)) return ButtonIds.OverlayPlus;
+                if (UrbalisState.Overlay == ScreenOverlay.Brightness
+                    && DmiLayout.OverlayAutoRect.Contains(x, y)) return ButtonIds.LightAuto;
+                return ButtonIds.None;
+            }
+
+            if (DmiLayout.CrewButtonRect.Contains(x, y)) return ButtonIds.Crew;
+            if (DmiLayout.MenuButtonRectMain.Contains(x, y)) return ButtonIds.Menu;
+            if (DmiLayout.UpButtonRect.Contains(x, y)) return ButtonIds.Up;
+            if (DmiLayout.DownButtonRect.Contains(x, y)) return ButtonIds.Down;
+            if (DmiLayout.SpeakerButtonRect.Contains(x, y)) return ButtonIds.Speaker;
+            if (DmiLayout.BrightnessButtonRect.Contains(x, y)) return ButtonIds.Brightness;
+            return ButtonIds.None;
+        }
+        private static void OnScreenClick(int x, int y)
+        {
+            // 渲染器把原版 800×600 版面缩放到 16:9 纹理，这里换算回版面坐标
+            ConvertScreenToDmi(ref x, ref y);
+
+            if (MenuOpen)
+            {
+                HandleMenuClick(x, y);
+                return;
+            }
+
+            if (BMsel)
+            {
+                if (DmiLayout.BMForceRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.BMForce);
+                    Touch = true;
+                    BMstatus = true;
+                    BMforced = true;
+                    signalMode = OperationLevel.BM;
+                    RMstatus = false;
+                    FixIncompatibleModes();
+                    BMsel = false;
+                }
+                else if (DmiLayout.BMNormalRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.BMNormal);
+                    Touch = true;
+                    BMstatus = true;
+                    BMforced = false;
+                    signalMode = OperationLevel.BM;
+                    RMstatus = false;
+                    FixIncompatibleModes();
+                    BMsel = false;
+                }
+            }
+            else if (CREWIDsel)
+            {
+                HandleCrewClick(x, y);
+            }
+            else if (UrbalisState.Overlay != ScreenOverlay.None)
+            {
+                HandleOverlayClick(x, y);
+            }
+            else
+            {
+                // 消息翻页按钮
+                if (DmiLayout.UpButtonRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.Up);
+                    if (upbuttonClickable) Touch = true;
+                    msgpos += 1;
+                }
+                else if (DmiLayout.DownButtonRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.Down);
+                    if (downbuttonClickable) Touch = true;
+                    msgpos -= 1;
+                }
+                // 菜单按钮
+                else if (DmiLayout.MenuButtonRectMain.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.Menu);
+                    if (UrbalisState.Driving == DrivingMode.RM)
+                    {
+                        MenuOpen = !MenuOpen;
+                        MenuPage = 0;
+                        Touch = true;
+                    }
+                }
+                else if (DmiLayout.SpeakerButtonRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.Speaker);
+                    UrbalisState.Overlay = UrbalisState.Overlay == ScreenOverlay.Volume
+                        ? ScreenOverlay.None : ScreenOverlay.Volume;
+                    Touch = true;
+                }
+                else if (DmiLayout.BrightnessButtonRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.Brightness);
+                    UrbalisState.Overlay = UrbalisState.Overlay == ScreenOverlay.Brightness
+                        ? ScreenOverlay.None : ScreenOverlay.Brightness;
+                    Touch = true;
+                }
+                // F 区：强制 / 非强制 BM
+                if (x >= 300 && x <= 450 && y >= 330 && y <= 390 && !(nowSpeed > 0))
+                {
+                    BMforced = true;
+                    BMsel = true;
+                    BMselStartTime = time;
+                    Touch = true;
+                    return;
+                }
+                if (x >= 470 && x <= 620 && y >= 330 && y <= 390 && !(nowSpeed > 0))
+                {
+                    BMforced = false;
+                    BMsel = true;
+                    BMselStartTime = time;
+                    Touch = true;
+                    return;
+                }
+
+                // T3 工号按钮（右上角）
+                else if (DmiLayout.CrewButtonRect.Contains(x, y))
+                {
+                    MarkPressed(ButtonIds.Crew);
+                    Touch = true;
+                    MenuOpen = false;
+                    lastCrewID = new List<int>(CrewID);
+                    CREWIDsel = true;
+                }
+            }
+        }
+
+        private static void HandleOverlayClick(int x, int y)
+        {
+            Touch = false;
+            if (DmiLayout.OverlayCloseRect.Contains(x, y))
+            {
+                MarkPressed(ButtonIds.OverlayClose);
+                Touch = true;
+                UrbalisState.Overlay = ScreenOverlay.None;
+                return;
+            }
+            if (DmiLayout.OverlayMinusRect.Contains(x, y))
+            {
+                MarkPressed(ButtonIds.OverlayMinus);
+                Touch = true;
+                if (UrbalisState.Overlay == ScreenOverlay.Brightness)
+                {
+                    UrbalisState.Brightness = Math.Max(10, UrbalisState.Brightness - 10);
+                }
+                else
+                {
+                    UrbalisState.Volume = Math.Max(0, UrbalisState.Volume - 10);
+                    SoundManager.PlayVolumeFeedback();
+                }
+                return;
+            }
+            if (DmiLayout.OverlayPlusRect.Contains(x, y))
+            {
+                MarkPressed(ButtonIds.OverlayPlus);
+                Touch = true;
+                if (UrbalisState.Overlay == ScreenOverlay.Brightness)
+                {
+                    UrbalisState.Brightness = Math.Min(100, UrbalisState.Brightness + 10);
+                }
+                else
+                {
+                    UrbalisState.Volume = Math.Min(100, UrbalisState.Volume + 10);
+                    SoundManager.PlayVolumeFeedback();
+                }
+                return;
+            }
+            if (UrbalisState.Overlay == ScreenOverlay.Brightness
+                && DmiLayout.OverlayAutoRect.Contains(x, y))
+            {
+                // 按一下 Auto：按当前面板亮度一次性映射到合适的 DMI 亮度
+                MarkPressed(ButtonIds.LightAuto);
+                Touch = true;
+                ApplyAutoBrightnessChoice();
+                return;
+            }
+            if (!DmiLayout.OverlayPanelRect.Contains(x, y))
+            {
+                UrbalisState.Overlay = ScreenOverlay.None;
+            }
+        }
+
+        private static void HandleMenuClick(int x, int y)
+        {
+            Touch = false;
+            var entries = DmiLayout.MenuEntries(MenuPage);
+            for (var i = 0; i < entries.Length; i++)
+            {
+                if (!DmiLayout.MenuButtonRect(i, entries.Length).Contains(x, y)) continue;
+
+                MarkPressed(ButtonIds.MenuEntryBase + i);
+                Touch = true;
+                if (entries[i] == "关闭")
+                {
+                    if (MenuPage == 0) MenuOpen = false;
+                    else MenuPage = 0;
+                }
+                else if (MenuPage == 0)
+                {
+                    switch (entries[i])
+                    {
+                        case "语言": MenuPage = 1; break;
+                        case "测试": MenuPage = 2; break;
+                        case "状态": MenuPage = 5; break;
+                        case "设置": MenuPage = 3; break;
+                        case "重启": MenuPage = 4; break;
+                    }
+                }
+                return;
+            }
+        }
+
+        private static void HandleCrewClick(int x, int y)
+        {
+            Touch = false;
+            if (DmiLayout.CrewClearRect.Contains(x, y))
+            {
+                MarkPressed(ButtonIds.CrewClear);
+                Touch = true;
+                CrewID.Clear();
+                return;
+            }
+
+            for (var i = 0; i < DmiLayout.CrewKeyLabels.Length; i++)
+            {
+                if (!DmiLayout.CrewKeyRect(i).Contains(x, y)) continue;
+
+                MarkPressed(ButtonIds.CrewKeyBase + i);
+                Touch = true;
+                var digit = DmiLayout.CrewKeyDigits[i];
+                if (digit >= 0)
+                {
+                    if (CrewID.Count < 4) CrewID.Add(digit);
+                }
+                else if (digit == -1)
+                {
+                    CrewID = new List<int>(lastCrewID);
+                    CREWIDsel = false;
+                }
+                else if (digit == -2)
+                {
+                    if (CrewID.Count > 0) lastCrewID = new List<int>(CrewID);
+                    else CrewID = new List<int>(lastCrewID);
+                    CREWIDsel = false;
+                }
+                return;
+            }
+        }
+
+        // ───────────────────────────── 模式约束 ─────────────────────────────
+
+        /// <summary>
+        /// 把信号级别、设备能力、定位状态与驾驶模式整理成互相自洽的组合。
+        /// </summary>
+        /// <remarks>
+        /// Urbalis 没有 TGMT 的「司机预选控制级别」概念：DMI 上那个位置显示的是 BM 的
+        /// 强制/非强制状态，而不是预选模式；也不存在「降级需要司机确认」的提示。
+        /// 这里只按设备能力、定位和应答器计数推导级别与驾驶模式。
+        /// </remarks>
+        internal static void FixIncompatibleModes()
+        {
+            if (BaliseCount >= 2) { localised = true; BaliseCount = 0; }
+
+            if (deviceCapability == DeviceCapability.None) signalMode = OperationLevel.IXL;                   // 没有 Urbalis 设备
+            if (deviceCapability == DeviceCapability.BaliseOnly && signalMode > OperationLevel.BM && !UrbalisState.RadioFailure) signalMode = OperationLevel.BM; // 没有无线电 → 只能点式（无线故障流程中保持 CBTC 直到 EB 停车后由司机转 RM）
+            if (BMstatus && BMforced && signalMode > OperationLevel.BM) signalMode = OperationLevel.BM;           // 强制 BM 不自动升级
+            if (!localised) signalMode = OperationLevel.IXL;                              // 未定位 → IXL
+
+            if (signalMode > OperationLevel.IXL && driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;         // 有信号就至少 CM
+            if (signalMode == OperationLevel.IXL && driveMode != DrivingMode.RM) driveMode = DrivingMode.RM;        // 没信号就得是 RM
+        }
+
+        // ───────────────────────────── 工具 ─────────────────────────────
+
+        public static int ConvertTime(int human)
+        {
+            var hrs = human / 10000;
+            var min = human / 100 % 100;
+            var sec = human % 100;
+            return hrs * 3600 + min * 60 + sec;
+        }
+
+        private static void ConvertScreenToDmi(ref int x, ref int y)
+        {
+            var scale = Math.Min(Config.HmiWidth / 800.0, Config.HmiHeight / 600.0);
+            if (scale <= 0) return;
+            var offsetX = (Config.HmiWidth - 800.0 * scale) / 2.0;
+            var offsetY = (Config.HmiHeight - 600.0 * scale) / 2.0;
+            x = (int)Math.Round((x - offsetX) / scale);
+            y = (int)Math.Round((y - offsetY) / scale);
+        }
+
+        /// <summary>玩家列车车长 [m]：完全由插件配置 safety.trainlength 决定，不读取 BVE 车辆参数。</summary>
+        internal static double GetTrainLength()
+        {
+            return Config.TrainLength > 0 ? Config.TrainLength : 160;
+        }
+
+        /// <summary>
+        /// 列车是否仍占用站台区域。停车点为车头停车位置，站台区域由停车点向后延伸 platformLength；
+        /// platformLength 未下发时按列车长度兜底。
+        /// </summary>
+        internal static bool IsTrainOnPlatform(double head, double tail, double trainLength,
+            double stopPosition, double platformLength)
+        {
+            if (stopPosition <= -Config.LessInf || stopPosition >= Config.LessInf) return false;
+            var length = platformLength > 0 ? platformLength : trainLength;
+            var platformStart = stopPosition - length;
+            return head >= platformStart && tail <= stopPosition;
+        }
+
+        public static void Log(string msg)
+        {
+            if (msg == null) return;
+            var t = time / 1000;
+            var hrs = t / 3600 % 60;
+            var min = t / 60 % 60;
+            var sec = t % 60;
+            debugMessages.Add(string.Format("{0:D2}:{1:D2}:{2:D2} {3}", hrs, min, sec, msg));
+            while (debugMessages.Count > 400) debugMessages.RemoveAt(0);
+        }
+    }
+}

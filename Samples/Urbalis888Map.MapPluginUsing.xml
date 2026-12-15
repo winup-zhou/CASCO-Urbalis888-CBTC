@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  把本文件放到线路 Map.txt 所在目录（例如 MapPlugins/MapPluginUsing.xml），
+  然后在线路 Map.txt 中加入：
+      BveEx.MapPlugin.Load('MapPluginUsing.xml');
+  Path 指向 CASCO_Urbalis888_Map.dll 的路径（可用相对/绝对路径）。
+ 轨旁配置 UrbalisMapConfig.ini 需与本 DLL 放在同一目录。
+-->
+<BveExPluginUsing>
+  <Assembly Identifier="UrbalisMap" Path="..\..\Plugins\Urbalis888Map\CASCO_Urbalis888_Map.dll" />
+</BveExPluginUsing>

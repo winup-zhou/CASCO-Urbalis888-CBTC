@@ -1,0 +1,203 @@
+# Urbalis 888 轨旁设定列表（JSON）
+
+文件位置：map 插件目录下的 `UrbalisWayside.json`，可通过
+`UrbalisMapConfig.ini` 的 `[wayside] file=` 修改文件名。
+
+## 结构
+
+```json
+{
+  "vehicle": {
+    "deviceCapability": 2,
+    "doorMode": 1,
+    "initialLevel": 0,
+    "destination": 1,
+    "trainNumber": 1001
+  },
+  "territory": { "start": -100000000, "end": 100000000 },
+  "territories": [
+    { "start": 0, "end": 3000 },
+    { "start": 5000, "end": 9000 }
+  ],
+  "signalCancelIndex": 255,
+  "signalLightingScheme": "Dark",
+  "signalSpecialIndex": 3,
+  "signalApproachDistance": 1000,
+  "stationMotionEndpoint": 5,
+  "radioZones": [
+    { "start": 0, "end": 3000 },
+    { "start": 3200, "end": 8000 }
+  ],
+  "alwaysLitZones": [
+    { "start": 0, "end": 100 },
+    { "start": 1400, "end": 1600 }
+  ],
+  "permanentSpeedLimits": [
+    { "location": 0, "limit": 80 }
+  ],
+  "temporarySpeedLimits": [
+    { "location": 3000, "limit": 40, "startTime": "10:15:00", "endTime": "10:30:00" }
+  ],
+  "protectionPoints": [
+    { "location": 7400, "openTime": "09:55:00" }
+  ],
+  "stations": [
+    {
+      "id": 1,
+      "name": "一橋",
+      "location": 0,
+      "stopPosition": 0,
+      "pass": false,
+      "nextStationId": 2,
+      "doorSide": 1,
+      "routeOpenTime": "09:54:00",
+      "departureTime": "09:55:00",
+      "closeRequestTime": "09:54:50",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    }
+  ]
+}
+```
+
+## 字段说明
+
+- `vehicle`
+  - `deviceCapability`：0 无设备 / 1 仅点式 BM / 2 完整 CBTC（原 96811）
+  - `doorMode`：1 MM / 2 AM / 3 AA（原 96812）
+  - `initialLevel`：0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）
+  - `destination`：目的地编号（原 96825）
+  - `trainNumber`：车次号（原 96826）
+- `signalCancelIndex`：CBTC 信号机灭灯后的信号索引（原 INI `[signal] cancelindex`）
+- `signalLightingScheme`：CBTC 区域正线信号机点灯方案（可在 MAP 插件侧选择）：
+  - `Dark`：3.1.1 常态灭灯，非 CBTC 车接近点灯
+  - `LitApproachDark`：3.1.2 常态点灯，CBTC 车接近灭灯
+  - `Lit`：3.2.1 没有特殊灯位的点灯方式
+  - `LitSpecial`：3.2.2 有特殊灯位的点灯方式
+- `signalSpecialIndex`：`LitSpecial` 方案下 CBTC 列车运行时使用的特殊灯位索引
+- `signalApproachDistance`：`Dark` 方案中非 CBTC 车接近时的点灯距离 [m]
+- `stationMotionEndpoint`：扣车/进路未开放时，CBTC 移动授权终点在停车点后的附加距离 [m]；
+  默认 5，非法或负数时记录日志并兜底为 5
+- `territory`：CBTC 区域范围 `{ start, end }`（原 INI `[territory]`）；范围外的信号不灭灯、
+  不允许 CBTC 升级，BM/CBTC 的授权终点超出该范围时视为无效并限制到边界
+- `territories`：可选的 CBTC 区域数组，用于不连续的 CBTC 区域；配置后覆盖 `territory`。
+  相邻/重叠区段会合并。列车车尾完全出清一个 CBTC 区域后失去定位并清零应答器计数，
+  下一次进入 CBTC 区域必须重新计数两个应答器，再完成头尾筛选后才可升级。
+- `radioZones`：无线覆盖区段数组，支持多个区段；为空表示全线覆盖（原 INI `[radiozone]`）
+- `alwaysLitZones`：常点灯区段数组，支持多个区段；为空表示没有常点灯区（原 INI `[alwayslit]`）
+- `permanentSpeedLimits`：永久限速，始终有效（原 96810/旧格式限速）
+- `temporarySpeedLimits`：临时限速，在 `startTime`（含）至 `endTime`（不含）之间有效；
+  未填时间视为始终生效；支持跨零点时间窗
+- `protectionPoints`：顶层数组，不属于某个车站
+  - `location`：防护点位置
+  - `openTime`：开放时间；列车到达该时间后此防护点不再限制移动授权
+- `stations`：每个车站一个对象
+  - `id`：当前站 ID
+  - `nextStationId`：下一站 ID（不是站名，DMI 下一站使用）
+  - `location` / `stopPosition`：车站位置 / 停车点
+  - `pass`：是否跳停
+  - `doorSide`：1 左 / 2 右 / 3 两侧（原 96821）
+  - `routeOpenTime` / `departureTime`：进路开放时间 / 计划发车时间（原 96822/96823）
+  - `closeRequestTime`：请求关门显示时间（绝对时间 `HH:mm:ss`）；门打开且到达该时间后显示
+    请求关门，车门关闭后立即隐藏
+  - `closeRequestBeforeDeparture`：可选，发车前提前多少秒作为请求关门时间；
+    与 `closeRequestTime` 二选一，均未配置时退回车辆侧原逻辑
+  - 不再单独配置扣车：只要填写了 `routeOpenTime`（进路开放时间），该站即按扣车站处理；
+    扣车持续到进路开放时间
+  - `pass`：JSON 跳站标记；仅在 CBTC 等级、已定位且无线可用时生效。
+    BM（无论是否有通信）和 IXL 都按正常停车站处理，BM 仍由 ATO 自动停车。
+    生效的跳车站不显示停车窗、不扣车、不强制扣车信号红、不启动 TDT。
+    不读取 BVE `Stations.csv` 的原始车站数据，缺失 JSON 车站数据时不使用原始 CSV 兜底。
+  - `stationType`：0 正线 / 1 进库转换轨 / 2 出库转换轨 / 3 折返/存车（原 96827）
+  - `platformLength`：站台区域长度；0 时按列车长度兜底
+  - `autoTurnback`：是否可自动折返（ATB）
+  - `hasPlatformDoors`：是否有站台门
+  - `psdOpenDelay`：车门打开后延迟多少毫秒打开 PSD（站台门）
+  - `psdCloseDelay`：车门关闭后延迟多少毫秒关闭 PSD
+  - `psdRandomRange`：PSD 开/关门动作的随机波动范围（±毫秒）
+
+## 时间输入校验与兜底
+
+MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeRequestTime`
+（`closeRequestBeforeDeparture` 也会换算后校验），不读取 BVE 原始车站 CSV：
+
+- 时间格式非法、超出当天范围时记录日志并按可用字段兜底：
+  - 非法 `routeOpenTime`：用当日 `departureTime` 兜底；没有发车时间则为 0；
+  - 非法 `departureTime`：用 `routeOpenTime` 兜底；都没有则为 0；
+  - `routeOpenTime` 晚于 `departureTime`：将 `routeOpenTime` 限制为 `departureTime`；
+  - `closeRequestTime` 非法或不在 `[routeOpenTime, departureTime]` 内：按发车前 10 秒兜底，
+    且不早于进路开放时间；没有发车时间时用进路开放时间。
+
+## 车辆插件 INI
+
+跳停图标（M10）显示范围由车辆插件 `UrbalisConfig.ini` 的
+`[safety] passdisplaydistance` 设置，默认 300m。
+
+## 其他
+
+- 96801（主应答器）/ 96802（填充应答器）的 `Optional` 编码：
+  - `section` 参数为相对闭塞索引 `1`（下一闭塞 = 该信号机所在闭塞），
+    保证信号机、主/填充应答器、闭塞一一对应
+  - `Optional`（BVE 的 sendData）为十进制整数：
+    `停车点相对距离[m] * 100000 + 防护点相对距离[m]`
+  - 停车点用于推荐速度计算，防护点用于紧急制动干预速度计算；两点可以不同
+  - 地图文件中可用可读的表达式书写：
+    ```text
+    $bmPointBase = 100000;   # 十进制分隔基数，与插件 BmPointBase 一致
+    $bmStopPoint = 970;      # 停车点绝对位置 [m]
+    $bmProtectPoint = 1000;  # 防护点绝对位置 [m]
+    $bmBeaconLocation = distance;
+    $bmStopDistance = $bmStopPoint - $bmBeaconLocation;
+    $bmProtectDistance = $bmProtectPoint - $bmBeaconLocation;
+    Beacon.Put(96801, 1, $bmStopDistance * $bmPointBase + $bmProtectDistance);
+    ```
+  - 旧的绝对终点格式（`Optional <= 0xFFFF`）仍兼容
+- 通信 BM 下信号开放时使用该信号机主应答器信息（若不存在则尝试填充应答器）；
+  信号关闭时按信号机前安全距离停车、信号机位置防护。
+- 通信 BM（设备能力 2、无线可用且无无线故障）可直接使用 Map 插件读取
+  前方下个信号机的主应答器（96801）`SendData`，解码出停车点/防护点下发给车辆；
+  车辆直接使用该数据延伸目标/防护曲线，不再依赖到下一信号机前刷主/填充应答器。
+  Map 日志会输出 `BmMain: signal=..., beacon=..., sendData=..., stop=..., protect=...`。
+- 通信 BM 在定位后可直接原地升级 BM，不等待下一主/填充应答器；升级仍受近处信号机
+  升级保护限制。前方信号机实际显示禁止（含扣车站强制红灯）时，通信 BM 不能越过该信号机，
+  Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protect=...`。
+- 96803 仍保留，用于车辆定位。
+- 96828 / 96829 已删除；前车防护由轨旁直接读取 BVE 前车（`Scenario.Trains`）计算。
+
+## CBTC 区域信号机表示与扣车站
+
+- CBTC 区域内信号机统一使用以下信号索引：
+  - `0`：禁止越过（红灯）
+  - `1`：开放侧股
+  - `2`：开放直股
+  - 灭灯：`signalCancelIndex`
+- 标准输入/输出：`0` 禁止，`1` 开放侧股，`2` 开放直股；旧地图中其它未规范化开放索引仅作为兼容按直股处理。
+- `1`（开放侧股）与 `2`（开放直股）是平行关系，没有“直股高于侧股”的优先级；
+  方案逻辑不会把侧股自动升级成直股；显示侧股还是直股直接取决于地图作者写入的
+  `Section.Begin` / 信号值，不保存历史显示。
+- 地图的 `Signal.csv` 应按 0=红灯、1=侧股开放、2=直股开放 定义对应信号显示；
+  测试线路的 `Signal.csv` 新增了 6 号信号类型作为规范显示。
+- 扣车站（存在 `routeOpenTime` 的车站）的信号机在点亮状态下强制显示 `0`（红灯）；
+  灭灯状态下保持灭灯。
+- `Lit` 方案下，CBTC 移动授权终点跨过信号机时，即使下一闭塞有车占用、原始信号为红灯，
+  也应把轨旁信号机升级为开放显示（直股 `2` / 侧股 `1`），保持与车载授权一致。
+  IXL 升级 BM/CBTC 时，若 CBTC 移动授权恰好在近处信号机前（安全距离或信号机位置），
+  且列车距该信号机不超过 `signalApproachDistance`，则暂缓升级并保留 IXL，直到授权越过该信号机。
+- 特殊常点灯位置（如 CBTC 区域边界的首架信号机、终端阻挡信号机）可通过
+  `alwaysLitZones` 指定。
+
+## TDT（车站倒计时器）
+
+- TDT 状态和贴图更新均由 MAP 插件处理。
+- TDT 在 `Structures.csv` 中只有一种结构模型：结构键 `TDT`，
+  模型文件 `.x` 中的贴图文件名为 `TDT.png`；在车站站台用
+  `Structure['TDT'].Put(...)` 放置。所有 TDT 结构实例共享这张动态贴图。
+- TDT 模型为横向长方形（贴图 64×32）。
+- 列车在站台开门后点亮；列车越过该站出站信号机（车站停车点后的第一架信号机）后熄灭。
+- 扣车期间显示 `H`；非扣车且发车时间前显示距计划发车时间的三位倒计时；
+  超过发车时间后改为三位正计时（`000`、`001`...，上限 `999`），与 DMI 的归零显示不同。

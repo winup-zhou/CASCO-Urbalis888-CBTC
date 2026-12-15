@@ -1,0 +1,156 @@
+{
+  "vehicle": {
+    "deviceCapability": 2,
+    "doorMode": 1,
+    "initialLevel": 0,
+    "destination": 1,
+    "trainNumber": 1001
+  },
+  "territory": {
+    "start": -100000000,
+    "end": 100000000
+  },
+  "stationMotionEndpoint": 5,
+  "signalCancelIndex": 255,
+  "signalLightingScheme": "Dark",
+  "signalSpecialIndex": 3,
+  "signalApproachDistance": 1000,
+  "radioZones": [],
+  "alwaysLitZones": [],
+  "permanentSpeedLimits": [
+    {
+      "location": 0,
+      "limit": 80
+    }
+  ],
+  "temporarySpeedLimits": [
+    {
+      "location": 3000,
+      "limit": 40,
+      "startTime": "10:15:00",
+      "endTime": "10:30:00"
+    }
+  ],
+  "protectionPoints": [
+    {
+      "location": 7400,
+      "openTime": "00:00:01"
+    }
+  ],
+  "stations": [
+    {
+      "id": 1,
+      "name": "一橋",
+      "location": 0,
+      "stopPosition": 0,
+      "pass": false,
+      "nextStationId": 2,
+      "doorSide": 1,
+      "routeOpenTime": "09:54:00",
+      "departureTime": "09:55:00",
+      "closeRequestTime": "09:54:50",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    },
+    {
+      "id": 2,
+      "name": "二川",
+      "location": 1500,
+      "stopPosition": 1500,
+      "pass": true,
+      "nextStationId": 3,
+      "doorSide": 1,
+      "routeOpenTime": "09:57:00",
+      "departureTime": "09:57:30",
+      "closeRequestTime": "09:57:20",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    },
+    {
+      "id": 3,
+      "name": "三田",
+      "location": 3000,
+      "stopPosition": 3000,
+      "pass": false,
+      "nextStationId": 4,
+      "doorSide": 1,
+      "routeOpenTime": "09:59:30",
+      "departureTime": "10:00:00",
+      "closeRequestTime": "09:59:50",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    },
+    {
+      "id": 4,
+      "name": "四谷",
+      "location": 4500,
+      "stopPosition": 4500,
+      "pass": false,
+      "nextStationId": 5,
+      "doorSide": 1,
+      "routeOpenTime": "10:02:30",
+      "departureTime": "10:04:30",
+      "closeRequestTime": "10:04:20",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    },
+    {
+      "id": 5,
+      "name": "五日市",
+      "location": 6000,
+      "stopPosition": 6000,
+      "pass": false,
+      "nextStationId": 6,
+      "doorSide": 1,
+      "routeOpenTime": "10:06:30",
+      "departureTime": "10:07:00",
+      "closeRequestTime": "10:06:50",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": false,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    },
+    {
+      "id": 6,
+      "name": "六合(着)",
+      "location": 7500,
+      "stopPosition": 7500,
+      "pass": false,
+      "nextStationId": 0,
+      "doorSide": 1,
+      "routeOpenTime": "10:09:30",
+      "departureTime": "",
+      "closeRequestTime": "",
+      "stationType": 0,
+      "platformLength": 140,
+      "autoTurnback": true,
+      "hasPlatformDoors": true,
+      "psdOpenDelay": 2000,
+      "psdCloseDelay": 2000,
+      "psdRandomRange": 500
+    }
+  ]
+}

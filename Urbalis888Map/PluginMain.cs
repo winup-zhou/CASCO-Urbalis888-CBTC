@@ -1,0 +1,1192 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+using BveEx.Extensions.PreTrainPatch;
+using BveEx.Extensions.SignalPatch;
+using BveEx.PluginHost;
+using BveEx.PluginHost.Plugins;
+using BveTypes.ClassWrappers;
+
+namespace Urbalis888.Map
+{
+    /// <summary>
+    /// Urbalis 888 轨旁 map 插件（WCU 对应物）。
+    /// 负责：CBTC 移动授权计算（前车 + 防护点）、玩家列车筛选识别与 CBTC 升级条件、
+    /// 无线区域、CBTC 区域信号机点灯方案（信号机、主/填充应答器与闭塞一一对应）。
+    /// </summary>
+    [Plugin(PluginType.MapPlugin)]
+    public sealed class UrbalisMapPlugin : AssemblyPluginBase
+    {
+        static UrbalisMapPlugin()
+        {
+            MapLog.Reset();
+            MapConfig.Load(Path.Combine(MapConfig.PluginDir, "UrbalisMapConfig.ini"));
+            WaysideSettings.Load(Path.Combine(MapConfig.PluginDir, MapConfig.WaysideFile));
+        }
+
+        // ── OBCU → WCU 输入（由车载插件每帧写入） ─────────────────────
+        /// <summary>OBCU 控制级别：0 IXL / 1 BM / 2 CBTC。</summary>
+        public int OBCULevel { get; set; } = 0;
+        public double SelfTrainLocation { get; set; } = 0;
+        public double SelfTrainSpeed { get; set; } = 0;
+        /// <summary>玩家列车实际车长 [m]（由 OBCU 提供，用于尾部位置/尾部筛选）。</summary>
+        public double SelfTrainLength { get; set; } = 0;
+        public TimeSpan CurrentTime { get; set; } = TimeSpan.Zero;
+        /// <summary>车载设备是否具备无线电能力（点式= false）。</summary>
+        public bool RadioEquipped { get; set; } = false;
+        /// <summary>列车是否已完成定位/初始化。</summary>
+        public bool Localised { get; set; } = false;
+        public bool AtStation { get; set; } = false;
+        public bool StopAtPos { get; set; } = false;
+        public bool DoorOpen { get; set; } = false;
+
+        // ── WCU → OBCU 输出 ─────────────────────────────────────────────
+        /// <summary>CBTC 移动授权终点（绝对距离程 [m]），已包含安全余量。</summary>
+        public double MovementAuthority { get; private set; } = MapConfig.LessInf;
+        /// <summary>卫星筛选/CBTC 升级位置阈值（类似 TGMT WCU 的 CanCTCUpgradeLocation）。</summary>
+        public double CanUpgradeLocation { get; private set; } = -MapConfig.LessInf;
+        /// <summary>轨旁是否已完成玩家列车筛选识别。</summary>
+        public bool TrainScreeningDone { get; private set; } = false;
+        public bool HeadScreened { get; private set; } = false;
+        public bool TailScreened { get; private set; } = false;
+        /// <summary>前方进路是否开放（最近一架有信号机的闭塞原始显示为开放）。</summary>
+        public bool RouteOpen { get; private set; } = true;
+        /// <summary>CBTC 移动授权恰好在近处信号机前时，暂不升级 BM/CBTC。</summary>
+        public bool UpgradeBlockedBySignal { get; private set; } = false;
+        /// <summary>通信 BM 使用的前方下个信号机主应答器数据。</summary>
+        public bool HasBmMainAuthority { get; private set; }
+        /// <summary>下个信号机实际显示禁止时，通信 BM 的停车/防护限值。</summary>
+        public bool HasBmSignalStop { get; private set; }
+        public double BmSignalStopPosition { get; private set; }
+        public double BmSignalProtectionPosition { get; private set; }
+        public double BmMainStopPosition { get; private set; }
+        public double BmMainProtectionPosition { get; private set; }
+        /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
+        public bool CanUpgradeToCBTC =>
+            TrainScreeningDone && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
+            && !UpgradeBlockedBySignal;
+        /// <summary>通信 BM 原地升级条件：已定位的车辆在 CBTC 区域内、无线可用且未被近处信号机阻挡。</summary>
+        public bool CanUpgradeToBm =>
+            RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
+            && (HasBmMainAuthority || HasBmSignalStop || TrainScreeningDone);
+        /// <summary>有效无线可用（设备具备无线电且在无线覆盖区段内）。</summary>
+        public bool RadioAvailable =>
+            RadioEquipped && IsInRadioZone(SelfTrainLocation);
+
+        // 车站 / 扣车（与 TGMT WCU 保持接口一致，供后续使用）
+        public bool TrainHold { get; private set; } = false;
+        public bool NextStaPass { get; private set; } = false;
+        public double StationLocation { get; private set; } = 0;
+        public TimeSpan DepTime { get; private set; } = TimeSpan.Zero;
+        public int CurrentStaIndex { get; private set; } = 0;
+
+        // ── 轨旁设定列表（JSON）下发到 OBCU 的车辆/车站数据 ─────────────
+        public int WaysideDeviceCapability => WaysideSettings.Vehicle.DeviceCapability;
+        /// <summary>CBTC 信号机灭灯/关闭使用的信号索引。</summary>
+        public int SignalOffIndex => WaysideSettings.SignalCancelIndex;
+        /// <summary>统一信号机表示下，1/2 为开放，0 或灭灯索引为关闭。</summary>
+        public bool IsSignalOpen(int signalIndex) =>
+            signalIndex > 0 && signalIndex != WaysideSettings.SignalCancelIndex;
+        /// <summary>BM 应答器位置对应的信号机实际是否开放（含扣车强制红灯判断）。</summary>
+        public bool IsSignalOpenForBm(int signalIndex, double signalLocation)
+        {
+            if (signalIndex <= 0 || signalIndex == WaysideSettings.SignalCancelIndex) return false;
+            var sections = sectionManager?.Sections;
+            if (sections == null) return true;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (!(sections[i] is Section section)) continue;
+                if (Math.Abs(section.Location - signalLocation) > 1.0) continue;
+                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) return true;
+                return IsSignalEffectivelyOpenForBm(section);
+            }
+            return true;
+        }
+        public double WaysideStationMotionEndpoint => WaysideSettings.StationMotionEndpoint;
+        public int WaysideDoorMode => WaysideSettings.Vehicle.DoorMode;
+        public int WaysideInitialLevel => WaysideSettings.Vehicle.InitialLevel;
+        public int WaysideDestination => WaysideSettings.Vehicle.Destination;
+        public int WaysideTrainNumber => WaysideSettings.Vehicle.TrainNumber;
+        public IReadOnlyList<WaysideSpeedLimit> WaysideSpeedLimits => WaysideSettings.SpeedLimits;
+        public bool HasWaysideStation { get; private set; }
+        public int WaysideStationId { get; private set; }
+        public int WaysideStationNextId { get; private set; }
+        public double WaysideStationStopPosition { get; private set; } = MapConfig.LessInf;
+        public int WaysideStationDoorSide { get; private set; }
+        public int WaysideStationRouteOpenTime { get; private set; }
+        public int WaysideStationDepartureTime { get; private set; }
+        public int WaysideStationCloseRequestTime { get; private set; }
+        public int WaysideStationType { get; private set; }
+        public double WaysideStationPlatformLength { get; private set; }
+        public bool WaysideStationAutoTurnback { get; private set; }
+        public bool WaysideStationHasPlatformDoors { get; private set; }
+        public bool PsdOpen { get; private set; }
+        /// <summary>PSD 状态未知：仅在本车处于站台区域且被追踪前车尚未出清站台时显示。</summary>
+        public bool PsdStatusUnknown { get; private set; }
+        /// <summary>TDT（站台倒计时器）是否点亮。</summary>
+        public bool TdtVisible { get; private set; }
+        /// <summary>TDT 显示文本：倒计时秒数或扣车 H。</summary>
+        public string TdtText { get; private set; } = "";
+
+        private Scenario scenario;
+        private SectionManager sectionManager;
+        private Train preTrain;
+        private PreTrainPatch preTrainPatch;
+        private readonly List<SignalPatch> signalPatches = new List<SignalPatch>();
+        private double lastCommunicationTime = -1;
+        private bool lastHeadScreened;
+        private bool lastTailScreened;
+        private bool lastScreeningDone;
+        private bool lastRouteOpen = true;
+        private WaysideStation currentWaysideStation;
+        private readonly Random psdRandom = new Random();
+        private bool psdTargetOpen;
+        private bool lastDoorOpen;
+        private double psdActionTime = -1;
+        private double psdStationStopPosition = MapConfig.LessInf;
+        private bool psdStateKnown;
+        private WaysideStation tdtStation;
+        private double tdtDepartureSignalLocation;
+        private TdtTextureSet tdtTextures;
+        private int lastWaysideStationId = -1;
+        private double lastBmMainBeacon = double.NaN;
+        private string lastObcuLevel = "";
+        private bool lastUpgradeBlocked;
+        private double lastBmBlockedSignal = -1;
+
+        public UrbalisMapPlugin(PluginBuilder builder) : base(builder)
+        {
+            BveHacker.ScenarioCreated += OnScenarioCreated;
+            BveHacker.ScenarioClosed += OnScenarioClosed;
+        }
+
+        private void OnScenarioCreated(ScenarioCreatedEventArgs e)
+        {
+            try
+            {
+                DisposeScenarioObjects();
+
+                scenario = e.Scenario;
+                sectionManager = scenario?.SectionManager;
+                MapLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} "
+                             + $"sections={sectionManager?.Sections?.Count ?? 0}, "
+                             + $"beacons={scenario?.Map?.Beacons?.Count ?? 0}, "
+                             + $"trains={scenario?.Trains?.Count ?? 0} =====");
+
+                // 前车（他列车）位置用于 BVE 先行列车补丁（可选）
+                if (scenario?.Trains != null && !string.IsNullOrEmpty(MapConfig.PreTrainName)
+                    && scenario.Trains.TryGetValue(MapConfig.PreTrainName, out var train))
+                {
+                    preTrain = train;
+                    if (sectionManager != null)
+                    {
+                        preTrainPatch = Extensions.GetExtension<IPreTrainPatchFactory>().Patch(
+                            nameof(UrbalisMapPlugin) + ".PreTrain",
+                            sectionManager,
+                            new PreTrainLocationConverter(preTrain, sectionManager));
+                    }
+                }
+
+                // 信号机点灯/灭灯补丁：在 CBTC 区域内统一输出 0/1/2 或灭灯索引
+                if (sectionManager?.Sections != null)
+                {
+                    var factory = Extensions.GetExtension<ISignalPatchFactory>();
+                    for (var i = 0; i < sectionManager.Sections.Count; i++)
+                    {
+                        if (!(sectionManager.Sections[i] is Section section)) continue;
+                        var captured = section;
+                        signalPatches.Add(factory.Patch(
+                            nameof(UrbalisMapPlugin) + ".Signal." + i,
+                            captured,
+                            source => TransformSignal(captured, source)));
+                    }
+                }
+
+                MovementAuthority = MapConfig.LessInf;
+                CanUpgradeLocation = -MapConfig.LessInf;
+                TrainScreeningDone = false;
+                HeadScreened = false;
+                TailScreened = false;
+                RouteOpen = true;
+                UpgradeBlockedBySignal = false;
+                HasBmMainAuthority = false;
+                HasBmSignalStop = false;
+                BmSignalStopPosition = 0;
+                BmSignalProtectionPosition = 0;
+                BmMainStopPosition = 0;
+                BmMainProtectionPosition = 0;
+                lastBmMainBeacon = double.NaN;
+                lastBmBlockedSignal = -1;
+                TrainHold = false;
+                NextStaPass = false;
+                StationLocation = 0;
+                DepTime = TimeSpan.Zero;
+                CurrentStaIndex = 0;
+                currentWaysideStation = null;
+                PsdOpen = false;
+                PsdStatusUnknown = false;
+                TdtVisible = false;
+                TdtText = "";
+                tdtStation = null;
+                tdtDepartureSignalLocation = 0;
+                lastWaysideStationId = -1;
+                lastObcuLevel = "";
+                lastUpgradeBlocked = false;
+                tdtTextures?.Dispose();
+                tdtTextures = new TdtTextureSet(scenario);
+                psdTargetOpen = false;
+                lastDoorOpen = false;
+                psdActionTime = -1;
+                psdStationStopPosition = MapConfig.LessInf;
+                psdStateKnown = false;
+                lastCommunicationTime = -1;
+                lastHeadScreened = false;
+                lastTailScreened = false;
+                lastScreeningDone = false;
+                lastRouteOpen = true;
+
+                // 清空上一场景遗留的车载输入与站台输出，等待第一帧 OBCU 重新写入
+                OBCULevel = 0;
+                SelfTrainLocation = 0;
+                SelfTrainSpeed = 0;
+                SelfTrainLength = 0;
+                CurrentTime = TimeSpan.Zero;
+                RadioEquipped = false;
+                Localised = false;
+                AtStation = false;
+                StopAtPos = false;
+                DoorOpen = false;
+                HasWaysideStation = false;
+                WaysideStationId = 0;
+                WaysideStationNextId = 0;
+                WaysideStationStopPosition = MapConfig.LessInf;
+                WaysideStationDoorSide = 0;
+                WaysideStationRouteOpenTime = 0;
+                WaysideStationDepartureTime = 0;
+                WaysideStationCloseRequestTime = 0;
+                WaysideStationType = 0;
+                WaysideStationPlatformLength = 0;
+                WaysideStationAutoTurnback = false;
+                WaysideStationHasPlatformDoors = false;
+                MapLog.Write($"Signal patches: {signalPatches.Count}");
+            }
+            catch (Exception ex)
+            {
+                MapLog.Write("OnScenarioCreated exception: " + ex);
+            }
+        }
+
+        private void OnScenarioClosed(EventArgs e)
+        {
+            DisposeScenarioObjects();
+            tdtTextures?.Dispose();
+            tdtTextures = null;
+            TdtVisible = false;
+            TdtText = "";
+            tdtStation = null;
+            scenario = null;
+            sectionManager = null;
+        }
+
+        private void DisposeScenarioObjects()
+        {
+            foreach (var patch in signalPatches) patch?.Dispose();
+            signalPatches.Clear();
+            preTrainPatch?.Dispose();
+            preTrainPatch = null;
+            preTrain = null;
+        }
+
+        public override void Dispose()
+        {
+            BveHacker.ScenarioCreated -= OnScenarioCreated;
+            BveHacker.ScenarioClosed -= OnScenarioClosed;
+            DisposeScenarioObjects();
+            tdtTextures?.Dispose();
+            tdtTextures = null;
+            scenario = null;
+            sectionManager = null;
+        }
+
+        public override void Tick(TimeSpan elapsed)
+        {
+            if (scenario == null || sectionManager == null)
+            {
+                return;
+            }
+
+            try
+            {
+                UpdatePlatformDoorSimulation(CurrentTime.TotalMilliseconds);
+                UpdateTdt();
+
+                // CC 与 ZC 通信周期：ZC 侧输出（筛选/移动授权/站台扣车）按通信周期刷新
+                var now = CurrentTime.TotalMilliseconds;
+                if (lastCommunicationTime >= 0
+                    && now >= lastCommunicationTime
+                    && now - lastCommunicationTime < MapConfig.CommunicationCycle)
+                {
+                    return;
+                }
+                lastCommunicationTime = now;
+
+                UpdateSectionsAndUpgrade();
+                UpdateStationAndHold();
+                UpdateMovementAuthority();
+                var level = OBCULevel >= 2 ? "CBTC" : OBCULevel == 1 ? "BM" : "IXL";
+                if (level != lastObcuLevel || UpgradeBlockedBySignal != lastUpgradeBlocked)
+                {
+                    MapLog.Write($"OBCU: level={level}, localised={Localised}, radio={RadioAvailable}, "
+                                 + $"screening={TrainScreeningDone}, MA={MovementAuthority:F1}, "
+                                 + $"blockedByNearSignal={UpgradeBlockedBySignal}");
+                    lastObcuLevel = level;
+                    lastUpgradeBlocked = UpgradeBlockedBySignal;
+                }
+
+                if (HeadScreened != lastHeadScreened || TailScreened != lastTailScreened
+                    || TrainScreeningDone != lastScreeningDone || RouteOpen != lastRouteOpen)
+                {
+                    MapLog.Write($"Screening: head={HeadScreened}, tail={TailScreened}, "
+                                 + $"done={TrainScreeningDone}, routeOpen={RouteOpen}, "
+                                 + $"location={SelfTrainLocation:F1}, MA={MovementAuthority:F1}");
+                    lastHeadScreened = HeadScreened;
+                    lastTailScreened = TailScreened;
+                    lastScreeningDone = TrainScreeningDone;
+                    lastRouteOpen = RouteOpen;
+                }
+            }
+            catch (Exception ex)
+            {
+                MapLog.Write("Tick exception: " + ex);
+            }
+        }
+
+        // ───────────────────────────── 筛选 / CBTC 升级 ─────────────────────────────
+
+        private void UpdateSectionsAndUpgrade()
+        {
+            var sections = sectionManager?.Sections;
+
+            var actualLocation = BveHacker.Scenario?.VehicleLocation?.Location ?? SelfTrainLocation;
+            var actualSectionPointer = GetSectionPointer(actualLocation);
+            var reportSectionPointer = GetSectionPointer(SelfTrainLocation);
+            var positionValid = Localised
+                                && Math.Abs(SelfTrainLocation - actualLocation) <= MapConfig.PositionTolerance
+                                && actualSectionPointer == reportSectionPointer;
+            var radioValid = RadioAvailable;
+            var screeningTrainLength = SelfTrainLength > 0 ? SelfTrainLength : MapConfig.MinTrainLength;
+            var territoryValid = IsTrainInCBTCTerritory(
+                SelfTrainLocation, SelfTrainLocation - screeningTrainLength);
+
+            if (!positionValid || !radioValid || !territoryValid)
+            {
+                HeadScreened = false;
+                TailScreened = false;
+                TrainScreeningDone = false;
+            }
+            else
+            {
+                if (sections == null || sections.Count == 0)
+                {
+                    // 没有 section.begin 的简化地图：定位/通信/位置报告一致即认为已识别
+                    HeadScreened = true;
+                    TailScreened = true;
+                }
+                else
+                {
+                    var head = SelfTrainLocation;
+                    var trainLength = screeningTrainLength;
+                    var tail = head - trainLength;
+
+                    if (!HeadScreened)
+                    {
+                        var headSection = GetSectionIndex(head, sections);
+                        // 筛选条件只取决于车头所在闭塞及其前方闭塞是否空闲，
+                        // 不再要求车头靠近闭塞末端；满足条件时停车状态也可自动升级。
+                        if (headSection >= 0
+                            && (headSection + 1 >= sections.Count
+                                || IsSectionFree(headSection + 1, sections)))
+                        {
+                            HeadScreened = true;
+                        }
+                    }
+
+                    if (!TailScreened)
+                    {
+                        var tailSection = GetSectionIndex(tail, sections);
+                        // 车尾必须实际位于某个闭塞内；再确认其后方闭塞空闲。
+                        // 车尾尚未进入线路（第一个闭塞之前）时不能完成尾部筛选。
+                        if (tailSection >= 0
+                            && IsSectionFree(tailSection - 1, sections))
+                        {
+                            TailScreened = true;
+                        }
+                    }
+                }
+
+                TrainScreeningDone = HeadScreened && TailScreened;
+            }
+
+            if (sections == null || sections.Count == 0)
+            {
+                CanUpgradeLocation = -MapConfig.LessInf;
+            }
+            else
+            {
+                var pointer = 0;
+                while (pointer < sections.Count && sections[pointer].Location < SelfTrainLocation) pointer++;
+                if (pointer >= sections.Count) pointer = sections.Count - 1;
+                var nextSectionLocation = pointer >= 0 ? sections[pointer].Location : MapConfig.LessInf;
+                CanUpgradeLocation = nextSectionLocation - MapConfig.MinTrainLength;
+            }
+        }
+
+        private int GetSectionIndex(double location, MapFunctionList sections)
+        {
+            if (sections == null || sections.Count == 0) return -1;
+            var index = -1;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (sections[i].Location <= location) index = i;
+                else break;
+            }
+            return index;
+        }
+
+        private double SectionEnd(int sectionIndex, MapFunctionList sections)
+        {
+            if (sectionIndex + 1 < sections.Count) return sections[sectionIndex + 1].Location;
+            return MapConfig.LessInf;
+        }
+
+        private bool IsSectionFree(int sectionIndex, MapFunctionList sections)
+        {
+            if (sections == null || sectionIndex < 0 || sectionIndex >= sections.Count) return true;
+            var start = sections[sectionIndex].Location;
+            var end = SectionEnd(sectionIndex, sections);
+            if (scenario?.Trains != null)
+            {
+                foreach (var pair in scenario.Trains)
+                {
+                    var train = pair.Value;
+                    if (train == null || !train.IsEnabled) continue;
+                    if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                        && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) continue;
+                    var trainHead = train.Location;
+                    var trainTail = trainHead - MapConfig.PreTrainLength;
+                    if (trainTail < end && trainHead > start) return false;
+                }
+            }
+            return true;
+        }
+
+        private int GetSectionPointer(double location)
+        {
+            var sections = sectionManager?.Sections;
+            if (sections == null || sections.Count == 0) return 0;
+            var pointer = 0;
+            while (pointer < sections.Count && sections[pointer].Location <= location) pointer++;
+            return pointer;
+        }
+
+        // ───────────────────────────── 无线区域 / 信号灭灯 ─────────────────────────────
+
+        public bool IsInRadioZone(double location)
+        {
+            if (WaysideSettings.RadioZones.Count == 0) return true;
+            foreach (var zone in WaysideSettings.RadioZones)
+            {
+                if (zone.Contains(location)) return true;
+            }
+            return false;
+        }
+
+        public bool IsInCBTCTerritory(double location)
+        {
+            foreach (var range in WaysideSettings.Territories)
+            {
+                if (range.Contains(location)) return true;
+            }
+            return false;
+        }
+
+        private bool IsTrainInCBTCTerritory(double head, double tail)
+        {
+            foreach (var range in WaysideSettings.Territories)
+            {
+                if (head > range.Start && tail < range.End) return true;
+            }
+            return false;
+        }
+
+        public double CbtcTerritoryStart => WaysideSettings.TerritoryStart;
+        public double CbtcTerritoryEnd => WaysideSettings.TerritoryEnd;
+        public IReadOnlyList<MapConfig.Range> CbtcTerritories => WaysideSettings.Territories;
+
+        public bool IsInAlwaysLitZone(double location)
+        {
+            foreach (var zone in WaysideSettings.AlwaysLitZones)
+            {
+                if (zone.Contains(location)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>统一信号机表示：0 禁止越过 / 1 开放侧股 / 2 开放直股；灭灯使用配置索引。</summary>
+        private int TransformSignal(Section section, int source)
+        {
+            if (section == null) return source;
+            if (!IsInCBTCTerritory(section.Location)) return source;
+
+            var original = NormalizeSignalAspect(source);
+            var display = GetSchemeSignal(section, original);
+
+            // 扣车站的信号机如果是点亮状态，必须是红灯
+            if (display != WaysideSettings.SignalCancelIndex && IsHoldStationSignal(section))
+            {
+                display = 0;
+            }
+            return display;
+        }
+
+        private static int NormalizeSignalAspect(int source)
+        {
+            if (source <= 0) return 0;
+            if (source == 1) return 1; // 开放侧股
+            if (source == 2) return 2; // 开放直股
+            // 兼容旧地图中的其它开放索引；侧股与直股为平行关系，不按大小比较
+            return 2;
+        }
+
+        private int GetSchemeSignal(Section section, int original)
+        {
+            var alwaysLit = IsInAlwaysLitZone(section.Location);
+            var selfCbtc = OBCULevel >= 2 && Localised && RadioAvailable;
+
+            switch (WaysideSettings.SignalScheme)
+            {
+                // 3.1.1 常态灭灯，非 CBTC 车接近点灯
+                case SignalLightingScheme.Dark:
+                    if (alwaysLit) return original;
+                    if (selfCbtc) return WaysideSettings.SignalCancelIndex;
+                    if (section.Location > SelfTrainLocation
+                        && section.Location <= SelfTrainLocation + WaysideSettings.SignalApproachDistance)
+                    {
+                        return original;
+                    }
+                    return WaysideSettings.SignalCancelIndex;
+
+                // 3.1.2 常态点灯，CBTC 车接近灭灯（越过信号机后恢复红灯）
+                case SignalLightingScheme.LitApproachDark:
+                    if (!selfCbtc) return original;
+                    if (alwaysLit) return original;
+                    if (section.Location < SelfTrainLocation) return 0;
+                    if (section.Location < MovementAuthority) return WaysideSettings.SignalCancelIndex;
+                    return original;
+
+                // 3.2.1 没有特殊灯位的点灯：显示与 CBTC 移动授权保持一致
+                case SignalLightingScheme.Lit:
+                    if (!selfCbtc) return original;
+                    if (section.Location < SelfTrainLocation) return original;
+                    if (MovementAuthority > section.Location)
+                    {
+                        // CBTC 授权已越过信号机时，即使下一闭塞有车占用导致原始信号为红灯，
+                        // 也必须把轨旁显示升级为开放，避免与车载授权不一致。
+                        // 侧股/直股直接取地图作者写入的信号值（1=侧股，2=直股）。
+                        return original == 1 ? 1 : 2;
+                    }
+                    return 0;
+
+                // 3.2.2 有特殊灯位的点灯：CBTC 列车运行时使用特殊灯位
+                case SignalLightingScheme.LitSpecial:
+                    if (selfCbtc) return WaysideSettings.SignalSpecialIndex;
+                    return original;
+
+                default:
+                    return original;
+            }
+        }
+
+        private bool IsHoldStationSignal(Section section)
+        {
+            if (section == null) return false;
+            var current = CurrentTime.TotalMilliseconds;
+            foreach (var station in WaysideSettings.Stations)
+            {
+                if (IsStationPass(station)) continue;
+                if (station.RouteOpenTime <= 0) continue;
+                if (current >= station.RouteOpenTime) continue;
+                var holdSignal = FindFirstSignalSectionAfter(station.StopPosition);
+                if (holdSignal != null
+                    && Math.Abs(holdSignal.Location - section.Location) < 0.01)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private Section FindFirstSignalSectionAfter(double location)
+        {
+            var sections = sectionManager?.Sections;
+            if (sections == null) return null;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (!(sections[i] is Section candidate)) continue;
+                if (candidate.Location <= location + 0.001) continue;
+                if (candidate.SignalIndexes == null || candidate.SignalIndexes.Length == 0) continue;
+                return candidate;
+            }
+            return null;
+        }
+
+        // ───────────────────────────── 车站 / 扣车 ─────────────────────────────
+
+        /// <summary>
+        /// TDT（车站倒计时器）：车门打开后点亮，列车越过出站信号机后熄灭；
+        /// 扣车期间显示 H，否则显示距发车时间的倒计时。
+        /// </summary>
+        private void UpdateTdt()
+        {
+            var now = CurrentTime.TotalMilliseconds;
+            if (DoorOpen)
+            {
+                var station = FindTdtStation();
+                if (station != null && !IsStationPass(station)
+                    && (tdtStation == null || tdtStation.Id != station.Id))
+                {
+                    tdtStation = station;
+                    var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
+                    tdtDepartureSignalLocation = departureSignal != null
+                        ? departureSignal.Location
+                        : station.StopPosition + Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
+                    TdtVisible = true;
+                    MapLog.Write($"TDT: 站台 {station.Id} 点亮，出站信号机 {tdtDepartureSignalLocation:F0}m");
+                }
+            }
+
+            if (TdtVisible && tdtStation != null)
+            {
+                var lowerBound = tdtStation.StopPosition
+                                 - Math.Max(tdtStation.PlatformLength, MapConfig.StationEndDistance);
+                if (SelfTrainLocation > tdtDepartureSignalLocation || SelfTrainLocation < lowerBound)
+                {
+                    TdtVisible = false;
+                    tdtStation = null;
+                    TdtText = "";
+                    MapLog.Write("TDT: 列车离开当前车站范围/越过出站信号机，熄灭");
+                }
+            }
+
+            if (!TdtVisible || tdtStation == null)
+            {
+                TdtText = "";
+            }
+            else if (IsStationHoldActive(tdtStation, now))
+            {
+                TdtText = "H";
+            }
+            else if (tdtStation.DepartureTime > 0)
+            {
+                var remain = (tdtStation.DepartureTime - now) / 1000.0;
+                // 发车时间前倒计时；超过发车时间后改为正计时（与 DMI 不同）
+                // 倒计时向上取整，避免归零前最后一秒和归零后的第一秒都显示 000。
+                TdtText = remain > 0
+                    ? ((int)Math.Ceiling(Math.Min(999, remain))).ToString("D3")
+                    : ((int)Math.Min(999, -remain)).ToString("D3");
+            }
+            else
+            {
+                TdtText = "";
+            }
+
+            tdtTextures?.Update(TdtVisible && tdtStation != null ? TdtText : "");
+        }
+
+        private WaysideStation FindTdtStation()
+        {
+            WaysideStation best = null;
+            var bestDistance = double.MaxValue;
+            foreach (var station in WaysideSettings.Stations)
+            {
+                var start = Math.Min(station.Location, station.StopPosition)
+                            - Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
+                var end = Math.Max(station.Location, station.StopPosition)
+                          + MapConfig.StationEndDistance;
+                var distance = Math.Abs(station.StopPosition - SelfTrainLocation);
+                if (SelfTrainLocation >= start && SelfTrainLocation <= end
+                    && distance < bestDistance)
+                {
+                    best = station;
+                    bestDistance = distance;
+                }
+            }
+            if (best == null && HasWaysideStation && AtStation && currentWaysideStation != null)
+            {
+                best = currentWaysideStation;
+            }
+            return best;
+        }
+
+        /// <summary>按车辆当前位置选择对应车站：优先站台区域包含该位置的车站，其次前方最近的停车点。</summary>
+        private int GetWaysideStationIndex(double location)
+        {
+            var stations = WaysideSettings.Stations;
+            if (stations.Count == 0) return -1;
+
+            var bestIndex = -1;
+            var bestDistance = double.MaxValue;
+            for (var i = 0; i < stations.Count; i++)
+            {
+                var station = stations[i];
+                var start = Math.Min(station.Location, station.StopPosition)
+                            - Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
+                var end = Math.Max(station.Location, station.StopPosition)
+                          + MapConfig.StationEndDistance;
+                if (location < start || location > end) continue;
+                var distance = Math.Abs(station.StopPosition - location);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
+            }
+            if (bestIndex >= 0) return bestIndex;
+
+            for (var i = 0; i < stations.Count; i++)
+            {
+                if (stations[i].StopPosition >= location - MapConfig.StationEndDistance)
+                {
+                    return i;
+                }
+            }
+            return stations.Count - 1;
+        }
+
+        /// <summary>JSON 跳站标记或 BVE 车站列表中同一位置的 Pass 标记任一为真即按跳站处理。</summary>
+        private bool IsStationPass(WaysideStation station)
+        {
+            // 跳停仅在 CBTC 等级、已定位且无线可用时生效；
+            // BM（无论是否具备通信）和 IXL 都按正常停车站处理。
+            return station != null && station.Pass
+                   && OBCULevel >= 2
+                   && Localised
+                   && RadioAvailable;
+        }
+
+        /// <summary>
+        /// 站台门模拟：依照每站设置的开/关门延迟及随机波动，由轨旁统一反馈 PSD 状态。
+        /// </summary>
+        private void UpdatePlatformDoorSimulation(double now)
+        {
+            var station = currentWaysideStation;
+            if (station == null || !station.HasPlatformDoors)
+            {
+                PsdOpen = false;
+                PsdStatusUnknown = false;
+                psdTargetOpen = false;
+                psdActionTime = -1;
+                psdStateKnown = false;
+                lastDoorOpen = DoorOpen;
+                return;
+            }
+
+            if (Math.Abs(station.StopPosition - psdStationStopPosition) > 1)
+            {
+                psdStationStopPosition = station.StopPosition;
+                PsdOpen = false;
+                PsdStatusUnknown = false;
+                psdTargetOpen = false;
+                psdActionTime = -1;
+                lastDoorOpen = false;
+                psdStateKnown = false;
+            }
+
+            if (DoorOpen != lastDoorOpen)
+            {
+                lastDoorOpen = DoorOpen;
+                var baseDelay = DoorOpen ? station.PsdOpenDelay : station.PsdCloseDelay;
+                var range = Math.Max(0, station.PsdRandomRange);
+                var jitter = range > 0 ? (psdRandom.NextDouble() * 2 - 1) * range : 0;
+                var delay = Math.Max(0, baseDelay + jitter);
+                psdTargetOpen = DoorOpen;
+                psdActionTime = now + delay;
+                psdStateKnown = true;
+            }
+
+            // PSD 状态尚未取得本车反馈时：仅在前车尚未出清站台时显示未知/未锁闭状态
+            if (!psdStateKnown)
+            {
+                // PSD 状态未知只用于提示图标，不参与 PSD 未锁闭 EB
+                PsdStatusUnknown = IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
+                PsdOpen = false;
+                return;
+            }
+            PsdStatusUnknown = false;
+
+            if (psdActionTime >= 0 && now >= psdActionTime)
+            {
+                PsdOpen = psdTargetOpen;
+                psdActionTime = -1;
+            }
+        }
+
+        private bool IsPrecedingTrainOnPlatform(WaysideStation station)
+        {
+            // 只有轨旁实际追踪的前车（pretrain.name/trackkey）才参与该判断
+            var train = preTrain;
+            if (train == null || !train.IsEnabled) return false;
+            if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) return false;
+            // 站台门状态未知的回退只在明确配置了站台长度时按站台区域判断；
+            // 未配置时仅在停车点附近判断，避免在区间内误显示 PSD 状态未知。
+            var platformLength = station.PlatformLength > 0 ? station.PlatformLength : 0;
+            var platformStart = station.StopPosition - platformLength;
+            var platformEnd = station.StopPosition;
+            if (train.Location <= SelfTrainLocation) return false;
+            var trainTail = train.Location - MapConfig.PreTrainLength;
+            return trainTail < platformEnd && train.Location > platformStart;
+        }
+
+        private bool IsSelfInPlatformArea(WaysideStation station)
+        {
+            var platformLength = station.PlatformLength > 0 ? station.PlatformLength : 0;
+            var platformStart = station.StopPosition - platformLength;
+            var platformEnd = station.StopPosition + MapConfig.StationEndDistance;
+            return SelfTrainLocation >= platformStart && SelfTrainLocation <= platformEnd;
+        }
+
+        private void UpdateStationAndHold()
+        {
+            HasWaysideStation = false;
+            WaysideStationStopPosition = MapConfig.LessInf;
+
+            // 轨旁设定列表（JSON）：每个车站一条，轨旁直接用停车点选站
+            var waysideStations = WaysideSettings.Stations;
+            if (waysideStations.Count > 0)
+            {
+                var waysidePointer = GetWaysideStationIndex(SelfTrainLocation);
+                if (waysidePointer < 0) waysidePointer = 0;
+
+                var station = waysideStations[waysidePointer];
+                currentWaysideStation = station;
+                HasWaysideStation = true;
+                if (lastWaysideStationId != station.Id)
+                {
+                    lastWaysideStationId = station.Id;
+                    MapLog.Write($"Station: 车辆位置 {SelfTrainLocation:F1}m -> 车站 {station.Id} "
+                                 + $"({station.Name}, stop={station.StopPosition:F1}m)");
+                }
+                WaysideStationId = station.Id;
+                WaysideStationNextId = station.NextStationId;
+                WaysideStationStopPosition = station.StopPosition;
+                WaysideStationDoorSide = station.DoorSide;
+                WaysideStationRouteOpenTime = station.RouteOpenTime;
+                WaysideStationDepartureTime = station.DepartureTime;
+                WaysideStationCloseRequestTime = station.CloseRequestTime;
+                WaysideStationType = station.StationType;
+                WaysideStationPlatformLength = station.PlatformLength;
+                WaysideStationAutoTurnback = station.AutoTurnback;
+                WaysideStationHasPlatformDoors = station.HasPlatformDoors;
+
+                NextStaPass = IsStationPass(station);
+                StationLocation = station.StopPosition;
+                CurrentStaIndex = waysidePointer;
+                DepTime = station.DepartureTime > 0
+                    ? TimeSpan.FromMilliseconds(station.DepartureTime)
+                    : TimeSpan.Zero;
+
+                TrainHold = !NextStaPass
+                            && SelfTrainLocation <= station.StopPosition + MapConfig.StationEndDistance
+                            && IsStationHoldActive(station, CurrentTime.TotalMilliseconds);
+                return;
+            }
+
+            // 只使用 JSON 轨旁设定；没有车站数据时不做 BVE Stations.csv 兜底
+            currentWaysideStation = null;
+            NextStaPass = false;
+            StationLocation = 0;
+            CurrentStaIndex = 0;
+            DepTime = TimeSpan.Zero;
+            TrainHold = false;
+        }
+
+        // ───────────────────────────── CBTC 移动授权 ─────────────────────────────
+
+        private static bool IsStationHoldActive(WaysideStation station, double currentMilliseconds)
+        {
+            // 有进路开放时间的车站即扣车站，扣车持续到进路开放时间
+            if (station.RouteOpenTime <= 0) return false;
+            return currentMilliseconds < station.RouteOpenTime;
+        }
+
+        private void UpdateMovementAuthority()
+        {
+            var ma = MapConfig.LessInf;
+            RouteOpen = true;
+
+            // 进路未开放/扣车：MA 终点在停车点后 stationMotionEndpoint 处
+            if (TrainHold && !NextStaPass)
+            {
+                ma = Math.Min(ma, StationLocation + WaysideSettings.StationMotionEndpoint);
+            }
+
+            // 前车 AP 尾部防护（最近的前方他列车）
+            var trains = scenario?.Trains;
+            if (trains != null)
+            {
+                foreach (var pair in trains)
+                {
+                    var train = pair.Value;
+                    if (train == null || !train.IsEnabled) continue;
+                    if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                        && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) continue;
+                    if (train.Location <= SelfTrainLocation) continue;
+                    var protectionPoint = train.Location - MapConfig.PreTrainLength - MapConfig.SafetyDistance;
+                    ma = Math.Min(ma, protectionPoint);
+                }
+            }
+
+            // 配置的固定防护点
+            foreach (var point in MapConfig.ProtectionPoints)
+            {
+                if (point <= SelfTrainLocation) continue;
+                ma = Math.Min(ma, point - MapConfig.SafetyDistance);
+            }
+
+            // 轨旁设定列表中的特殊防护点：到达开放时间后不再限制移动授权
+            foreach (var point in WaysideSettings.ProtectionPoints)
+            {
+                if (point.Location <= SelfTrainLocation) continue;
+                if (!point.IsActiveAt((int)CurrentTime.TotalMilliseconds)) continue;
+                ma = Math.Min(ma, point.Location - MapConfig.SafetyDistance);
+            }
+
+            // 限制信号机（原始信号显示为 0/停止）
+            var sections = sectionManager?.Sections;
+            if (sections != null)
+            {
+                // 进路开放判定：列车前方最近的有信号机的闭塞原始显示是否开放
+                for (var i = 0; i < sections.Count; i++)
+                {
+                    if (!(sections[i] is Section signalSection)) continue;
+                    if (signalSection.Location <= SelfTrainLocation) continue;
+                    if (signalSection.SignalIndexes == null || signalSection.SignalIndexes.Length == 0) continue;
+                    RouteOpen = GetOriginalSignalIndex(signalSection) != 0;
+                    break;
+                }
+
+                for (var i = 0; i < sections.Count; i++)
+                {
+                    if (!(sections[i] is Section section)) continue;
+                    if (section.Location <= SelfTrainLocation) continue;
+                    if (GetOriginalSignalIndex(section) == 0)
+                    {
+                        ma = Math.Min(ma, section.Location - MapConfig.SafetyDistance);
+                        break;
+                    }
+                }
+            }
+
+            // 筛选未完成前不给予 CBTC 移动授权（“列车筛选完成后授予 CBTC_MA”）
+            if (!TrainScreeningDone)
+            {
+                ma = Math.Min(ma, SelfTrainLocation);
+            }
+
+            // 授权终点限制在 CBTC 区域末端之后；额外留出一列车长度，
+            // 允许列车尾部出清区域后再失去定位，而不是车头刚到边界就停车。
+            var territoryEnd = WaysideSettings.TerritoryEnd;
+            if (territoryEnd < MapConfig.LessInf - 1)
+            {
+                territoryEnd += Math.Max(SelfTrainLength, MapConfig.MinTrainLength);
+            }
+            if (ma >= MapConfig.LessInf - 1 || ma > territoryEnd)
+            {
+                ma = territoryEnd;
+            }
+            if (ma < WaysideSettings.TerritoryStart)
+            {
+                ma = WaysideSettings.TerritoryStart;
+            }
+
+            MovementAuthority = ma;
+            UpgradeBlockedBySignal = IsUpgradeBlockedBySignal(ma);
+            UpdateBmMainAuthority();
+        }
+
+        private void UpdateBmMainAuthority()
+        {
+            HasBmMainAuthority = false;
+            HasBmSignalStop = false;
+            BmSignalStopPosition = 0;
+            BmSignalProtectionPosition = 0;
+            BmMainStopPosition = 0;
+            BmMainProtectionPosition = 0;
+
+            var signal = FindNextSignalSection();
+            if (signal == null) return;
+            if (!IsSignalEffectivelyOpenForBm(signal))
+            {
+                // 下个信号机实际禁止（含扣车强制红灯）时，通信 BM 不能越过它延伸
+                HasBmSignalStop = true;
+                BmSignalStopPosition = signal.Location - MapConfig.SafetyDistance;
+                BmSignalProtectionPosition = signal.Location;
+                if (Math.Abs(lastBmBlockedSignal - signal.Location) > 0.01)
+                {
+                    lastBmBlockedSignal = signal.Location;
+                    MapLog.Write($"BmSignal: nextSignal={signal.Location:F1}, displayedStop=true, "
+                                 + $"stop={BmSignalStopPosition:F1}, protect={BmSignalProtectionPosition:F1}");
+                }
+                return;
+            }
+            lastBmBlockedSignal = -1;
+
+            var beacons = scenario?.Map?.Beacons;
+            if (beacons == null) return;
+            Beacon mainBeacon = null;
+            var bestLocation = double.NegativeInfinity;
+            for (var i = 0; i < beacons.Count; i++)
+            {
+                if (!(beacons[i] is Beacon beacon)) continue;
+                if (beacon.Type != 96801) continue;
+                if (beacon.Location > signal.Location + 0.01) continue;
+                if (beacon.Location < bestLocation) continue;
+                bestLocation = beacon.Location;
+                mainBeacon = beacon;
+            }
+            if (mainBeacon == null) return;
+            if (!TryDecodeBmMainPoints(mainBeacon, out var stop, out var protection)) return;
+
+            BmMainStopPosition = stop;
+            BmMainProtectionPosition = protection;
+            HasBmMainAuthority = true;
+            if (!lastBmMainBeacon.Equals(mainBeacon.Location))
+            {
+                lastBmMainBeacon = mainBeacon.Location;
+                MapLog.Write($"BmMain: signal={signal.Location:F1}, beacon={mainBeacon.Location:F1}, "
+                             + $"sendData={mainBeacon.SendData}, stop={stop:F1}, protect={protection:F1}");
+            }
+        }
+
+        private static bool TryDecodeBmMainPoints(Beacon beacon, out double stop, out double protection)
+        {
+            stop = 0;
+            protection = 0;
+            var data = beacon.SendData;
+            if (data <= 0) return false;
+            if (data <= 0xFFFF)
+            {
+                protection = data;
+                stop = protection - MapConfig.SafetyDistance;
+                return true;
+            }
+            const int pointBase = 100000;
+            var stopDistance = data / pointBase;
+            var protectionDistance = data % pointBase;
+            stop = beacon.Location + stopDistance;
+            protection = beacon.Location + protectionDistance;
+            return true;
+        }
+
+        private bool IsSignalEffectivelyOpenForBm(Section section)
+        {
+            if (section == null) return false;
+            var original = GetOriginalSignalIndex(section);
+            if (original == 0) return false;
+            if (!IsInCBTCTerritory(section.Location)) return true;
+
+            var display = GetSchemeSignal(section, original);
+            if (display != WaysideSettings.SignalCancelIndex && IsHoldStationSignal(section))
+            {
+                display = 0;
+            }
+            return display != 0;
+        }
+
+        private Section FindNextSignalSection()
+        {
+            var sections = sectionManager?.Sections;
+            if (sections == null) return null;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (!(sections[i] is Section section)) continue;
+                if (section.Location <= SelfTrainLocation) continue;
+                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) continue;
+                return section;
+            }
+            return null;
+        }
+
+        private bool IsUpgradeBlockedBySignal(double ma)
+        {
+            var sections = sectionManager?.Sections;
+            if (sections == null) return false;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (!(sections[i] is Section section)) continue;
+                if (section.Location <= SelfTrainLocation) continue;
+                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) continue;
+                var beforeSignal = Math.Abs(ma - (section.Location - MapConfig.SafetyDistance)) <= 1.0
+                                   || Math.Abs(ma - section.Location) <= 1.0;
+                if (!beforeSignal) continue;
+                // “不远”按信号接近区距离判断；远了就不阻止升级
+                return section.Location - SelfTrainLocation <= WaysideSettings.SignalApproachDistance;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 读取 BVE 区间的原始信号显示（与 BveEx SignalPatch 相同的选择逻辑），
+        /// 避免被本插件的灭灯补丁影响。
+        /// </summary>
+        private static int GetOriginalSignalIndex(Section target)
+        {
+            var signalIndexes = target.SignalIndexes;
+            if (signalIndexes == null || signalIndexes.Length == 0) return int.MaxValue;
+
+            var difference = signalIndexes.Length - 1;
+            var trainOn = target.SectionIndexesTrainOn;
+            if (trainOn != null)
+            {
+                for (var i = 0; ; i++)
+                {
+                    if (i >= trainOn.Count)
+                    {
+                        difference = signalIndexes.Length - 1;
+                        break;
+                    }
+                    if (trainOn[i] >= target.SectionCount)
+                    {
+                        difference = Math.Min(trainOn[i] - target.SectionCount, signalIndexes.Length - 1);
+                        break;
+                    }
+                }
+            }
+            if (difference < 0) difference = 0;
+            if (difference >= signalIndexes.Length) difference = signalIndexes.Length - 1;
+            return signalIndexes[difference];
+        }
+
+        private class PreTrainLocationConverter : IPreTrainLocationConverter
+        {
+            private readonly Train SourceTrain;
+            private readonly SectionManager SectionManager;
+
+            public PreTrainLocationConverter(Train sourceTrain, SectionManager sectionManager)
+            {
+                SourceTrain = sourceTrain;
+                SectionManager = sectionManager;
+            }
+
+            public PreTrainLocation Convert(PreTrainLocation source)
+            {
+                if (SourceTrain == null) return source;
+                if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                    && SourceTrain.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) return source;
+                return PreTrainLocation.FromLocation(SourceTrain.Location, SectionManager);
+            }
+        }
+    }
+}

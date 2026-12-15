@@ -1,0 +1,1474 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+using BveEx.Extensions.Native;
+using BveTypes.ClassWrappers;
+
+namespace Urbalis888 {
+
+    public static partial class Urbalis888Ats {
+
+        internal static SpeedLimit nextLimit;
+
+        public static SpeedLimit movementEndpoint = SpeedLimit.inf;
+
+        private const int speedMultiplier = 1;
+
+        static int lastDrawTime = 0;
+        static int MsglastShowTime = 0;
+
+        static double lastAcc, lastSpeed, lastlocation=0, lastJudgeTime = 0;
+        static bool tractionInterlock;
+        static bool waysideInitialLevelApplied;
+        static bool atoEngaged;
+        static bool atoWasMoving;
+        static bool tractionCutoff;
+        static bool tractionAppliedLastTick;
+        static double ebAccelLastSpeed;
+        static int ebAccelLastTime;
+        static double ebMeasuredAccel;
+        static bool wheelSlipModerate;
+        static double lastCbtcTickLocation = double.NaN;
+        static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
+
+        /// <summary>
+        /// 每帧驱动。原来由 BVE 直接调用导出的 Elapse，现在由 BveEX 的
+        /// <see cref="BveEx.PluginHost.Plugins.PluginBase.Tick"/> 调用，
+        /// 面板/声音数组、车辆状态与手柄位置都改从 <see cref="INative"/> 读取。
+        /// </summary>
+        internal static void OnTick(TimeSpan elapsed) {
+            if (Native == null || !Native.IsAvailable) return;
+
+            var nativeState = Native.VehicleState;
+            if (nativeState == null) return;
+
+            var atsPlugin = AtsPlugin;
+            var state = nativeState;
+            var stateTime = (int)state.Time.TotalMilliseconds;
+
+            var panelArray = Native.AtsPanelArray;
+            if (panelArray == null) return;
+            var panel = panelArray;
+
+            // 屏幕点按是在 BVE 消息循环里识别出来的，统一放到帧首处理
+            DrainScreenClick();
+
+            if (!pluginReady)
+            {
+                Messages.Clear();
+                Messages.Add(new Tuple<int, int, int>(stateTime, 12, 0));
+                Messages.Add(new Tuple<int, int, int>(stateTime, 13, 0));
+            }
+            pluginReady = true;
+            location = state.Location;
+            time = stateTime;
+            UpdateCbtcLocalization(state.Location, GetTrainLength());
+
+            // 实时估算列车纵向加速度（km/h/s），用于牵引工况下的 EB 曲线小幅度下浮
+            {
+                var accelDt = stateTime - ebAccelLastTime;
+                if (ebAccelLastTime > 0 && accelDt > 0 && accelDt < 1000)
+                {
+                    var instantAccel = (state.Speed - ebAccelLastSpeed) * 1000.0 / accelDt;
+                    var alpha = 1 - Math.Exp(-accelDt / 250.0);
+                    ebMeasuredAccel += (instantAccel - ebMeasuredAccel) * alpha;
+                }
+                else if (ebAccelLastTime == 0 || accelDt >= 1000)
+                {
+                    ebMeasuredAccel = 0;
+                }
+                ebAccelLastSpeed = state.Speed;
+                ebAccelLastTime = stateTime;
+            }
+
+            // BM 选择框超时自动关闭，不改变预选状态
+            if (BMsel && Config.BMSelectTimeout > 0
+                && time - BMselStartTime >= Config.BMSelectTimeout * 1000)
+            {
+                BMsel = false;
+            }
+
+            var inputHandles = atsPlugin?.Handles;
+            var driverInTraction = (inputHandles?.PowerNotch ?? 0) > 0;
+            var notchInfo = new NotchInfo
+            {
+                PowerNotchCount = vehicleSpec.PowerNotches,
+                BrakeNotchCount = vehicleSpec.BrakeNotches,
+                AtsCancelNotch = vehicleSpec.AtsNotch,
+                B67Notch = vehicleSpec.B67Notch,
+            };
+            var handles = new HandleSet(notchInfo)
+            {
+                PowerNotch = inputHandles?.PowerNotch ?? 0,
+                BrakeNotch = inputHandles?.BrakeNotch ?? 0,
+                ReverserPosition = inputHandles?.ReverserPosition ?? ReverserPosition.N,
+                ConstantSpeedMode = ConstantSpeedMode.Continue,
+            };
+            var driverEmergencyBrake = handles.BrakeNotch == vehicleSpec.BrakeNotches + 1;
+            var ebCauseActive = false;
+
+            // 掰到后退位即进入 RMR（限制人工后退）模式
+            var rmrNow = (int)handles.ReverserPosition == -1;
+            if (rmrNow && !UrbalisState.RMRMode) reverseStartLocation = location;
+            else if (!rmrNow) reverseStartLocation = Config.LessInf;
+            UrbalisState.RMRMode = rmrNow;
+            UrbalisState.OffMode = (int)handles.ReverserPosition == 0;
+
+            double ebSpeed = 0, recommendSpeed = 0, targetSpeed = 0, targetDistance = 0;
+            double warningSpeed = -1;
+            // 施加牵引时，按实测加速度与当前速度对应的牵引特性上限，计算切除牵引到 EB 建立期间的加速度下浮量
+            var tractionApplied = tractionAppliedLastTick
+                || (driverInTraction && !tractionInterlock && !tractionCutoff && !doorOpen);
+            var tractionEbOffset = 0.0;
+            if (tractionApplied && Config.TractionCutoffTime > 0 && Config.Acceleration.Count > 0)
+            {
+                var characteristicAccel = Math.Max(0, ATO.GetMaxAccelAt(Math.Abs(state.Speed)));
+                var measuredAccel = Math.Min(Math.Max(0, ebMeasuredAccel), characteristicAccel);
+                tractionEbOffset = measuredAccel * (Config.TractionCutoffTime / 1000.0);
+            }
+            double recommendSpeed_on_dmi = 0;
+            if (mapPlugin != null)
+            {
+                if (mapPlugin.WaysideSpeedLimits != null)
+                    trackLimit.SyncWayside(mapPlugin.WaysideSpeedLimits, stateTime);
+
+                if (mapPlugin.WaysideDeviceCapability >= 0)
+                {
+                    var newCapability = (DeviceCapability)mapPlugin.WaysideDeviceCapability;
+                    if (newCapability != deviceCapability)
+                    {
+                        var oldCapability = deviceCapability;
+                        deviceCapability = newCapability;
+                        if (oldCapability == DeviceCapability.Full && newCapability != DeviceCapability.Full
+                            && signalMode == OperationLevel.CBTC)
+                        {
+                            UrbalisState.RadioFailure = true;
+                            Log("轨旁设定：丢失无线通信能力");
+                        }
+                        else if (newCapability == DeviceCapability.Full)
+                        {
+                            UrbalisState.RadioFailure = false;
+                        }
+                    }
+                }
+                if (mapPlugin.WaysideDoorMode >= 0)
+                    doorMode = (DoorMode)mapPlugin.WaysideDoorMode;
+                if (mapPlugin.WaysideDestination >= 0)
+                    destination = mapPlugin.WaysideDestination;
+                if (mapPlugin.WaysideTrainNumber >= 0)
+                    trainNumber = mapPlugin.WaysideTrainNumber;
+                UrbalisState.PlatformDoorOpen = mapPlugin.PsdOpen;
+
+                if (!waysideInitialLevelApplied && mapPlugin.WaysideInitialLevel >= 0)
+                {
+                    signalMode = (OperationLevel)mapPlugin.WaysideInitialLevel;
+                    if (signalMode != OperationLevel.IXL) { localised = true; BaliseCount = 0; }
+                    driveMode = DrivingMode.CM;
+                    FixIncompatibleModes();
+                    waysideInitialLevelApplied = true;
+                }
+
+                if (mapPlugin.HasWaysideStation)
+                {
+                    var effectivePass = mapPlugin.NextStaPass
+                                        && signalMode == OperationLevel.CBTC
+                                        && localised
+                                        && deviceCapability == DeviceCapability.Full;
+                    StationManager.SetWaysideStation(
+                (int)Math.Round(mapPlugin.WaysideStationStopPosition),
+                effectivePass,
+                mapPlugin.WaysideStationDoorSide,
+                mapPlugin.WaysideStationRouteOpenTime,
+                mapPlugin.WaysideStationDepartureTime,
+                mapPlugin.WaysideStationCloseRequestTime,
+                mapPlugin.WaysideStationNextId,
+                        mapPlugin.WaysideStationType,
+                        mapPlugin.WaysideStationPlatformLength,
+                        mapPlugin.WaysideStationAutoTurnback,
+                        mapPlugin.WaysideStationHasPlatformDoors);
+                }
+            }
+            trackLimit.Update(location);
+            StationManager.Update(state, doorOpen);
+
+            // ── 与轨旁 map 插件（WCU）通信 ──
+            var radioNow = deviceCapability == DeviceCapability.Full;
+            if (mapPlugin != null)
+            {
+                mapPlugin.OBCULevel = (int)signalMode;
+                mapPlugin.SelfTrainLocation = state.Location;
+                mapPlugin.SelfTrainSpeed = state.Speed;
+                mapPlugin.SelfTrainLength = GetTrainLength();
+                mapPlugin.CurrentTime = TimeSpan.FromMilliseconds(stateTime);
+                mapPlugin.RadioEquipped = deviceCapability == DeviceCapability.Full;
+                mapPlugin.Localised = localised;
+            mapPlugin.AtStation = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.StationStartDistance;
+            mapPlugin.StopAtPos = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow;
+            mapPlugin.DoorOpen = doorOpen;
+                radioNow = mapPlugin.RadioAvailable;
+
+                UrbalisState.TrainScreeningDone = mapPlugin.TrainScreeningDone;
+                if (mapPlugin.CanUpgradeToCBTC && signalMode < OperationLevel.CBTC && localised
+                    && !(BMstatus && BMforced))
+                {
+                    signalMode = OperationLevel.CBTC;
+                    RMstatus = false;
+                    FixIncompatibleModes();
+                    Log("轨旁列车筛选完成，升级到 CBTC");
+                }
+                else if (signalMode == OperationLevel.IXL && localised && !RMstatus
+                         && deviceCapability == DeviceCapability.Full
+                         && radioNow && !UrbalisState.RadioFailure
+                         && mapPlugin.CanUpgradeToBm)
+                {
+                    // 通信 BM：定位后可从 ZC 获得信息，原地升级 BM，无需等待下一主/填充应答器
+                    signalMode = OperationLevel.BM;
+                    FixIncompatibleModes();
+                    Log("通信 BM：已定位，原地升级到 BM");
+                }
+            }
+
+            if (UrbalisState.RadioAvailable && !radioNow
+                && signalMode == OperationLevel.CBTC && !UrbalisState.RadioFailure)
+            {
+                // 进入无无线覆盖区段：丢失 CBTC 移动授权
+                UrbalisState.RadioFailure = true;
+                Log("无线通信中断，丢失 CBTC 移动授权");
+            }
+            else if (radioNow)
+            {
+                UrbalisState.RadioFailure = false;
+            }
+
+            CalculatedLimit maximumCurve = null, targetCurve = null, recommendCurve = null;
+            var communicationBmAuthority = false;
+
+            switch (signalMode) {
+                case OperationLevel.IXL:
+                    // RM 仅监控最大速度；EB 干预限值直接使用给定 RM 速度
+                    ebSpeed = Config.RMSpeed;
+                    recommendSpeed = -10;
+                    targetDistance = -10;
+                    targetSpeed = -10;
+                    driveMode = DrivingMode.RM;
+                    break;
+                case OperationLevel.BM:
+                    // BM（点式）
+                    if (driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;
+                    if (mapPlugin != null
+                        && deviceCapability == DeviceCapability.Full
+                        && radioNow
+                        && !UrbalisState.RadioFailure
+                        && (mapPlugin.TrainScreeningDone
+                            || mapPlugin.HasBmMainAuthority
+                            || mapPlugin.HasBmSignalStop))
+                    {
+                        // 通信 BM：筛选完成后直接使用 Map 插件从前方下个信号机主应答器
+                        // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
+                        if (mapPlugin.HasBmMainAuthority)
+                        {
+                            stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmMainStopPosition);
+                            movementEndpoint = new SpeedLimit(0, mapPlugin.BmMainProtectionPosition);
+                        }
+                        else if (mapPlugin.HasBmSignalStop)
+                        {
+                            stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmSignalStopPosition);
+                            movementEndpoint = new SpeedLimit(0, mapPlugin.BmSignalProtectionPosition);
+                        }
+                        else
+                        {
+                            // 主应答器不可用时仍使用 ZC 的移动授权兜底
+                            movementEndpoint = mapPlugin.MovementAuthority >= Config.LessInf - 1
+                                ? SpeedLimit.inf
+                                : new SpeedLimit(0, mapPlugin.MovementAuthority);
+                            stoppingEndpoint.Copy(movementEndpoint);
+                        }
+                        communicationBmAuthority = true;
+                    }
+                    var bmStopLimit = stoppingEndpoint.Location > -Config.LessInf
+                                      && stoppingEndpoint.Location < Config.LessInf
+                        ? stoppingEndpoint
+                        : movementEndpoint;
+                    maximumCurve = CalculatedLimit.Calculate(location,
+                        Config.EbPatternDeceleration, Config.RecommendSpeedOffset, movementEndpoint, trackLimit);
+                    targetCurve = CalculatedLimit.Calculate(location,
+                        Config.EbPatternDeceleration, 0, bmStopLimit, trackLimit);
+                    recommendCurve = CalculatedLimit.Calculate(location,
+                        Config.RecommendDeceleration, 0, StationManager.RecommendCurve(), bmStopLimit, trackLimit);
+                    break;
+                case OperationLevel.CBTC:
+                    // CBTC（连续式）
+
+                    if (UrbalisState.RadioFailure)
+                    {
+                        // 无线故障：CBTC 中丢失无线即丢失移动授权
+                        movementEndpoint = new SpeedLimit(0, location);
+                    }
+                    else if (mapPlugin != null)
+                    {
+                        movementEndpoint = mapPlugin.MovementAuthority >= Config.LessInf - 1
+                            ? SpeedLimit.inf
+                            : new SpeedLimit(0, mapPlugin.MovementAuthority);
+                    }
+                    else
+                    {
+                        movementEndpoint = StationManager.CBTCEndpoint();
+                    }
+                    if (driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;
+                    if (mapPlugin != null)
+                    {
+                        // CBTC 移动授权由轨旁 map 插件计算（含前车 AP 尾部与防护点）
+                        maximumCurve = CalculatedLimit.Calculate(location,
+                            Config.EbPatternDeceleration, Config.RecommendSpeedOffset, movementEndpoint, trackLimit);
+                        targetCurve = CalculatedLimit.Calculate(location,
+                            Config.EbPatternDeceleration, 0, movementEndpoint, trackLimit);
+                        recommendCurve = CalculatedLimit.Calculate(location,
+                            Config.RecommendDeceleration, 0, StationManager.RecommendCurve(), movementEndpoint, trackLimit);
+                    }
+                    else
+                    {
+                        // 没有 map 插件时的旧车载计算（兼容）
+                        maximumCurve = CalculatedLimit.Calculate(location,
+                            Config.EbPatternDeceleration, Config.RecommendSpeedOffset, movementEndpoint,
+                            trackLimit);
+                        targetCurve = CalculatedLimit.Calculate(location,
+                            Config.EbPatternDeceleration, 0, movementEndpoint,
+                            trackLimit);
+                        recommendCurve = CalculatedLimit.Calculate(location,
+                            Config.RecommendDeceleration, 0, StationManager.RecommendCurve(),
+                            movementEndpoint, trackLimit);
+                    }
+                    break;
+                default:
+                    // fallback
+                    ebSpeed = Config.MaxSpeed;
+                    recommendSpeed = -10;
+                    targetSpeed = 0;
+                    targetDistance = -10;
+                    break;
+            }
+            // 黄色指针使用推荐速度曲线；它不使用司机最大常用制动曲线。
+            var dmiRecommendCurve = maximumCurve == null
+                ? null
+                : CalculatedLimit.Calculate(location, Config.RecommendDeceleration, 0,
+                    movementEndpoint, trackLimit);
+            if (maximumCurve != null) {
+                // BM / CBTC 有速度曲线
+                ebSpeed = Math.Min(Config.MaxSpeed, Math.Max(0, maximumCurve.CurrentTarget));
+                if (tractionEbOffset > 0)
+                {
+                    ebSpeed = Math.Max(0, ebSpeed - tractionEbOffset);
+                }
+                recommendSpeed = Math.Min(ebSpeed + Config.RecommendSpeedOffset,
+                    Math.Max(0, recommendCurve.CurrentTarget));
+                recommendSpeed_on_dmi = Math.Min(ebSpeed + Config.RecommendSpeedOffset,
+                    Math.Max(0, dmiRecommendCurve.CurrentTarget));
+                // TSM 警告曲线：由 EB 触发曲线和司机反应距离推导，用于指针变黄/告警
+                var tsmWarningSpeed = ebSpeed;
+                if (Config.ReactionTime > 0)
+                {
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var reactionDistance = Math.Max(0, tsmWarningSpeed) / 3.6
+                            * (Config.ReactionTime / 1000.0);
+                        var shiftedCurve = CalculatedLimit.Calculate(location + reactionDistance,
+                            Config.EbPatternDeceleration, Config.RecommendSpeedOffset,
+                            movementEndpoint, trackLimit);
+                        var shiftedEb = Math.Max(0,
+                            Math.Min(Config.MaxSpeed, shiftedCurve.CurrentTarget) - tractionEbOffset);
+                        tsmWarningSpeed = Math.Min(tsmWarningSpeed, shiftedEb);
+                    }
+                }
+                // CSM 警告曲线：从 EB 干预限值向下取警告裕量。
+                // 以最大常用制动限速曲线判断是否进入 TSM 区：低于顶棚速度时使用 TSM 警告曲线。
+                var csmWarningSpeed = Math.Max(0, ebSpeed - Config.CsmWarningOffset);
+                var serviceCurve = CalculatedLimit.Calculate(location, Config.MaxServiceDeceleration, 0,
+                    movementEndpoint, trackLimit);
+                var activeLimit = trackLimit.GetActiveLimit(location);
+                var ceilingSpeed = Math.Min(Config.MaxSpeed,
+                    activeLimit >= Config.LessInf ? Config.MaxSpeed : activeLimit);
+                var serviceSpeed = Math.Min(Config.MaxSpeed, Math.Max(0, serviceCurve.CurrentTarget));
+                var inTsm = serviceSpeed < ceilingSpeed - 1e-6;
+                warningSpeed = inTsm ? tsmWarningSpeed : csmWarningSpeed;
+                nextLimit = targetCurve.NextLimit;
+                targetDistance = targetCurve.NextLimit.Location - location;
+                targetSpeed = targetCurve.NextLimit.Limit;
+                if (location > movementEndpoint.Location) {
+                    // 如果已冲出移动授权终点，立即停车
+
+                    recommendSpeed = 0;
+                    ebSpeed = 0;
+
+                }
+            }
+            if (signalMode == OperationLevel.IXL)
+            {
+                // RM 仅监控最大速度（CSM）：警告限值从 EB 干预限值向下取警告裕量。
+                warningSpeed = Math.Max(0, Config.RMSpeed - Config.CsmWarningOffset);
+            }
+
+            nowSpeed = state.Speed;
+            UrbalisState.Location = state.Location;
+            UrbalisState.SpeedKmh = state.Speed;
+            UrbalisState.MovementAuthorityEnd = movementEndpoint.Location;
+            UrbalisState.Sync(signalMode, driveMode, doorMode, localised);
+            UrbalisState.DeviceCapability = deviceCapability;
+            UrbalisState.RadioAvailable = radioNow;
+            UrbalisState.BMActive = BMstatus;
+            UrbalisState.BMForced = BMforced;
+            // 定位且具备有效移动授权后才提示 CM/AM 可用
+            var hasValidMovementAuthority =
+                signalMode > OperationLevel.IXL
+                && movementEndpoint != null
+                && movementEndpoint.Location > location + 0.01
+                && (signalMode == OperationLevel.CBTC
+                    ? (mapPlugin == null || mapPlugin.TrainScreeningDone)
+                    : (signalMode == OperationLevel.BM
+                        && (communicationBmAuthority
+                            || (stoppingEndpoint != null
+                                && stoppingEndpoint.Location > location + 0.01
+                                && stoppingEndpoint.Location < Config.LessInf - 1))));
+            if (localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
+                && hasValidMovementAuthority)
+            {
+                if (Messages[Messages.Count - 1].Item3 > 0)
+                {
+                    Messages.Add(new Tuple<int, int, int>(
+                        Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                    Messages.RemoveAt(Messages.Count - 2);
+                }
+                Messages.Add(new Tuple<int, int, int>(stateTime, 1, 2));
+                MsglastShowTime = stateTime;
+                modeAvailableMessageShown = true;
+            }
+            if (UrbalisState.RadioFailure && signalMode != OperationLevel.CBTC)
+            {
+                // 离开 CBTC（按 RM 转入 RM 模式等）后无线故障降级流程结束
+                UrbalisState.RadioFailure = false;
+            }
+
+            // 显示速度、预选模式、驾驶模式、控制级别、车门模式
+            UrbalisState.SpecialState = SpecialStateKind.Normal;
+
+            // Urbalis 模式/预选显示：
+            //   BM 选择框显示期间保持之前的显示不变；
+            //   预选显示只跟随司机选择结果，不因信号级别在未选择 BM 时自动变成 AM-BM。
+            //   强制 BM 稳态显示 AM-BM；非强制 BM 在升级 CBTC 前闪烁 AM-BM，升级后显示 AM-CBTC。
+            var bmBlink = time % 1000 < 500;
+            if (!BMsel)
+            {
+                if (BMstatus && BMforced)
+                {
+                    UrbalisState.EnforceBMDisplay = EnforceBMMode.AM_BM;
+                }
+                else if (BMstatus && !BMforced)
+                {
+                    UrbalisState.EnforceBMDisplay = signalMode != OperationLevel.CBTC
+                        ? (bmBlink ? EnforceBMMode.AM_BM : EnforceBMMode.None)
+                        : EnforceBMMode.AM_CBTC;
+                }
+                else
+                {
+                    UrbalisState.EnforceBMDisplay = EnforceBMMode.AM_CBTC;
+                }
+            }
+            UrbalisState.EnforceBMRed = BMforced;
+
+            // 显示目标速度、建议速度、干预速度
+            if (doorOpen) {
+                targetDistance = 0;
+                targetSpeed = -10;
+            }
+            UrbalisState.TargetDistanceBar = distanceToPixel(targetDistance);
+            // Urbalis：目标速度/距离条只在 CM 下、且以当前速度运行 N 秒后限速开始下降时才提前显示
+            if (UrbalisState.ShouldShowTargetInfo(targetDistance, state.Speed))
+            {
+                UrbalisState.ShowTargetInfo = true;
+            }
+            else
+            {
+                UrbalisState.ShowTargetInfo = false;
+            }
+            UrbalisState.TargetDistanceM = targetDistance;
+
+            distanceToColor(targetSpeed, targetDistance);
+            targetSpeed = Math.Min(targetSpeed, Config.MaxSpeed);
+            UrbalisState.TargetSpeedKmh = (int)targetSpeed;
+            UrbalisState.EbState = 4;
+
+            // 显示出发与屏蔽门信息
+            var commHealthy = radioNow && !UrbalisState.RadioFailure;
+            var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
+                                 && !StationManager.NextStation.Pass;
+            // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
+            var holdIndication = mapPlugin?.TrainHold == true;
+            if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy) {
+                if (state.Speed == 0 && atStopPosition) {
+                    // M6 优先级（从上到下）：请求关门 > 允许发车 > 扣车/等待 > 其它
+                    var closeRequestActive = StationManager.NextStation.CloseRequestTime > 0
+                        ? time >= StationManager.NextStation.CloseRequestTime
+                        : closeRequest;
+                    if (doorOpen && closeRequestActive && StationManager.Arrived) {
+                        UrbalisState.DepartureIndication = DepartureIndicationState.CloseRequest;
+                    } else if (time > StationManager.NextStation.DepartureTime - Config.DepartRequestTime * 1000
+                               && !doorOpen && !UrbalisState.PlatformDoorOpen && StationManager.Arrived
+                               && !holdIndication) {
+                        UrbalisState.DepartureIndication = DepartureIndicationState.Allowed;
+                    } else if (holdIndication) {
+                        UrbalisState.DepartureIndication = DepartureIndicationState.Waiting;
+                    } else {
+                        UrbalisState.DepartureIndication = DepartureIndicationState.None;
+                    }
+                } else if (state.Speed == 0 && holdIndication
+                           && Math.Abs(StationManager.NextStation.StopPosition - location)
+                              < Config.StationStartDistance) {
+                    UrbalisState.DepartureIndication = DepartureIndicationState.Waiting;
+                } else {
+                    UrbalisState.DepartureIndication = DepartureIndicationState.None;
+                }
+            } else {
+                UrbalisState.DepartureIndication = DepartureIndicationState.None;
+            }
+            if (signalMode >= OperationLevel.CBTC && state.Speed == 0) {
+                if (doorOpen) {
+                    if (time - doorOpenTime >= 1000) {
+                        UrbalisState.EbState = 2;
+                    } else {
+                        UrbalisState.EbState = 4;
+                    }
+                } else {
+                    if (time - doorCloseTime >= 1000) {
+                        UrbalisState.EbState = 4;
+                    } else {
+                        UrbalisState.EbState = 2;
+                    }
+                }
+            }
+
+            // ATO
+            ATO.UpdateAccel(state.Speed, recommendSpeed);
+            if (signalMode > OperationLevel.IXL) {
+                if (handles.PowerNotch != 0 || handles.BrakeNotch != 0 || (int)handles.ReverserPosition != 1) {
+                    driveMode = DrivingMode.CM;
+                    atoEngaged = false;
+                    atoWasMoving = false;
+                }
+                if (driveMode == DrivingMode.AM) {
+                    // AM 在停稳或开门后不自动退出模式，但 ATO 控制脱开，需要再次按压 ATO 启动
+                    if (atoEngaged && doorOpen)
+                    {
+                        atoEngaged = false;
+                        atoWasMoving = false;
+                    }
+                    if (atoEngaged && state.Speed > 0.5)
+                        atoWasMoving = true;
+                    else if (atoEngaged && atoWasMoving && state.Speed < 0.1)
+                    {
+                        atoEngaged = false;
+                        atoWasMoving = false;
+                    }
+                }
+                else
+                {
+                    atoEngaged = false;
+                    atoWasMoving = false;
+                }
+                if (driveMode == DrivingMode.AM && atoEngaged) {
+                    var notch = ATO.GetCmdNotch(state.Speed, recommendSpeed, ebSpeed);
+                    if (notch < 0) {
+                        handles.PowerNotch = 0;
+                        handles.BrakeNotch = -notch;
+                        UrbalisState.ATOState = ATOControlState.Brake;
+                    } else if (notch > 0) {
+                        handles.PowerNotch = notch;
+                        handles.BrakeNotch = 0;
+                        UrbalisState.ATOState = ATOControlState.Power;
+                    } else {
+                        handles.PowerNotch = 0;
+                        handles.BrakeNotch = 0;
+                        UrbalisState.ATOState = ATOControlState.Coast;
+                    }
+                } else {
+                    if (ATO.IsAvailable()) {
+                        // ATO 启动按钮灯在 ATO.IsAvailable() 时由真实面板输出驱动
+                    }
+                }
+            } else {
+                atoEngaged = false;
+                atoWasMoving = false;
+            }
+            UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
+
+            // ATP 制动干预部分
+            if (UrbalisState.RMRMode) {
+                // RMR：限速 5 km/h，后退距离超过 5 m 施加紧急制动
+                var rmrMax = Math.Max(1, Config.RMRSpeed);
+                var rmrSpeed = Math.Abs(state.Speed);
+                ebSpeed = rmrMax;
+                if (rmrSpeed > rmrMax + 0.01)
+                {
+                    // RMR 限速 5 km/h：超过限速立即触发紧急制动
+                    ebState = EbState.Automatic;
+                    ebCauseActive = true;
+                    UrbalisState.EbLevel = EbLevelState.Intervention;
+                    UrbalisState.EbState = 0;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                }
+                else if (ebState == EbState.Automatic)
+                {
+                    // 已触发 EB 时继续制动，直到原因消失并停稳
+                    UrbalisState.EbLevel = EbLevelState.Intervention;
+                    UrbalisState.EbState = 0;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                }
+                else if (ebState == EbState.Triggered)
+                {
+                    // 司机手动施加 EB：只保持制动，不显示 ATC 干预的红针/红色块
+                    UrbalisState.EbLevel = EbLevelState.None;
+                    UrbalisState.EbState = 0;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                }
+                else if (rmrSpeed > Math.Max(0, rmrMax - Config.CsmWarningOffset))
+                {
+                    UpdateWarningLevel(true, stateTime, driveMode);
+                }
+                else
+                {
+                    UpdateWarningLevel(false, stateTime, driveMode);
+                }
+
+                if (location < reverseStartLocation - Config.ReverseStepDistance)
+                {
+                    // 后退超过 5 m，触发并保持紧急制动
+                    ebState = EbState.Automatic;
+                    ebCauseActive = true;
+                    UrbalisState.EbLevel = EbLevelState.Intervention;
+                    UrbalisState.EbState = 0;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                }
+            } else if (ebSpeed > 0) {
+                // 有移动授权
+                if (state.Speed == 0) {
+                    // 停车后不要求司机将制动手柄回到紧急制动位：
+                    // 由下方统一判断“EB 原因消失且列车停下”时解除。
+                    if (ebState > EbState.None && location > movementEndpoint.Location) {
+                        // 冲出移动授权终点，原因仍在，要求 RM
+                        ebCauseActive = true;
+                        handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                        recommendSpeed_on_dmi = 0;
+                        recommendSpeed = -10;
+                        ebSpeed = 0;
+                        targetSpeed = 0;
+                        targetDistance = -10;
+                    }
+                    if (ebState == EbState.None)
+                    {
+                        // 警示回落到警告曲线以下立即退出
+                        UpdateWarningLevel(false, stateTime, driveMode);
+                    }
+                } else if (state.Speed > (driveMode == DrivingMode.RM ? ebSpeed : ebSpeed + 1)) {
+                    // 超出制动干预速度
+                    if (ebState == EbState.None)
+                    {
+                        AddEbMessage(5);
+                    }
+                    ebState = EbState.Automatic;
+                    ebCauseActive = true;
+                    if (driveMode < DrivingMode.CM) driveMode = DrivingMode.CM;
+                    UrbalisState.EbLevel = EbLevelState.Intervention;
+                    UrbalisState.EbState = 0;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                } else {
+                    if (ebState > EbState.None)
+                    {
+                        // 刚刚触发紧急制动，继续制动
+                        if (ebState == EbState.Automatic) UrbalisState.EbLevel = EbLevelState.Intervention;
+                        UrbalisState.EbState = 0;
+                        handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                    }
+                    else if (state.Speed > Math.Max(0,
+                                 warningSpeed >= 0 ? warningSpeed : ebSpeed))
+                    {
+                        // CSM/TSM 警告曲线；触发后指针变黄并告警，不显示独立指针。
+                        UpdateWarningLevel(true, stateTime, driveMode);
+                    }
+                    else
+                    {
+                        UpdateWarningLevel(false, stateTime, driveMode);
+                    }
+                }
+            } else if (signalMode == OperationLevel.BM) {
+                // BM（点式）下冲出移动授权终点。
+                if (state.Speed == 0) {
+                    // 停稳后降级到RM模式。等待确认。
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                    recommendSpeed_on_dmi = 0;
+                    recommendSpeed = -10;
+                    ebSpeed = 0;
+                    targetSpeed = 0;
+                    targetDistance = -10;
+                }
+                if (ebState == EbState.None)
+                {
+                    AddEbMessage(9);
+                }
+                ebState = EbState.Automatic;
+                ebCauseActive = true;
+                // 显示紧急制动、目标距离0、速度0
+                UrbalisState.EbLevel = EbLevelState.Intervention;
+                UrbalisState.EbState = 0;
+                UrbalisState.TargetDistanceBar = 0;
+                UrbalisState.TargetDistanceM = 0;
+                UrbalisState.TargetSpeedKmh = 0;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            } else if (UrbalisState.RadioFailure) {
+                // CBTC 中丢失无线 → 丢失 CBTC 移动授权 → 施加紧急制动到停车
+                ebState = EbState.Automatic;
+                ebCauseActive = true;
+                UrbalisState.EbLevel = EbLevelState.Intervention;
+                UrbalisState.EbState = 0;
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = 0;
+                targetSpeed = 0;
+                targetDistance = -10;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            }
+
+            // 防溜、车门零速保护
+            if (state.Speed < 0.5 && handles.PowerNotch < 1 && handles.BrakeNotch < 1) {
+                handles.BrakeNotch = 1;
+            }
+            if (doorOpen) {
+                UrbalisState.RecommendSpeedKmh = -10 * speedMultiplier;
+                UrbalisState.EbPatternSpeedKmh = driveMode == DrivingMode.RM ? -10 : 0;
+                if (handles.BrakeNotch < 4) handles.BrakeNotch = 4;
+            }
+
+            if (state.Speed > 0 && state.Location < StationManager.NextStation.StopPosition + Config.StationEndDistance)
+            {
+                if (doorOpen)
+                {
+                if (ebState == EbState.None)
+                {
+                    AddEbMessage(2);
+                }
+                    ebState = EbState.Automatic;
+                    ebCauseActive = true;
+                }
+                else if (StationManager.NextStation.HasPlatformDoors && UrbalisState.PlatformDoorOpen
+                         && localised && deviceCapability != DeviceCapability.None
+                         && location >= StationManager.NextStation.StopPosition
+                             - (StationManager.NextStation.PlatformLength > 0
+                                 ? StationManager.NextStation.PlatformLength
+                                 : 0))
+                {
+                if (ebState == EbState.None)
+                {
+                    AddEbMessage(3);
+                }
+                    ebState = EbState.Automatic;
+                    ebCauseActive = true;
+                }
+            }
+
+            // 停车窗、停车图标、自动折返与车门使能
+            UrbalisState.AutoTurnbackAvailable = false;
+            if (StationManager.NextStation != null) {
+                var nextStation = StationManager.NextStation;
+                var stopPosition = nextStation.StopPosition;
+                var hasStop = stopPosition > -Config.LessInf && stopPosition < Config.LessInf;
+                var trainLength = GetTrainLength();
+                if (trainLength <= 0) trainLength = 160;
+                var tail = location - trainLength;
+
+                var platformOccupied = false;
+                if (hasStop
+                    && IsTrainOnPlatform(location, tail, trainLength, stopPosition, nextStation.PlatformLength))
+                {
+                    platformOccupied = true;
+                }
+                if (StationManager.LastStopPosition > -Config.LessInf
+                    && StationManager.LastStopPosition < Config.LessInf
+                    && IsTrainOnPlatform(location, tail, trainLength,
+                        StationManager.LastStopPosition, StationManager.LastStopPlatformLength))
+                {
+                    platformOccupied = true;
+                }
+
+                var accurateStop = hasStop && !nextStation.Pass
+                                   && Math.Abs(stopPosition - location) < Config.DoorEnableWindow
+                                   && Math.Abs(state.Speed) < 0.5;
+                if (accurateStop) platformOccupied = true;
+
+                var doorControlAvailable = localised && deviceCapability != DeviceCapability.None;
+                if (!doorControlAvailable) {
+                    // 未定位 / 无设备：没有车门使能和停车窗口指示
+                    UrbalisState.StopWindow = StopWindowState.None;
+                    UrbalisState.DoorRelease = doorOpen ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                } else {
+                    // 已定位（包括降至 RM 后）保留正常门控：车头-车尾占用站台显示红车，停准显示绿车
+                    if (nextStation.Pass)
+                    {
+                        // 跳停车站不显示停车窗，也不提供门使能
+                        UrbalisState.StopWindow = StopWindowState.None;
+                        UrbalisState.DoorRelease = doorOpen ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                    }
+                    else if (StationManager.Departed)
+                    {
+                        // 已关门起步：无论是否仍在停车窗内，停车窗都显示红车，门使能立即消失
+                        UrbalisState.StopWindow = StopWindowState.Pass;
+                        UrbalisState.DoorRelease = DoorReleaseState.Closed;
+                    }
+                    else
+                    {
+                        UrbalisState.StopWindow = accurateStop
+                            ? StopWindowState.Stop
+                            : platformOccupied ? StopWindowState.Pass : StopWindowState.None;
+                    }
+
+                    // 停准后才给出车门使能；开门前对应方向闪烁，开门后定显
+                    if (!StationManager.Departed && accurateStop) {
+                        var side = DoorReleaseState.Closed;
+                        if (nextStation.OpenLeftDoors && nextStation.OpenRightDoors)
+                            side = DoorReleaseState.Both;
+                        else if (nextStation.OpenLeftDoors)
+                            side = DoorReleaseState.Left;
+                        else if (nextStation.OpenRightDoors)
+                            side = DoorReleaseState.Right;
+
+                        if (doorOpen)
+                            UrbalisState.DoorRelease = side == DoorReleaseState.Closed
+                                ? DoorReleaseState.Released : side;
+                        else
+                            UrbalisState.DoorRelease = side != DoorReleaseState.Closed && time % 1000 < 500
+                                ? side : DoorReleaseState.Closed;
+                    } else {
+                        UrbalisState.DoorRelease = doorOpen
+                            ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                    }
+
+                    UrbalisState.AutoTurnbackAvailable = localised
+                        && signalMode > OperationLevel.IXL
+                        && !StationManager.Departed
+                        && hasStop && !nextStation.Pass
+                        && platformOccupied
+                        && StationManager.NextStationSupportsAutoTurnback();
+
+                    if (signalMode == OperationLevel.IXL && doorOpen && localised)
+                        UrbalisState.EbState = deviceCapability != DeviceCapability.Full ? 4 : 2;
+                }
+            }
+
+            if (localised == false || deviceCapability == DeviceCapability.None)
+            {
+                if (driveMode < DrivingMode.RM)
+                {
+                    UrbalisState.StopWindow = StopWindowState.None;
+                    UrbalisState.DepartureIndication = DepartureIndicationState.None;
+                    UrbalisState.DoorRelease = doorOpen ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                    recommendSpeed_on_dmi = 0;
+                    recommendSpeed = -10;
+                    ebSpeed = 0;
+                    targetSpeed = 0;
+                    targetDistance = -10;
+                }
+            }
+
+            if (doorOpen)
+            {
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = -10;
+                ebSpeed = 0;
+                targetSpeed = 0;
+                targetDistance = -10;
+            }
+
+            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时为 0；推荐速度显示 0
+            var stationStopDisplay = localised && signalMode > OperationLevel.IXL
+                && StationManager.NextStation != null
+                && !StationManager.NextStation.Pass
+                && StationManager.NextStation.StopPosition > -Config.LessInf
+                && StationManager.NextStation.StopPosition < Config.LessInf
+                && Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
+                && Math.Abs(state.Speed) < 0.5;
+            if (stationStopDisplay && (doorOpen || UrbalisState.PlatformDoorOpen))
+            {
+                recommendSpeed_on_dmi = 0;
+                ebSpeed = mapPlugin?.TrainHold == true ? 0 : 3;
+            }
+            else if (stationStopDisplay && mapPlugin?.TrainHold == true)
+            {
+                // 扣车时无论车门是否关闭，EB 干预速度保持 0
+                ebSpeed = 0;
+            }
+
+            if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM)
+            {
+                UrbalisState.EbPatternSpeedKmh = (int)(ebSpeed * speedMultiplier);
+            }
+            else
+            {
+                UrbalisState.EbPatternSpeedKmh = -1;
+            }
+            // 推荐速度只在 CM 且 ATP/ATO 正常（已定位、BM/CBTC 级别）时提供
+            if (!UrbalisState.RMRMode && driveMode == DrivingMode.CM
+                && signalMode > OperationLevel.IXL && localised)
+            {
+                UrbalisState.RecommendSpeedKmh = (int)(recommendSpeed_on_dmi * speedMultiplier);
+            }
+            else
+            {
+                UrbalisState.RecommendSpeedKmh = -1;
+            }
+
+            // M10 优先级（从上到下）：RM 未定位 > RM 已定位 > 跳停 > 其它
+            if (!localised || deviceCapability == DeviceCapability.None
+                || UrbalisState.RMRMode || driveMode == DrivingMode.RM
+                || signalMode == OperationLevel.IXL)
+            {
+                UrbalisState.SpecialState = localised
+                    ? SpecialStateKind.RmLocalised
+                    : SpecialStateKind.RmUnlocalised;
+            }
+            else if (signalMode == OperationLevel.CBTC
+                     && StationManager.ShouldShowPassIndicator(location, GetTrainLength()))
+            {
+                UrbalisState.SpecialState = SpecialStateKind.PassStation;
+            }
+            else
+            {
+                UrbalisState.SpecialState = SpecialStateKind.Normal;
+            }
+
+            //手动EB,只能停车后缓解
+            if (driverEmergencyBrake) ebCauseActive = true;
+            if (handles.BrakeNotch == vehicleSpec.BrakeNotches + 1 && state.Speed != 0) ebState = EbState.Triggered;
+            else if (handles.BrakeNotch == vehicleSpec.BrakeNotches + 1 && state.Speed == 0) { UrbalisState.EbState = 0; }
+
+            UrbalisState.HmiPage = UrbalisState.OffMode ? 0
+                : UrbalisState.RMRMode ? 2 : driveMode == DrivingMode.RM ? 1 : 0;
+
+            if ((BMsel || RMsel) && state.Speed > 0 && ebState == EbState.None)
+            {
+                AddEbMessage(11);
+                ebState = EbState.Triggered;
+                ebCauseActive = true;
+                // 选择框只在停车时允许；运行中触发后关闭，避免反复触发同一紧急制动信息
+                BMsel = false;
+                RMsel = false;
+
+            }
+
+            if (state.Speed < 0 && (int)handles.ReverserPosition == 1 && ebState == EbState.None)
+            {
+                AddEbMessage(10);
+                ebState = EbState.Triggered;
+                ebCauseActive = true;
+            }
+
+            if ((StationManager.Arrived&&doorOpen) || state.Location > StationManager.NextStation.StopPosition + Config.StationEndDistance)
+            {
+                nowNextStationNumber = StationManager.NextStation.NextstationNumber;
+            }
+
+            if (msgpos > Messages.Count - 1) msgpos = Messages.Count - 1;
+            if (msgpos < 2) msgpos = 2;
+
+            //信息提示栏
+            if(Messages[Messages.Count - 1].Item3 > 0)
+            {
+                if (Messages[Messages.Count - 1].Item3 == 1)
+                {
+                    upbuttonClickable = false;
+                    downbuttonClickable = false;
+                    if (Messages.Count == 1)
+                    {
+                        UrbalisState.MessageIndex2 = 0;
+                        UrbalisState.MessageIndex1 = 0;
+                        UrbalisState.MessageIndex0 = Messages[0].Item2;
+                    }
+                    else if (Messages.Count == 2)
+                    {
+                        UrbalisState.MessageIndex2 = 0;
+                        UrbalisState.MessageIndex1 = Messages[0].Item2;
+                        UrbalisState.MessageIndex0 = Messages[1].Item2;
+                    }
+                    else if (Messages.Count == 3)
+                    {
+                        UrbalisState.MessageIndex2 = Messages[0].Item2;
+                        UrbalisState.MessageIndex1 = Messages[1].Item2;
+                        UrbalisState.MessageIndex0 = Messages[2].Item2;
+                    }
+
+                    else
+                    {
+                        msgpos = Messages.Count - 1;
+                        UrbalisState.MessageIndex2 = Messages[msgpos - 2].Item2;
+                        UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
+                        UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
+                    }
+                    UrbalisState.NewMessageFlag = 1;
+                    if (stateTime - MsglastShowTime > 5000)
+                    {
+                        Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                        Messages.RemoveAt(Messages.Count - 2);
+
+                        UrbalisState.NewMessageFlag = 0;
+                    }
+
+                }
+                else if (Messages[Messages.Count - 1].Item3 == 2)
+                {
+                    UrbalisState.NewMessageFlag = 0;
+                    upbuttonClickable = false;
+                    downbuttonClickable = false;
+                    UrbalisState.AckBlink = true;
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.MessageIndex1 = Messages[Messages.Count - 1].Item2;
+                    UrbalisState.MessageIndex0 = 0;
+                    if (stateTime - MsglastShowTime > 5000)
+                    {
+                        Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                        Messages.RemoveAt(Messages.Count - 2);
+                        UrbalisState.AckBlink = false;
+                        if (Messages.Count > 3) msgpos = Messages.Count - 1;
+
+                    }
+                }
+            }
+            else
+            {
+                if (Messages.Count < 3)
+                {
+                    upbuttonClickable = false;
+                    downbuttonClickable = false;
+                }
+                else
+                {
+                    if (msgpos >= Messages.Count - 1) upbuttonClickable = false;
+                    else upbuttonClickable = true;
+                    if (msgpos <= 2) downbuttonClickable = false;
+                    else downbuttonClickable = true;
+                }
+                if (Messages.Count == 1)
+                {
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.MessageIndex1 = 0;
+                    UrbalisState.MessageIndex0 = Messages[0].Item2;
+                }
+                else if (Messages.Count == 2)
+                {
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.MessageIndex1 = Messages[0].Item2;
+                    UrbalisState.MessageIndex0 = Messages[1].Item2;
+                }
+                else if (Messages.Count == 3)
+                {
+                    UrbalisState.MessageIndex2 = Messages[0].Item2;
+                    UrbalisState.MessageIndex1 = Messages[1].Item2;
+                    UrbalisState.MessageIndex0 = Messages[2].Item2;
+                }
+
+                else
+                {
+                    UrbalisState.AckBlink = false;
+                    UrbalisState.NewMessageFlag = 0;
+                    UrbalisState.MessageIndex2 = Messages[msgpos - 2].Item2;
+                    UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
+                    UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
+                }
+            }
+
+            if (stateTime - lastJudgeTime > 100)
+            {
+                var nowAcc = (state.Speed * state.Speed - lastSpeed * lastSpeed) / state.Location - lastlocation / 2;
+                var wheelSpeed = (state.Speed + lastSpeed) / 2;
+                var normalSpeed = ((state.Location - lastlocation) / ((stateTime - lastJudgeTime) / 1000)) * 3.6;
+                if (ebState == EbState.None && lastAcc != 0 && lastlocation != 0 && lastJudgeTime != 0)
+                {
+                    if (Math.Abs(wheelSpeed - normalSpeed) > 3 && Math.Abs(wheelSpeed - normalSpeed) <= 6)
+                    {
+                        wheelSlipModerate = true;
+                        wheelslip = false;
+                    }
+                    else if (Math.Abs(wheelSpeed - normalSpeed) > 6)
+                    {
+                        wheelSlipModerate = false;
+                        wheelslip = true;
+                    }
+                    else
+                    {
+                        wheelSlipModerate = false;
+                        wheelslip = false;
+                    }
+                }
+                lastAcc = nowAcc;
+                lastlocation = state.Location;
+                lastJudgeTime = stateTime;
+                lastSpeed = state.Speed;
+            }
+
+
+
+            // 紧急制动解除：不要求司机将制动手柄回到紧急制动位；
+            // 原因消失且列车停稳后，解除 ATC 紧急制动并恢复显示。
+            // 车门/PSD 未关闭时原因持续存在，防止停车释放后再次移动造成循环触发。
+            if (localised && deviceCapability != DeviceCapability.None
+                && (doorOpen || (StationManager.NextStation.HasPlatformDoors && UrbalisState.PlatformDoorOpen)))
+            {
+                ebCauseActive = true;
+            }
+            if (ebState != EbState.None) tractionCutoff = true;
+            if ((inputHandles?.PowerNotch ?? 0) == 0) tractionCutoff = false;
+            if (ebState != EbState.None && state.Speed == 0 && !ebCauseActive)
+            {
+                ebState = EbState.None;
+                handles.BrakeNotch = 0;
+                UrbalisState.EbLevel = EbLevelState.None;
+            }
+            // EB 解除后，牵引手柄未回零前封锁牵引输出，回零后恢复
+            if (tractionCutoff && (inputHandles?.PowerNotch ?? 0) > 0)
+            {
+                handles.PowerNotch = 0;
+                if (state.Speed < 0.5 && handles.BrakeNotch < 1) handles.BrakeNotch = 1;
+            }
+
+            // M8 紧急信息图标优先级（从上到下）：EB > 打滑 > PSD 未关闭 > PSD 状态未知 > 其它
+            if (ebState != EbState.None || driverEmergencyBrake)
+            {
+                UrbalisState.EbState = 0;
+            }
+            else if (wheelslip)
+            {
+                UrbalisState.EbState = 1;
+            }
+            else if (wheelSlipModerate)
+            {
+                UrbalisState.EbState = stateTime % 1000 < 500 ? 1 : 4;
+            }
+            else if (localised && deviceCapability != DeviceCapability.None
+                     && UrbalisState.PlatformDoorOpen)
+            {
+                UrbalisState.EbState = 2;
+            }
+            else if (localised && deviceCapability != DeviceCapability.None
+                     && mapPlugin?.PsdStatusUnknown == true)
+            {
+                UrbalisState.EbState = 3;
+            }
+            else
+            {
+                UrbalisState.EbState = 4;
+            }
+
+            // DMI 提示音（EB / 警告 / BM 提示 / 目标 / 消息 / 发车）
+            SoundManager.Update(driverEmergencyBrake);
+
+            // 刷新 DMI / TDT，刷新间隔由 renderinterval 配置（默认 200ms）
+            if (lastDrawTime > stateTime) lastDrawTime = 0;
+            if (stateTime - lastDrawTime >= Config.RenderInterval) {
+                lastDrawTime = stateTime;
+                UrbalisState.Heartbeat += 1;
+                UrbalisState.Heartbeat %= 6;
+                ScreenHost?.DrawContent(state);
+                var speedSample = Math.Abs(state.Speed);
+                if (debugSpeedHistory.Count == 0
+                    || Math.Abs(location - debugSpeedHistory[debugSpeedHistory.Count - 1].Key) > 500
+                    || stateTime - lastDrawTime > 450
+                    || Math.Abs(location - debugSpeedHistory[debugSpeedHistory.Count - 1].Key) > 0.2)
+                {
+                    if (debugSpeedHistory.Count > 0
+                        && Math.Abs(location - debugSpeedHistory[debugSpeedHistory.Count - 1].Key) > 500)
+                    {
+                        debugSpeedHistory.Clear();
+                    }
+                    debugSpeedHistory.Add(new KeyValuePair<double, double>(location, speedSample));
+                    if (debugSpeedHistory.Count > 1500) debugSpeedHistory.RemoveAt(0);
+                }
+            }
+            // Urbalis 按钮灯（RM / BM / ATB / ATO启动）
+            // 只保留三个真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
+            WritePanel(panel, Config.PanelRM, UrbalisState.RMButtonLit ? 1 : 0);
+            // ATO 启动按钮：不可用熄灭，可用但未接通闪烁，已接通常亮
+            var atoAvailable = ATO.IsAvailable();
+            var atoBlinking = atoAvailable && !UrbalisState.ATOActive && time % 1000 < 500;
+            WritePanel(panel, Config.PanelATO, UrbalisState.ATOActive || atoBlinking ? 1 : 0);
+            WritePanel(panel, Config.PanelCBTC, UrbalisState.Level == OperationLevel.CBTC ? 1 : 0);
+
+            SetEnabled(ButtonIds.Up, upbuttonClickable);
+            SetEnabled(ButtonIds.Down, downbuttonClickable);
+            SetEnabled(ButtonIds.Menu, true);
+            SetEnabled(ButtonIds.Crew, true);
+
+            Touch = false;
+
+            // 参照 MetroAts：EB 触发后牵引联锁保持，直到司机的实际手柄回到 0 位；
+            // 期间输出牵引为 0、换向器为中立。开门时换向器也保持中立。
+            if (ebState != EbState.None || driverEmergencyBrake) tractionInterlock = true;
+            if (!driverInTraction) tractionInterlock = false;
+            if (tractionInterlock)
+            {
+                handles.PowerNotch = 0;
+                handles.ReverserPosition = ReverserPosition.N;
+            }
+            if (doorOpen)
+            {
+                handles.ReverserPosition = ReverserPosition.N;
+            }
+            tractionAppliedLastTick = handles.PowerNotch > 0 && (int)handles.ReverserPosition != 0;
+
+            // C1 优先级（从上到下）：牵引 > 制动 > 惰行 > 无信息；换向器中立时牵引无效
+            if (handles.PowerNotch > 0 && (int)handles.ReverserPosition != 0)
+            {
+                UrbalisState.ATOState = ATOControlState.Power;
+            }
+            else if (handles.BrakeNotch > 0)
+            {
+                UrbalisState.ATOState = ATOControlState.Brake;
+            }
+            else
+            {
+                UrbalisState.ATOState = ATOControlState.Coast;
+            }
+
+            ApplyHandles(atsPlugin, handles);
+        }
+
+        /// <summary>
+        /// 把计算出的手柄指令写回 BVE。原来靠 Elapse 的返回值，现在直接写
+        /// <c>Scenario.Vehicle.Instruments.AtsPlugin.AtsHandles</c>。
+        /// </summary>
+        /// <summary>
+        /// 添加上一次紧急制动原因消息。若同一条消息仍在显示，则不重复添加，
+        /// 避免 EB 反复释放/触发时信息框循环刷新。
+        /// </summary>
+        private static void AddEbMessage(int id)
+        {
+            for (var i = 0; i < Messages.Count; i++)
+            {
+                if (Messages[i].Item3 > 0 && Messages[i].Item2 == id) return;
+            }
+            if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
+            {
+                Messages.Add(new Tuple<int, int, int>(
+                    Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                Messages.RemoveAt(Messages.Count - 2);
+            }
+            Messages.Add(new Tuple<int, int, int>(time, id, 1));
+            MsglastShowTime = time;
+        }
+
+        /// <summary>ETCS 警示状态：速度高于警告曲线进入，回落到曲线以下立即退出。</summary>
+        private static void UpdateWarningLevel(bool aboveWarning, int stateTime, DrivingMode driveMode)
+        {
+            // AM 由 ATO 控制，不再向司机触发警告曲线/黄色指针/警告音
+            if (aboveWarning && driveMode == DrivingMode.AM)
+            {
+                aboveWarning = false;
+            }
+            if (aboveWarning)
+            {
+                UrbalisState.EbLevel = EbLevelState.Warning;
+            }
+            else if (UrbalisState.EbLevel == EbLevelState.Warning)
+            {
+                UrbalisState.EbLevel = EbLevelState.None;
+            }
+        }
+
+        /// <summary>
+        /// CBTC 区域不连续时的定位管理：
+        /// 车尾完全出清一个已进入的 CBTC 区域后失去定位并清零应答器计数；
+        /// 下一次进入 CBTC 区域需要重新计数两个应答器。
+        /// </summary>
+        private static void UpdateCbtcLocalization(double head, double trainLength)
+        {
+            var ranges = mapPlugin?.CbtcTerritories;
+            if (ranges == null || ranges.Count == 0) return;
+
+            if (!localised && !double.IsNaN(lastCbtcTickLocation)
+                && Math.Abs(head - lastCbtcTickLocation) > 100)
+            {
+                // 跳站/快进导致位置突变时，不能沿用上一个位置的应答器计数
+                BaliseCount = 0;
+            }
+            lastCbtcTickLocation = head;
+
+            var tail = head - trainLength;
+            var overlapsAny = false;
+            for (var i = 0; i < ranges.Count; i++)
+            {
+                var range = ranges[i];
+                var overlaps = head > range.Start && tail < range.End;
+                if (overlaps)
+                {
+                    overlapsAny = true;
+                    cbtcTouchedTerritories.Add(i);
+                }
+                else if (cbtcTouchedTerritories.Remove(i))
+                {
+                    // 之前进入过该区域，现在车尾已完全出清
+                    Log("已离开 CBTC 区域，失去定位");
+                    localised = false;
+                    BaliseCount = 0;
+                    FixIncompatibleModes();
+                }
+            }
+
+            if (!overlapsAny && cbtcTouchedTerritories.Count == 0 && localised)
+            {
+                Log("已处于 CBTC 区域外，失去定位");
+                localised = false;
+                BaliseCount = 0;
+                FixIncompatibleModes();
+            }
+        }
+
+        private static void ApplyHandles(AtsPlugin atsPlugin, HandleSet handles) {
+            if (atsPlugin == null) return;
+            var set = atsPlugin.AtsHandles;
+            set.PowerNotch = handles.PowerNotch;
+            set.BrakeNotch = handles.BrakeNotch;
+            set.ReverserPosition = handles.ReverserPosition;
+            set.ConstantSpeedMode = handles.ConstantSpeedMode;
+        }
+
+        private static void WritePanel(IList<int> panel, int index, int value) {
+            if (panel == null || index < 0 || index >= panel.Count) return;
+            panel[index] = value;
+        }
+
+        /// <summary>按一下 Auto：根据当前 BVE 原始车辆面板亮度一次性映射 DMI 亮度。</summary>
+        private static void ApplyAutoBrightnessChoice()
+        {
+            var illuminance = ReadPanelIlluminance(location);
+            var min = Math.Max(10, Math.Min(100, Config.AutoBrightnessMin));
+            var max = Math.Max(min, Math.Min(100, Config.AutoBrightnessMax));
+            var target = (int)Math.Round(min + (max - min) * illuminance,
+                MidpointRounding.AwayFromZero);
+            target = Math.Max(min, Math.Min(max, target));
+            UrbalisState.Brightness = target;
+            Log("自动亮度: 面板亮度 " + illuminance.ToString("F2") + " -> " + target + "%");
+        }
+
+        private static double ReadPanelIlluminance(double trainLocation)
+        {
+            try
+            {
+                var objects = Scenario?.Map?.CabIlluminanceObjects;
+                if (objects != null && objects.Count > 0)
+                {
+                    var value = objects.GetValueAt(trainLocation);
+                    if (!double.IsNaN(value) && !double.IsInfinity(value))
+                        return Math.Max(0, Math.Min(1, value));
+                }
+            }
+            catch
+            {
+                // 线路没有 CabIlluminance 或场景切换中时按白天处理
+            }
+            return 1.0;
+        }
+
+
+
+        // 把目标距离折算成距离条上的像素数量。
+        private static int distanceToPixel(double targetdistance) {
+            int tgpixel = -10;
+                if (targetdistance < 1)
+                {
+                    tgpixel = 0;
+                }
+                else if (targetdistance < 2)
+                {
+                    tgpixel = Convert.ToInt32(0 + (targetdistance - 1) / 1 * 20);
+                }
+                else if (targetdistance < 5)
+                {
+                    tgpixel = Convert.ToInt32(20 + (targetdistance - 2) / 3 * 25);
+                }
+                else if (targetdistance < 10)
+                {
+                    tgpixel = Convert.ToInt32(50 + (targetdistance - 5) / 5 * 20);
+                }
+                else if (targetdistance < 20)
+                {
+                    tgpixel = Convert.ToInt32(70 + (targetdistance - 10) / 10 * 20);
+                }
+                else if (targetdistance < 50)
+                {
+                    tgpixel = Convert.ToInt32(90 + (targetdistance - 20) / 30 * 25);
+                }
+                else if (targetdistance < 100)
+                {
+                    tgpixel = Convert.ToInt32(118 + (targetdistance - 50) / 50 * 20);
+                }
+                else if (targetdistance < 200)
+                {
+                    tgpixel = Convert.ToInt32(138 + (targetdistance - 100) / 100 * 20);
+                }
+                else if (targetdistance < 500)
+                {
+                    tgpixel = Convert.ToInt32(158 + (targetdistance - 200) / 300 * 25);
+                }
+                else if (targetdistance < 1000)
+                {
+                    tgpixel = Convert.ToInt32(185 + (targetdistance - 500) / 500 * 15);
+                }
+                else
+                {
+                    tgpixel = 200;
+                }
+            return tgpixel;
+        }
+
+        // 根据把目标距离设定距离条的颜色。
+        private static void distanceToColor(double targetspeed, double targetdistance) {
+            if (targetspeed < 0) {
+                UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+            } else if (targetspeed == 0) {
+                if (targetdistance < 150) {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceRed;
+                } else if (targetdistance < 300) {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceOrange;
+                } else {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+                }
+            } else if (targetspeed <= 25) {
+                if (targetdistance < 300) {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceOrange;
+                } else {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+                }
+            } else if (targetspeed <= 60) {
+                if (targetdistance < 150) {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceOrange;
+                } else {
+                    UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+                }
+            } else {
+                UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+            }
+        }
+
+        private static int[] pow10 = new int[] { 1, 10, 100, 1000 };
+
+        private static int D(int src, int digit)
+        {
+            if (pow10[digit] > src)
+            {
+                return 10;
+            }
+            else if (digit == 0 && src == 0)
+            {
+                return 0;
+            }
+            else
+            {
+                return src / pow10[digit] % 10;
+            }
+        }
+    }
+}

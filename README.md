@@ -1,35 +1,74 @@
 # Urbalis 888 CBTC
-适用于 BVE 5/6 的 CASCO Urbalis888 CBTC 信号系统插件，
-基于项目 zbx1425/TGMT-CBTC  
-**不兼容OpenBve**
 
-支持ATO和ATP的模拟以及不同信号等级下的信号系统动作
+适用于 BVE Trainsim 5.8 / 6 的 CASCO Urbalis 888 CBTC 信号系统插件，基于
+[zbx1425/TGMT-CBTC](https://github.com/zbx1425/TGMT-CBTC) 改造。
 
-**建议与BUG反馈**  
-如果您是非中国大陆用户，请直接在本存储库开issue报告问题。  
-如果您是中国大陆用户，请填写[本收集表](https://docs.qq.com/form/page/DSWZHY09nWXdkcXpO)反馈问题。  
+**不兼容 OpenBVE。**
 
-**编写工作正在进行...**
+- 玩家安装、按键和操作说明：[PLAYER_GUIDE.md](PLAYER_GUIDE.md)
+- 线路 / 轨旁 JSON 设定说明：[UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)
 
-**TODO list**
-- [ ] 驾驶台上的按钮 (~~RM~~  ~~BM~~  ATB ~~ATO~~ ATC_BYPASS)
-- [ ] 线路 TDT 显示
-- [ ] 信号机 (预告 进站 出站 区间 防护 阻挡)
-- [x] DMI 鼠标交互的按钮
-- [ ] ~~DMI 菜单~~ **功能取消**
-- [x] 司机号显示
-- [x] 站名显示
-- [x] 信息提示栏
-- [ ] 库内动作
-- [ ] 自动折返
-- [ ] 转换轨
+---
 
-**本插件的运行需要DXDynamicTexture作为依赖。**
+## 组件
 
-联系方式：  
-Twitter: @wup99925510  
-Email: 3166832341@qq.com  
+| 目录 | 说明 |
+| --- | --- |
+| `Urbalis888/` | 车辆插件：DMI、Ato/ATP、驾驶模式、声音和运行状态 |
+| `Urbalis888Map/` | MAP 插件：信号、车站、移动授权、筛选、站台门、TDT |
+| `Samples/` | BveEx 车辆插件 / MAP 插件加载 XML 模板 |
+| `Tools/DmiPreview/` | 离线渲染 DMI 预览图的开发工具 |
 
-![image](https://user-images.githubusercontent.com/60384089/201853326-22c93cdc-0190-4aa0-9138-2307e71aa9c5.png)
+## 运行要求
 
+- BVE Trainsim 5.8 / 6；
+- BveEX；
+- Windows 10 1803 及以上；
+- .NET Framework 4.8；
+- 支持 Direct3D 11 的显卡。
 
+## 快速安装
+
+车辆插件需要和设备文件同目录的 `{车辆名}.VehiclePluginUsing.xml` 加载；
+MAP 插件需要地图目录中的 MAP 插件加载 XML 和 `BveEx.MapPlugin.Load(...)`。
+详细步骤见 [PLAYER_GUIDE.md](PLAYER_GUIDE.md)。
+
+示例文件见：
+
+- `Samples/VehiclePluginUsing.sample.xml`
+- `Samples/Urbalis888Map.MapPluginUsing.xml`
+
+## 构建
+
+```powershell
+dotnet build Urbalis888.sln -c Release
+```
+
+BVE 程序集默认从 `C:\Program Files\mackoy\BveTs6` 引用；其他安装位置可指定：
+
+```powershell
+dotnet build Urbalis888.sln -c Release -p:BveInstallDir="D:\BveTs5"
+```
+
+也可以使用 Visual Studio 打开 `Urbalis888.sln`。
+
+### DMI 离线预览
+
+```powershell
+dotnet run --project Tools/DmiPreview
+```
+
+生成的 `dmi-preview.png` 只用于开发时检查 DMI 布局，不需要启动 BVE。
+
+## 联系方式
+
+- Twitter: @wup99925510
+- Email: 3166832341@qq.com
+
+## 第三方组件与许可
+
+- **JREMonitors**（[Litrix007/JREMonitors](https://github.com/Litrix007/JREMonitors)）
+  — DMI 屏幕后端（`Urbalis888/Display` 及指针物理相关代码的移植/裁剪来源），
+  按 **MIT License** 使用。
+- **TGMT-CBTC**（[zbx1425/TGMT-CBTC](https://github.com/zbx1425/TGMT-CBTC)）
+  — 本项目的基础工程来源。

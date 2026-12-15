@@ -1,0 +1,254 @@
+using System;
+
+using BveEx.Extensions.Native;
+using BveEx.Extensions.Native.Input;
+using BveEx.PluginHost.Input;
+
+namespace Urbalis888
+{
+    public static partial class Urbalis888Ats
+    {
+        private static bool a1Down, b1Down;
+
+        public static int time;
+        public static int doorOpenTime, doorCloseTime;
+
+        // ───────────────────────────── 按键 ─────────────────────────────
+
+        /// <summary>
+        /// ATS 按键按下。原来由 BVE 直接调用导出的 KeyDown，现在由 BveEx 的
+        /// <see cref="AtsKeySet.AnyKeyPressed"/> 事件转发，键名也换成 BveEx 的 <see cref="AtsKeyName"/>。
+        /// </summary>
+        internal static void KeyDown(AtsKeyName key)
+        {
+            if (key == AtsKeyName.A1 || key == AtsKeyName.B1)
+            {
+                // Insert + Home 同时按下时启动 ATO
+                if (key == AtsKeyName.A1) a1Down = true;
+                if (key == AtsKeyName.B1) b1Down = true;
+                if (a1Down && b1Down && ATO.IsAvailable())
+                {
+                    driveMode = DrivingMode.AM;
+                    atoEngaged = true;
+                }
+                else if (a1Down && b1Down)
+                {
+                    Log("无法进入 AM: " + ATO.GetUnavailableReason());
+                }
+            }
+            else if (key == AtsKeyName.A2)
+            {
+                // RM 模式按钮：RM 指示灯点亮（速度低于 RM 限速且接近移动授权终点）时才可进入 RM
+                if (UrbalisState.RMButtonLit)
+                {
+                    ebState = EbState.None;
+                    signalMode = OperationLevel.IXL;
+                    RMstatus = true;
+                    UrbalisState.RadioFailure = false;
+                    FixIncompatibleModes();
+                }
+            }
+            else if (key == AtsKeyName.B2)
+            {
+                // Home：模式预选
+                // 选择框显示期间不能再次按 BM 取消/重触发，必须完成强制/非强制选择
+                if (BMsel) return;
+                // 只要列车停稳即可按 BM，不受 RM 预选状态限制
+                if (!(nowSpeed > 0))
+                {
+                    BMsel = true;
+                    BMselStartTime = time;
+                }
+            }
+        }
+
+        internal static void KeyUp(AtsKeyName key)
+        {
+            if (key == AtsKeyName.A1) a1Down = false;
+            if (key == AtsKeyName.B1) b1Down = false;
+        }
+
+        // ───────────────────────────── 地上子 ─────────────────────────────
+
+        private const int BmPointBase = 100000;
+
+        /// <summary>
+        /// BM 应答器 Optional 编码（十进制，便于地图文件书写）：
+        /// Optional = 停车点相对应答器距离[m] * 100000 + 防护点相对应答器距离[m]。
+        /// 地图侧可用 (停车点绝对位置 - distance) * 100000 + (防护点绝对位置 - distance)。
+        /// </summary>
+        private static bool TryDecodeBmPoints(int optional, out double stopPoint, out double protectionPoint)
+        {
+            if (optional <= 0)
+            {
+                stopPoint = double.NaN;
+                protectionPoint = double.NaN;
+                return false;
+            }
+            // 兼容未迁移的旧地图：Optional 直接是下一闭塞的绝对终点位置
+            if (optional <= 0xFFFF)
+            {
+                protectionPoint = optional;
+                stopPoint = protectionPoint - Config.BMSafetyDistance;
+                return true;
+            }
+            var stopDistance = optional / BmPointBase;
+            var protectionDistance = optional % BmPointBase;
+            stopPoint = location + stopDistance;
+            protectionPoint = location + protectionDistance;
+            return true;
+        }
+
+        private static void ApplyBmPoints(double stopPoint, double protectionPoint, string source)
+        {
+            if (mapPlugin != null)
+            {
+                var start = mapPlugin.CbtcTerritoryStart;
+                var end = mapPlugin.CbtcTerritoryEnd;
+                if (stopPoint < start || stopPoint > end
+                    || protectionPoint < start || protectionPoint > end)
+                {
+                    Log($"{source}: 授权终点不在 CBTC 区域 ({stopPoint:F1}/{protectionPoint:F1})，视为无效");
+                    stopPoint = Math.Min(Math.Max(stopPoint, start), end);
+                    protectionPoint = Math.Min(Math.Max(protectionPoint, start), end);
+                }
+            }
+            if (protectionPoint < stopPoint) protectionPoint = stopPoint;
+            BMStopPoint = stopPoint;
+            BMProtectionPoint = protectionPoint;
+            stoppingEndpoint = new SpeedLimit(0, stopPoint);
+            movementEndpoint = new SpeedLimit(0, protectionPoint);
+            Log($"{source}: 停车点={stopPoint:F1}, 防护点={protectionPoint:F1}");
+        }
+
+        internal static void SetBeaconData(BeaconPassedEventArgs data)
+        {
+            switch (data.Type)
+            {
+                case 96801:
+                case 96802:
+                    // Urbalis 主 / Urbalis 填充
+                    if (!localised) BaliseCount += 1;
+                    if (signalMode < OperationLevel.BM
+                        && (mapPlugin == null || !mapPlugin.UpgradeBlockedBySignal))
+                    {
+                        signalMode = OperationLevel.BM;
+                        RMstatus = false;
+                    }
+                    if (!UrbalisState.RadioFailure) FixIncompatibleModes();
+                    if (signalMode == OperationLevel.BM)
+                    {
+                        var signalLocation = location + data.Distance;
+                        double stopPoint, protectionPoint;
+                        var decoded = TryDecodeBmPoints(data.Optional, out stopPoint, out protectionPoint);
+                        if (!decoded)
+                        {
+                            // 兼容未迁移旧地图：Optional 为下一闭塞终点
+                            protectionPoint = data.Optional;
+                            stopPoint = protectionPoint - Config.BMSafetyDistance;
+                        }
+
+                        // 主/填充应答器与信号机、闭塞唯一对应：
+                        // 同一信号机（闭塞起点）下的 96801/96802 共享一组数据；进入下一信号机时整组清除。
+                        if (BMSignalLocation < 0 || Math.Abs(signalLocation - BMSignalLocation) > 1.0)
+                        {
+                            BMSignalLocation = signalLocation;
+                            BMMainValid = false;
+                            BMFillValid = false;
+                            BMMainSignalLocation = signalLocation;
+                            BMFillSignalLocation = signalLocation;
+                        }
+                        if (data.Type == 96801)
+                        {
+                            BMMainStopPoint = stopPoint;
+                            BMMainProtectionPoint = protectionPoint;
+                            BMMainSignalLocation = BMSignalLocation;
+                            BMMainValid = true;
+                        }
+                        else
+                        {
+                            BMFillStopPoint = stopPoint;
+                            BMFillProtectionPoint = protectionPoint;
+                            BMFillSignalLocation = BMSignalLocation;
+                            BMFillValid = true;
+                        }
+
+                        if (mapPlugin?.IsSignalOpenForBm(data.SignalIndex, signalLocation)
+                            ?? data.SignalIndex > 0)
+                        {
+                            ApplyBmPoints(stopPoint, protectionPoint,
+                                data.Type == 96801 ? "BM主应答器(信号开放)" : "BM填充应答器(信号开放)");
+                        }
+                        else
+                        {
+                            ApplyBmPoints(signalLocation - Config.BMSafetyDistance, signalLocation,
+                                "BM应答器(信号关闭)");
+                        }
+                    }
+                    break;
+                case 96803:
+                    // Urbalis 定位
+                    if (!localised) BaliseCount += 1;
+                    FixIncompatibleModes();
+                    break;
+            }
+        }
+
+        internal static void SetSignal(int signal)
+        {
+            var signalOpen = mapPlugin?.IsSignalOpen(signal) ?? signal > 0;
+            UrbalisState.SignalOpen = signalOpen;
+
+            // 通信 BM：有无线时列车可从 ZC 实时获得前方信号机状态，
+            // 信号开放后直接延伸移动授权，无需切 RM 去刷应答器。
+            // 非通信 BM（点式）：只能通过有源信标更新变量信息，
+            // 信号开放后必须由司机转 RM 越过信号机、刷到有效应答器后再恢复 CM-BM / AM-BM。
+            if (signalOpen && signalMode == OperationLevel.BM
+                && deviceCapability == DeviceCapability.Full
+                && !UrbalisState.RadioFailure)
+            {
+                // 通信 BM 已具备 ZC 移动授权时，Tick 会直接使用 CBTC MA；
+                // 不再依赖该信号机主/填充应答器数据延伸。
+                if (mapPlugin != null && mapPlugin.TrainScreeningDone) return;
+
+                // 通信 BM：信号开放时直接返回该信号机主应答器信息（存在时优先主应答器）
+                if (BMSignalLocation >= location - 1 && BMMainValid)
+                {
+                    ApplyBmPoints(BMMainStopPoint, BMMainProtectionPoint, "ZC信号开放/主应答器");
+                }
+                else if (BMSignalLocation >= location - 1 && BMFillValid)
+                {
+                    ApplyBmPoints(BMFillStopPoint, BMFillProtectionPoint, "ZC信号开放/填充应答器");
+                }
+                else
+                {
+                    Log("ZC信号开放，但该信号机没有可用的主应答器信息");
+                }
+            }
+        }
+
+        internal static void HornBlow(int type)
+        {
+        }
+
+        // ───────────────────────────── 兼容旧语义 ─────────────────────────────
+
+        /// <summary>对应旧 ATS 插件的 Initialize(int initialHandlePosition)。</summary>
+        internal static void Initialize(int initialHandlePosition)
+        {
+            ResetState();
+        }
+
+        public static void DoorOpen()
+        {
+            doorOpen = true;
+            doorOpenTime = time;
+        }
+
+        public static void DoorClose()
+        {
+            doorOpen = false;
+            doorCloseTime = time;
+        }
+    }
+}
