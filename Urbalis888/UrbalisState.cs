@@ -277,6 +277,7 @@ namespace Urbalis888
         /// </summary>
         public static bool RMButtonLit =>
             Driving != DrivingMode.RM
+            && !OffMode
             && SpeedKmh < Config.RMSpeed && DistanceToAuthorityEnd < Config.RMButtonDistance;
 
         /// <summary>与 ZC/WCU 的通信正常（设备具备无线能力、无线可用且无通信故障）。</summary>

@@ -1237,10 +1237,10 @@ namespace Urbalis888 {
             // Urbalis 按钮灯（RM / BM / ATB / ATO启动）
             // 只保留三个真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
             // ATO 启动按钮：不可用熄灭，可用但未接通闪烁，已接通常亮
-            var atoAvailable = ATO.IsAvailable();
+            var atoAvailable = !UrbalisState.OffMode && ATO.IsAvailable();
             var atoBlinking = atoAvailable && !UrbalisState.ATOActive && time % 1000 < 500;
             PanelRMOutput = UrbalisState.RMButtonLit ? 1 : 0;
-            PanelATOOutput = UrbalisState.ATOActive || atoBlinking ? 1 : 0;
+            PanelATOOutput = !UrbalisState.OffMode && (UrbalisState.ATOActive || atoBlinking) ? 1 : 0;
             PanelCBTCOutput = UrbalisState.Level == OperationLevel.CBTC ? 1 : 0;
             WritePanel(panel, Config.PanelRM, PanelRMOutput);
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
