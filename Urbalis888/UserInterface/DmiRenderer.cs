@@ -600,7 +600,7 @@ namespace Urbalis888.Display
             var cbtcStopPlaceholder = stationInfoAvailable
                                       && UrbalisState.Level == OperationLevel.CBTC
                                       && StationManager.Stopped
-                                      && !UrbalisState.ShowDepartureCountdown;
+                                      && !StationManager.Arrived;
             DrawStationNameCentered(dc,
                 stationInfoAvailable && !cbtcStopPlaceholder ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
             DrawStationNameCentered(dc, stationInfoAvailable ? Urbalis888Ats.destination : 0, topCol2, 39);
@@ -609,11 +609,11 @@ namespace Urbalis888.Display
                 var depTop = TimeSpan.FromMilliseconds(StationManager.NextStation.DepartureTime);
                 DrawTextCenter(dc,
                     string.Format("{0:D2}:{1:D2}:{2:D2}", (int)depTop.TotalHours % 24, depTop.Minutes, depTop.Seconds),
-                    topCol3, 37, 20, White);
+                    topCol3, 39, 20, White);
             }
             else if (!RightDialogOpen && cbtcStopPlaceholder)
             {
-                DrawTextCenter(dc, "--:--:--", topCol3, 37, 20, White);
+                DrawTextCenter(dc, "--:--:--", topCol3, 39, 20, White);
             }
             if (!RightDialogOpen)
             {
