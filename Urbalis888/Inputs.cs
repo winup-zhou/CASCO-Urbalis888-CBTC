@@ -158,6 +158,15 @@ namespace Urbalis888
                             stopPoint = protectionPoint - Config.BMSafetyDistance;
                         }
 
+                        // 填充应答器可能布置在前前个信号机：中间闭塞未开放时，
+                        // 不能用本应答器更远的 MA 覆盖已有（更近的）MA。
+                        if (mapPlugin != null
+                            && !mapPlugin.IsSignalPathOpenForBm(location, signalLocation))
+                        {
+                            Log($"{data.Type}: 到目标信号机 {signalLocation:F1} 之间存在未开放闭塞，保留原移动授权");
+                            break;
+                        }
+
                         // 主/填充应答器与信号机、闭塞唯一对应：
                         // 同一信号机（闭塞起点）下的 96801/96802 共享一组数据；进入下一信号机时整组清除。
                         if (BMSignalLocation < 0 || Math.Abs(signalLocation - BMSignalLocation) > 1.0)
@@ -229,6 +238,11 @@ namespace Urbalis888
                 // 通信 BM 已具备 ZC 移动授权时，Tick 会直接使用 CBTC MA；
                 // 不再依赖该信号机主/填充应答器数据延伸。
                 if (mapPlugin != null && mapPlugin.TrainScreeningDone) return;
+                if (mapPlugin != null
+                    && !mapPlugin.IsSignalPathOpenForBm(location, BMSignalLocation))
+                {
+                    return;
+                }
 
                 // 通信 BM：信号开放时直接返回该信号机主应答器信息（存在时优先主应答器）
                 if (BMSignalLocation >= location - 1 && BMMainValid)

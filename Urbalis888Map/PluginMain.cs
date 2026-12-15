@@ -106,6 +106,24 @@ namespace Urbalis888.Map
             }
             return true;
         }
+        /// <summary>
+        /// 检查从当前位置到目标信号机之间（不含目标信号机）的所有信号闭塞是否开放。
+        /// 填充应答器可能布置在前前个信号机处，不能在中间闭塞未开放时让其越过中间信号机。
+        /// </summary>
+        public bool IsSignalPathOpenForBm(double fromLocation, double toSignalLocation)
+        {
+            var sections = sectionManager?.Sections;
+            if (sections == null) return true;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (!(sections[i] is Section section)) continue;
+                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) continue;
+                if (section.Location <= fromLocation + 1.0) continue;
+                if (section.Location >= toSignalLocation - 1.0) continue;
+                if (!IsSignalEffectivelyOpenForBm(section)) return false;
+            }
+            return true;
+        }
         public double WaysideStationMotionEndpoint => WaysideSettings.StationMotionEndpoint;
         public int WaysideDoorMode => WaysideSettings.Vehicle.DoorMode;
         public int WaysideInitialLevel => WaysideSettings.Vehicle.InitialLevel;
