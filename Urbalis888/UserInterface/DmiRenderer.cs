@@ -882,13 +882,13 @@ namespace Urbalis888.Display
             }, color);
             DrawCircle(dc, cx, cy, circleRadius, color, 6);
 
-            if (UrbalisState.RecommendSpeedKmh >= 0)
+            if (!UrbalisState.OffMode && UrbalisState.RecommendSpeedKmh >= 0)
             {
                 var recommendSpeed = Math.Floor(UrbalisState.RecommendSpeedKmh);
                 DrawLimitPointer(dc, recommendSpeed, dialMax, Yellow);
             }
 
-            if (UrbalisState.EbPatternSpeedKmh >= 0)
+            if (!UrbalisState.OffMode && UrbalisState.EbPatternSpeedKmh >= 0)
             {
                 var limitSpeed = Math.Floor(UrbalisState.EbPatternSpeedKmh);
                 DrawLimitPointer(dc, limitSpeed, dialMax, Red);

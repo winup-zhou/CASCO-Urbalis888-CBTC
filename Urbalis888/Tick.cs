@@ -967,6 +967,12 @@ namespace Urbalis888 {
             {
                 UrbalisState.RecommendSpeedKmh = 0;
             }
+            if (UrbalisState.OffMode)
+            {
+                // OFF 模式不显示推荐速度与紧急制动干预速度指针。
+                UrbalisState.RecommendSpeedKmh = -1;
+                UrbalisState.EbPatternSpeedKmh = -1;
+            }
 
             // M10：定位显示在 CM/AM 可用前显示；CM/AM 可用后不再显示定位图标。
             // 未定位时显示未定位帧，已定位但 CM/AM 不可用时显示定位帧。
