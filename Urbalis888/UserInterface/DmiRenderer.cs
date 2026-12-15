@@ -641,11 +641,6 @@ namespace Urbalis888.Display
                 }
                 else if (identityAvailable)
                 {
-                    if (!UrbalisState.OffMode)
-                    {
-                        DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64, modeFrame);
-                        DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
-                    }
                     if (UrbalisState.Driving != DrivingMode.RM)
                     {
                         // M3：自动折返可用时在可自动折返车站绿色闪烁，其他车站不显示
@@ -680,6 +675,12 @@ namespace Urbalis888.Display
                 if (!UrbalisState.OffMode && UrbalisState.Driving != DrivingMode.RM
                     && UrbalisState.Driving != DrivingMode.EUM)
                     DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
+                // 驾驶模式与控制级别是基本模式信息，不依赖识别/定位状态；OFF 时不显示。
+                if (!UrbalisState.OffMode)
+                {
+                    DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64, modeFrame);
+                    DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
+                }
                 // 司机室激活状态图标与下方翻页按钮同中心线
                 DrawFrame(dc, "C5.png",
                     DmiLayout.UpButtonRect.X + DmiLayout.UpButtonRect.Width / 2f - 16.5f, 400, 64, 64, 2);
