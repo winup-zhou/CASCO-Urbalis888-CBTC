@@ -211,6 +211,7 @@ namespace Urbalis888
             var ebLimits = BuildEbLimits();
             var recLimits = BuildRecommendLimits();
             var signalMode = Urbalis888Ats.signalMode;
+            var cbtcSignalMode = Urbalis888Ats.mapPlugin?.CbtcSignalMode == true;
             float Y(double speed) => graph.Bottom - (float)(Math.Max(0, Math.Min(yMax, speed)) / yMax * graph.Height);
 
             using (var bg = new SolidBrush(Color.FromArgb(2, 16, 30)))
@@ -343,7 +344,7 @@ namespace Urbalis888
                         try { occupied = sec.SectionIndexesTrainOn != null && sec.SectionIndexesTrainOn.Count > 0; }
                         catch { }
                         var color = occupied
-                            ? (signalMode == OperationLevel.CBTC ? ColRed : ColPink)
+                            ? (cbtcSignalMode ? ColRed : ColPink)
                             : ColBlue;
                         using (var b = new SolidBrush(color))
                             g.FillRectangle(b, x0, trackY - 4, x1 - x0 - 1, 8);
@@ -359,7 +360,7 @@ namespace Urbalis888
                             g.DrawString(label, fontSmall, b, lx, trackY + 30);
                     }
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
-                    var sigIndex = GetSignalAspect(sec, signalMode == OperationLevel.CBTC);
+                    var sigIndex = GetSignalAspect(sec, IsCbtcSignalDisplay(sec.Location));
                     if (sigIndex != int.MaxValue)
                         signalList.Add(new SignalInfo { Location = sec.Location, Index = sigIndex });
                 }
@@ -372,7 +373,7 @@ namespace Urbalis888
                 var x = X(sig.Location);
                 if (!float.IsNaN(lastSignalX) && x - lastSignalX < 14f) continue;
                 lastSignalX = x;
-                DrawSignalGlyph(g, x, trackY - 26, 14, sig.Index, signalMode == OperationLevel.CBTC);
+                DrawSignalGlyph(g, x, trackY - 26, 14, sig.Index, IsCbtcSignalDisplay(sig.Location));
             }
 
             var stations = Urbalis888Ats.Scenario?.Map?.Stations;
@@ -548,6 +549,12 @@ namespace Urbalis888
             }
         }
 
+        private static bool IsCbtcSignalDisplay(double location)
+        {
+            var mp = Urbalis888Ats.mapPlugin;
+            return mp != null && mp.CbtcSignalMode && mp.IsInCBTCTerritory(location);
+        }
+
         private void DrawTrackView(Graphics g, RectangleF rect)
         {
             DrawPanel(g, rect, "站场显示视图");
@@ -588,7 +595,7 @@ namespace Urbalis888
                     }
                     catch { }
                     var col = occupied
-                        ? (Urbalis888Ats.signalMode == OperationLevel.CBTC ? ColRed : ColPink)
+                        ? (Urbalis888Ats.mapPlugin?.CbtcSignalMode == true ? ColRed : ColPink)
                         : ColBlue;
                     using (var b = new SolidBrush(Color.FromArgb(150, col)))
                         g.FillRectangle(b, x0, trackY + 17, x1 - x0 - 1, 8);
@@ -664,7 +671,7 @@ namespace Urbalis888
                     if (!(sections[i] is Section sec)) continue;
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
                     if (sec.Location < viewStart || sec.Location > viewEnd) continue;
-                    var idx = GetSignalAspect(sec, Urbalis888Ats.signalMode == OperationLevel.CBTC);
+                    var idx = GetSignalAspect(sec, IsCbtcSignalDisplay(sec.Location));
                     if (idx == int.MaxValue) continue;
                     signalList.Add(new SignalInfo { Location = sec.Location, Index = idx });
                 }
@@ -676,8 +683,7 @@ namespace Urbalis888
                 var x = ToX(sig.Location);
                 if (!float.IsNaN(lastSignalX) && x - lastSignalX < 12f) continue;
                 lastSignalX = x;
-                DrawSignalGlyph(g, x, trackY - 54, 11, sig.Index,
-                    Urbalis888Ats.signalMode == OperationLevel.CBTC);
+                DrawSignalGlyph(g, x, trackY - 54, 11, sig.Index, IsCbtcSignalDisplay(sig.Location));
                 using (var p = new Pen(Color.FromArgb(100, ColDim), 1f))
                     g.DrawLine(p, x, trackY - 49, x, trackY - 7);
                 using (var b = new SolidBrush(ColDim))
@@ -927,7 +933,8 @@ namespace Urbalis888
                 zc.Add("筛选: 头" + Mark(mp.HeadScreened) + " 尾" + Mark(mp.TailScreened) + " 完成" + Mark(mp.TrainScreeningDone));
                 zc.Add("进路开放: " + (mp.RouteOpen ? "是" : "否") + "   CBTC升级: " + (mp.CanUpgradeToCBTC ? "可" : "否"));
                 zc.Add("扣车: " + (mp.TrainHold ? "是" : "否") + "   通信周期: " + MapConfig.CommunicationCycle + "ms");
-                zc.Add("升级位置: " + Fmt(mp.CanUpgradeLocation) + "m");
+                zc.Add("升级位置: " + Fmt(mp.CanUpgradeLocation) + "m   信号显示: "
+                       + (mp.CbtcSignalMode ? "CBTC" : "非CBTC"));
             }
             else
             {
@@ -999,7 +1006,7 @@ namespace Urbalis888
                 {
                     if (lineY > rect.Bottom - 14) break;
                     DrawSignalGlyph(g, rect.X + 17, lineY + 7, 11, sig.Index,
-                        Urbalis888Ats.signalMode == OperationLevel.CBTC);
+                        IsCbtcSignalDisplay(sig.Location));
                     var dist = sig.Location - Urbalis888Ats.location;
                     var text = Fmt(sig.Location) + "m  距 " + Fmt(dist) + "m  " + SignalText(sig.Index);
                     g.DrawString(text, fontSmall, b, rect.X + 30, lineY);
@@ -1070,7 +1077,7 @@ namespace Urbalis888
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
                     if (sec.Location < Urbalis888Ats.location - 20) continue;
                     if (sec.Location > Urbalis888Ats.location + 1200) continue;
-                    var idx = GetSignalAspect(sec, Urbalis888Ats.signalMode == OperationLevel.CBTC);
+                    var idx = GetSignalAspect(sec, IsCbtcSignalDisplay(sec.Location));
                     if (idx == int.MaxValue) continue;
                     result.Add(new SignalInfo { Location = sec.Location, Index = idx });
                 }

@@ -66,6 +66,9 @@ namespace Urbalis888.Map
         public bool CanUpgradeToCBTC =>
             TrainScreeningDone && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
             && !UpgradeBlockedBySignal;
+        /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未筛选/无无线时仍按非 CBTC 点灯）。</summary>
+        public bool CbtcSignalMode =>
+            OBCULevel >= 2 && Localised && TrainScreeningDone && RadioAvailable;
         /// <summary>通信 BM 原地升级条件：已定位的车辆在 CBTC 区域内、无线可用且未被近处信号机阻挡。</summary>
         public bool CanUpgradeToBm =>
             RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
@@ -562,7 +565,9 @@ namespace Urbalis888.Map
         private int GetSchemeSignal(Section section, int original)
         {
             var alwaysLit = IsInAlwaysLitZone(section.Location);
-            var selfCbtc = OBCULevel >= 2 && Localised && RadioAvailable;
+            // 只有已定位、已筛选且无线可用才进入 CBTC 点灯方案；
+            // 未定位或未筛选时即使车载等级显示 CBTC，信号机仍按非 CBTC 方式点灯。
+            var selfCbtc = CbtcSignalMode;
 
             switch (WaysideSettings.SignalScheme)
             {
