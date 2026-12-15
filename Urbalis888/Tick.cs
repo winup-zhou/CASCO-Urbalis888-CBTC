@@ -258,9 +258,8 @@ namespace Urbalis888 {
                         && deviceCapability == DeviceCapability.Full
                         && radioNow
                         && !UrbalisState.RadioFailure
-                        && (mapPlugin.TrainScreeningDone
-                            || mapPlugin.HasBmMainAuthority
-                            || mapPlugin.HasBmSignalStop))
+                        && localised
+                        && mapPlugin.TrainScreeningDone)
                     {
                         // 通信 BM：筛选完成后直接使用 Map 插件从前方下个信号机主应答器
                         // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
@@ -283,6 +282,13 @@ namespace Urbalis888 {
                             stoppingEndpoint.Copy(movementEndpoint);
                         }
                         communicationBmAuthority = true;
+                    }
+                    if (!communicationBmAuthority
+                        && (!localised || (mapPlugin != null && !mapPlugin.TrainScreeningDone)))
+                    {
+                        // 未定位或未筛选时，即使强制 BM 也没有移动授权。
+                        movementEndpoint = new SpeedLimit(0, location);
+                        stoppingEndpoint.Copy(movementEndpoint);
                     }
                     var bmStopLimit = stoppingEndpoint.Location > -Config.LessInf
                                       && stoppingEndpoint.Location < Config.LessInf
