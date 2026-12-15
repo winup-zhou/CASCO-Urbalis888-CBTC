@@ -359,7 +359,7 @@ namespace Urbalis888
                             g.DrawString(label, fontSmall, b, lx, trackY + 30);
                     }
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
-                    var sigIndex = GetOriginalSignalIndex(sec);
+                    var sigIndex = GetSignalAspect(sec, signalMode == OperationLevel.CBTC);
                     if (sigIndex != int.MaxValue)
                         signalList.Add(new SignalInfo { Location = sec.Location, Index = sigIndex });
                 }
@@ -530,6 +530,24 @@ namespace Urbalis888
             return signalIndexes[difference];
         }
 
+        /// <summary>
+        /// ATS 显示取值：非 CBTC 使用点灯后的实际显示（含灭灯/禁止），
+        /// CBTC 模式使用不受点灯方案影响的逻辑信号，并以方灯+X 表示。
+        /// </summary>
+        private static int GetSignalAspect(Section section, bool cbtc)
+        {
+            if (section == null) return int.MaxValue;
+            if (cbtc) return GetOriginalSignalIndex(section);
+            try
+            {
+                return section.CurrentSignalIndex;
+            }
+            catch
+            {
+                return GetOriginalSignalIndex(section);
+            }
+        }
+
         private void DrawTrackView(Graphics g, RectangleF rect)
         {
             DrawPanel(g, rect, "站场显示视图");
@@ -646,7 +664,7 @@ namespace Urbalis888
                     if (!(sections[i] is Section sec)) continue;
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
                     if (sec.Location < viewStart || sec.Location > viewEnd) continue;
-                    var idx = GetOriginalSignalIndex(sec);
+                    var idx = GetSignalAspect(sec, Urbalis888Ats.signalMode == OperationLevel.CBTC);
                     if (idx == int.MaxValue) continue;
                     signalList.Add(new SignalInfo { Location = sec.Location, Index = idx });
                 }
@@ -1043,7 +1061,7 @@ namespace Urbalis888
                     if (sec.SignalIndexes == null || sec.SignalIndexes.Length == 0) continue;
                     if (sec.Location < Urbalis888Ats.location - 20) continue;
                     if (sec.Location > Urbalis888Ats.location + 1200) continue;
-                    var idx = GetOriginalSignalIndex(sec);
+                    var idx = GetSignalAspect(sec, Urbalis888Ats.signalMode == OperationLevel.CBTC);
                     if (idx == int.MaxValue) continue;
                     result.Add(new SignalInfo { Location = sec.Location, Index = idx });
                 }
@@ -1111,6 +1129,11 @@ namespace Urbalis888
             int index, bool cbtc)
         {
             var color = SignalColor(index);
+            using (var back = new SolidBrush(Color.Black))
+            {
+                var backSize = size + 4f;
+                g.FillRectangle(back, cx - backSize / 2f, cy - backSize / 2f, backSize, backSize);
+            }
             using (var b = new SolidBrush(color))
             {
                 if (cbtc)
