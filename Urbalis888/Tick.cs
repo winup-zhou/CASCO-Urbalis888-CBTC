@@ -216,6 +216,7 @@ namespace Urbalis888 {
                 }
                 else if (signalMode == OperationLevel.IXL && localised
                          && (!RMstatus || BMstatus)
+                         && UrbalisState.TrainScreeningDone
                          && deviceCapability == DeviceCapability.Full
                          && radioNow && !UrbalisState.RadioFailure
                          && mapPlugin.CanUpgradeToBm)
