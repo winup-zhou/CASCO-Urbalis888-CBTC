@@ -274,7 +274,8 @@ namespace Urbalis888
         /// <see cref="Config.RMButtonDistance"/>；只要授权剩余距离大于该值就不能降级 RM。
         /// </summary>
         public static bool RMButtonLit =>
-            SpeedKmh < Config.RMSpeed && DistanceToAuthorityEnd < Config.RMButtonDistance;
+            Driving != DrivingMode.RM
+            && SpeedKmh < Config.RMSpeed && DistanceToAuthorityEnd < Config.RMButtonDistance;
 
         /// <summary>与 ZC/WCU 的通信正常（设备具备无线能力、无线可用且无通信故障）。</summary>
         public static bool CommunicationHealthy =>
