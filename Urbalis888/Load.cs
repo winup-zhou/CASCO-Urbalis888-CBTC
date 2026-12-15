@@ -682,8 +682,7 @@ namespace Urbalis888
             // 渲染器把原版 800×600 版面缩放到 16:9 纹理，这里换算回版面坐标
             ConvertScreenToDmi(ref x, ref y);
 
-            // OFF 模式下不响应任何 DMI 按钮。
-            if (UrbalisState.OffMode) return;
+            // OFF 模式下物理 ATS 按键不响应，但 DMI 触摸屏按钮仍需可用。
 
             if (MenuOpen)
             {
@@ -750,7 +749,7 @@ namespace Urbalis888
                 else if (DmiLayout.MenuButtonRectMain.Contains(x, y))
                 {
                     MarkPressed(ButtonIds.Menu);
-                    if (UrbalisState.Driving == DrivingMode.RM)
+                    if (UrbalisState.Driving == DrivingMode.RM || UrbalisState.OffMode)
                     {
                         MenuOpen = !MenuOpen;
                         MenuPage = 0;

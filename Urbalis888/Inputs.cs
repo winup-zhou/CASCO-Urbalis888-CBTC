@@ -21,7 +21,7 @@ namespace Urbalis888
         /// </summary>
         internal static void KeyDown(AtsKeyName key)
         {
-            // OFF（方向手柄零位）时 DMI/ATS 按钮不应响应任何操作。
+            // OFF（方向手柄零位）时只屏蔽 ATS 物理按键；DMI 触摸屏按钮仍可用。
             if (UrbalisState.OffMode)
             {
                 a1Down = false;

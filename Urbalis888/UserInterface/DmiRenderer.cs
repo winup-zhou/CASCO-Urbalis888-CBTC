@@ -271,7 +271,7 @@ namespace Urbalis888.Display
             DrawButtonIcon(dc, "btn_down_icon.png", DmiLayout.DownButtonRect.X, DmiLayout.DownButtonRect.Y, IconKind.Down);
 
             // MENU：RM 下为可用浅色，其它模式为禁用深色
-            var menuEnabled = UrbalisState.Driving == DrivingMode.RM;
+            var menuEnabled = UrbalisState.Driving == DrivingMode.RM || UrbalisState.OffMode;
             DrawButtonShell(dc, DmiLayout.MenuButtonRectMain,
                 menuEnabled ? ButtonStyle.LightMenu : ButtonStyle.DarkMenu,
                 menuEnabled && Urbalis888Ats.IsPressed(Urbalis888Ats.ButtonIds.Menu));
