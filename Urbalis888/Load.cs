@@ -693,8 +693,12 @@ namespace Urbalis888
                     Touch = true;
                     BMstatus = true;
                     BMforced = true;
-                    signalMode = OperationLevel.BM;
-                    RMstatus = false;
+                    // 已处于 RM-IXL 时，模式选择只记录预选，不改变当前 IXL 级别。
+                    if (signalMode > OperationLevel.IXL)
+                    {
+                        signalMode = OperationLevel.BM;
+                        RMstatus = false;
+                    }
                     FixIncompatibleModes();
                     BMsel = false;
                 }
@@ -704,8 +708,11 @@ namespace Urbalis888
                     Touch = true;
                     BMstatus = true;
                     BMforced = false;
-                    signalMode = OperationLevel.BM;
-                    RMstatus = false;
+                    if (signalMode > OperationLevel.IXL)
+                    {
+                        signalMode = OperationLevel.BM;
+                        RMstatus = false;
+                    }
                     FixIncompatibleModes();
                     BMsel = false;
                 }
