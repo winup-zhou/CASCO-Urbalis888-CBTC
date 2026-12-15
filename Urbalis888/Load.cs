@@ -682,6 +682,9 @@ namespace Urbalis888
             // 渲染器把原版 800×600 版面缩放到 16:9 纹理，这里换算回版面坐标
             ConvertScreenToDmi(ref x, ref y);
 
+            // OFF 模式下不响应任何 DMI 按钮。
+            if (UrbalisState.OffMode) return;
+
             if (MenuOpen)
             {
                 HandleMenuClick(x, y);

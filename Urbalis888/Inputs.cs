@@ -21,6 +21,13 @@ namespace Urbalis888
         /// </summary>
         internal static void KeyDown(AtsKeyName key)
         {
+            // OFF（方向手柄零位）时 DMI/ATS 按钮不应响应任何操作。
+            if (UrbalisState.OffMode)
+            {
+                a1Down = false;
+                b1Down = false;
+                return;
+            }
             if (key == AtsKeyName.A1 || key == AtsKeyName.B1)
             {
                 // Insert + Home 同时按下时启动 ATO
