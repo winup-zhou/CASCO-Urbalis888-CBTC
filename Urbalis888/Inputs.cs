@@ -53,6 +53,9 @@ namespace Urbalis888
                     driveMode = DrivingMode.RM;
                     RMstatus = true;
                     BMSignalOverrun = false;
+                    BMstatus = false;
+                    BMforced = false;
+                    BMsel = false;
                     UrbalisState.EbLevel = EbLevelState.None;
                     UrbalisState.RadioFailure = false;
                     FixIncompatibleModes();

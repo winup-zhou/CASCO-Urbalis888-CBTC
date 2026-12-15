@@ -214,13 +214,15 @@ namespace Urbalis888 {
                     FixIncompatibleModes();
                     Log("轨旁列车筛选完成，升级到 CBTC");
                 }
-                else if (signalMode == OperationLevel.IXL && localised && !RMstatus
+                else if (signalMode == OperationLevel.IXL && localised
+                         && (!RMstatus || BMstatus)
                          && deviceCapability == DeviceCapability.Full
                          && radioNow && !UrbalisState.RadioFailure
                          && mapPlugin.CanUpgradeToBm)
                 {
                     // 通信 BM：定位后可从 ZC 获得信息，原地升级 BM，无需等待下一主/填充应答器
                     signalMode = OperationLevel.BM;
+                    RMstatus = false;
                     FixIncompatibleModes();
                     Log("通信 BM：已定位，原地升级到 BM");
                 }

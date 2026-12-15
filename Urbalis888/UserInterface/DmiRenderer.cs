@@ -590,8 +590,9 @@ namespace Urbalis888.Display
             var commHealthy = UrbalisState.CommunicationHealthy;
             var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
             var identityAvailable = identified && commHealthy;
-            // 通信 BM 不显示轨旁站点计划信息；下一站/终点站保持 ---。
-            var stationInfoAvailable = identityAvailable && !UrbalisState.CommunicationBm;
+            // IXL 与 BM 保持一致：下一站/终点站只按识别状态显示。
+            // 发车倒计时仍然只在 CBTC 下显示，IXL/BM 发车时间保持空白。
+            var stationInfoAvailable = identityAvailable;
             // 车次号/目的地也必须完成定位、筛选且通信有效后才显示。
             var vehicleInfoAvailable = identityAvailable;
             // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
