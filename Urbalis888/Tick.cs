@@ -420,7 +420,8 @@ namespace Urbalis888 {
             UrbalisState.BMForced = BMforced;
             // 定位且具备有效移动授权后才提示 CM/AM 可用
             var hasValidMovementAuthority =
-                signalMode > OperationLevel.IXL
+                !UrbalisState.OffMode && !UrbalisState.RMRMode
+                && signalMode > OperationLevel.IXL
                 && movementEndpoint != null
                 && movementEndpoint.Location > location + 0.01
                 && (signalMode == OperationLevel.CBTC
@@ -430,7 +431,8 @@ namespace Urbalis888 {
                             || (stoppingEndpoint != null
                                 && stoppingEndpoint.Location > location + 0.01
                                 && stoppingEndpoint.Location < Config.LessInf - 1))));
-            UrbalisState.CmAmAvailable = localised && deviceCapability != DeviceCapability.None
+            UrbalisState.CmAmAvailable = !UrbalisState.OffMode && !UrbalisState.RMRMode
+                                         && localised && deviceCapability != DeviceCapability.None
                                          && hasValidMovementAuthority;
             if (localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
                 && hasValidMovementAuthority)

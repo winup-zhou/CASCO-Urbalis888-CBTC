@@ -625,7 +625,21 @@ namespace Urbalis888.Display
             // 右侧状态图标；右侧面板打开时不绘制
             if (!RightDialogOpen)
             {
-                if (identityAvailable)
+                if (UrbalisState.OffMode)
+                {
+                    // OFF：只保留速度表；除未授权开门、紧急制动、无线电无效和定位显示外不显示控车图标。
+                    if (UrbalisState.DoorRelease == DoorReleaseState.Released)
+                        DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
+                    if (UrbalisState.EbState == 0)
+                        DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
+                    if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)
+                        DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64, 0);
+                    if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
+                        || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
+                        DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
+                            (int)UrbalisState.SpecialState);
+                }
+                else if (identityAvailable)
                 {
                     if (!UrbalisState.OffMode)
                     {
@@ -655,13 +669,16 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)
                         DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64, 0);
+                    if (UrbalisState.EbState == 0)
+                        DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
                     if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
                         || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                             (int)UrbalisState.SpecialState);
                 }
-                // 门模式显示的是门模式开关位置，只要不是 EUM 就一直显示。
-                if (UrbalisState.Driving != DrivingMode.EUM)
+                // 门模式显示的是门模式开关位置；RM/OFF/EUM 不显示。
+                if (!UrbalisState.OffMode && UrbalisState.Driving != DrivingMode.RM
+                    && UrbalisState.Driving != DrivingMode.EUM)
                     DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
                 // 司机室激活状态图标与下方翻页按钮同中心线
                 DrawFrame(dc, "C5.png",
