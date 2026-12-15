@@ -45,6 +45,7 @@ namespace Urbalis888
                     signalMode = OperationLevel.IXL;
                     driveMode = DrivingMode.RM;
                     RMstatus = true;
+                    BMSignalOverrun = false;
                     UrbalisState.RadioFailure = false;
                     FixIncompatibleModes();
                 }
@@ -174,11 +175,20 @@ namespace Urbalis888
                             BMFillValid = true;
                         }
 
-                        if (mapPlugin?.IsSignalOpenForBm(data.SignalIndex, signalLocation)
-                            ?? data.SignalIndex > 0)
+                        var signalOpen = mapPlugin?.IsSignalOpenForBm(data.SignalIndex, signalLocation)
+                                         ?? data.SignalIndex > 0;
+                        if (signalOpen)
                         {
                             ApplyBmPoints(stopPoint, protectionPoint,
                                 data.Type == 96801 ? "BM主应答器(信号开放)" : "BM填充应答器(信号开放)");
+                        }
+                        else if (data.Type == 96801)
+                        {
+                            // 主应答器在信号关闭时被越过：立即视为越过信号机。
+                            // 应答器里的防护点可能包含 Overlap，不能据此继续延伸授权。
+                            BMSignalOverrun = true;
+                            ApplyBmPoints(location, location, "BM主应答器(信号关闭，越过信号机)");
+                            Log("越过关闭信号机的主应答器，触发紧急制动");
                         }
                         else
                         {

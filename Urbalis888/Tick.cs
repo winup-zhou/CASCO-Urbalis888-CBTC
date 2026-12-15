@@ -254,7 +254,13 @@ namespace Urbalis888 {
                 case OperationLevel.BM:
                     // BM（点式）
                     if (driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;
-                    if (mapPlugin != null
+                    if (BMSignalOverrun)
+                    {
+                        // 越过关闭信号机后，无论应答器里的防护点在哪里都立即失去移动授权。
+                        movementEndpoint = new SpeedLimit(0, location);
+                        stoppingEndpoint.Copy(movementEndpoint);
+                    }
+                    else if (mapPlugin != null
                         && deviceCapability == DeviceCapability.Full
                         && radioNow
                         && !UrbalisState.RadioFailure
@@ -304,7 +310,12 @@ namespace Urbalis888 {
                 case OperationLevel.CBTC:
                     // CBTC（连续式）
 
-                    if (UrbalisState.RadioFailure)
+                    if (BMSignalOverrun)
+                    {
+                        movementEndpoint = new SpeedLimit(0, location);
+                        stoppingEndpoint.Copy(movementEndpoint);
+                    }
+                    else if (UrbalisState.RadioFailure)
                     {
                         // 无线故障：CBTC 中丢失无线即丢失移动授权
                         movementEndpoint = new SpeedLimit(0, location);
@@ -712,17 +723,22 @@ namespace Urbalis888 {
                         UpdateWarningLevel(false, stateTime, driveMode);
                     }
                 }
-            } else if (signalMode == OperationLevel.BM) {
-                // BM（点式）下冲出移动授权终点。
+            } else if (signalMode == OperationLevel.BM || BMSignalOverrun) {
+                // BM（点式）下冲出移动授权终点，或主应答器越过关闭信号机。
                 if (state.Speed == 0) {
                     // 停稳后降级到RM模式。等待确认。
                     handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
                     recommendSpeed_on_dmi = 0;
                     recommendSpeed = -10;
-                    ebSpeed = 0;
                     targetSpeed = 0;
                     targetDistance = -10;
                 }
+                // 越过信号机后紧急制动干预速度必须归零，不能使用应答器里的防护点继续授权。
+                ebSpeed = 0;
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = -10;
+                targetSpeed = 0;
+                targetDistance = -10;
                 if (ebState == EbState.None)
                 {
                     AddEbMessage(9);

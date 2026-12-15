@@ -58,6 +58,8 @@ namespace Urbalis888
         public static double BMSignalLocation = -1;
         public static bool BMMainValid = false;
         public static bool BMFillValid = false;
+        /// <summary>BM 主应答器在信号关闭时被越过；需保持紧急制动直到司机转 RM。</summary>
+        public static bool BMSignalOverrun = false;
         /// <summary>BM 推荐速度曲线使用的停车点终点。</summary>
         public static SpeedLimit stoppingEndpoint = SpeedLimit.inf;
 
@@ -471,6 +473,7 @@ namespace Urbalis888
             BMSignalLocation = -1;
             BMMainValid = false;
             BMFillValid = false;
+            BMSignalOverrun = false;
             stoppingEndpoint = SpeedLimit.inf;
             CREWIDsel = false;
             MenuOpen = false;
