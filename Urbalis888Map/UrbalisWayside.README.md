@@ -69,7 +69,7 @@
 - `vehicle`
   - `deviceCapability`：0 无设备 / 1 仅点式 BM / 2 完整 CBTC（原 96811）
   - `doorMode`：1 MM / 2 AM / 3 AA（原 96812）
-- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）
+- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头尾筛选或通信识别
   - `destination`：目的地编号（原 96825）
   - `trainNumber`：车次号（原 96826）
 - `signalCancelIndex`：CBTC 信号机灭灯后的信号索引（原 INI `[signal] cancelindex`）

@@ -471,7 +471,7 @@ file = UrbalisWayside.json
 - `vehicle`：本线初始 OBCU 设定：
   - `deviceCapability`：0 无设备，1 仅点式 BM，2 完整 CBTC/通信能力；
   - `doorMode`：1 MM，2 AM，3 AA；
-- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC；省略时默认 2（CM-CBTC），只在场景开始时应用一次；
+- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC；省略时默认 2（CM-CBTC），只在场景开始时应用一次。默认 CM-CBTC 不代表已完成定位、头尾筛选或通信识别；
   - `destination` / `trainNumber`：目的地和车次号。
 - `territory`：单个 CBTC 区域 `{ start, end }`；如果要配置不连续区域，可改用：
 

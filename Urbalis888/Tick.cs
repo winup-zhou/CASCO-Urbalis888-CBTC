@@ -163,7 +163,6 @@ namespace Urbalis888 {
                 if (!waysideInitialLevelApplied && mapPlugin.WaysideInitialLevel >= 0)
                 {
                     signalMode = (OperationLevel)mapPlugin.WaysideInitialLevel;
-                    if (signalMode != OperationLevel.IXL) { localised = true; BaliseCount = 0; }
                     driveMode = DrivingMode.CM;
                     FixIncompatibleModes();
                     waysideInitialLevelApplied = true;

@@ -927,8 +927,6 @@ namespace Urbalis888
             if (deviceCapability == DeviceCapability.None) signalMode = OperationLevel.IXL;                   // 没有 Urbalis 设备
             if (deviceCapability == DeviceCapability.BaliseOnly && signalMode > OperationLevel.BM && !UrbalisState.RadioFailure) signalMode = OperationLevel.BM; // 没有无线电 → 只能点式（无线故障流程中保持 CBTC 直到 EB 停车后由司机转 RM）
             if (BMstatus && BMforced && signalMode > OperationLevel.BM) signalMode = OperationLevel.BM;           // 强制 BM 不自动升级
-            if (!localised) signalMode = OperationLevel.IXL;                              // 未定位 → IXL
-
             if (signalMode > OperationLevel.IXL && driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;         // 有信号就至少 CM
             // IXL 不再自动切入 RM；进入 RM 必须由司机手动按 RM 按钮。
         }
