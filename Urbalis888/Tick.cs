@@ -258,7 +258,7 @@ namespace Urbalis888 {
                     {
                         // 越过关闭信号机后，无论应答器里的防护点在哪里都立即失去移动授权。
                         movementEndpoint = new SpeedLimit(0, location);
-                        stoppingEndpoint.Copy(movementEndpoint);
+                        stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                     }
                     else if (mapPlugin != null
                         && deviceCapability == DeviceCapability.Full
@@ -285,7 +285,7 @@ namespace Urbalis888 {
                             movementEndpoint = mapPlugin.MovementAuthority >= Config.LessInf - 1
                                 ? SpeedLimit.inf
                                 : new SpeedLimit(0, mapPlugin.MovementAuthority);
-                            stoppingEndpoint.Copy(movementEndpoint);
+                            stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                         }
                         communicationBmAuthority = true;
                     }
@@ -294,7 +294,7 @@ namespace Urbalis888 {
                     {
                         // 未定位或未筛选时，即使强制 BM 也没有移动授权。
                         movementEndpoint = new SpeedLimit(0, location);
-                        stoppingEndpoint.Copy(movementEndpoint);
+                        stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                     }
                     var bmStopLimit = stoppingEndpoint.Location > -Config.LessInf
                                       && stoppingEndpoint.Location < Config.LessInf
@@ -313,7 +313,7 @@ namespace Urbalis888 {
                     if (BMSignalOverrun)
                     {
                         movementEndpoint = new SpeedLimit(0, location);
-                        stoppingEndpoint.Copy(movementEndpoint);
+                        stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                     }
                     else if (UrbalisState.RadioFailure)
                     {

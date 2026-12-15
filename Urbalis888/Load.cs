@@ -474,6 +474,9 @@ namespace Urbalis888
             BMMainValid = false;
             BMFillValid = false;
             BMSignalOverrun = false;
+            // 恢复全局无限速对象，避免共享对象被改写后残留到下一次运行。
+            SpeedLimit.inf.Limit = Config.LessInf;
+            SpeedLimit.inf.Location = Config.LessInf;
             stoppingEndpoint = SpeedLimit.inf;
             CREWIDsel = false;
             MenuOpen = false;
