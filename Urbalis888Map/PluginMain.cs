@@ -903,8 +903,7 @@ namespace Urbalis888.Map
                     ? TimeSpan.FromMilliseconds(station.DepartureTime)
                     : TimeSpan.Zero;
 
-                TrainHold = OBCULevel >= 2
-                            && !NextStaPass
+                TrainHold = !NextStaPass
                             && SelfTrainLocation <= station.StopPosition + MapConfig.StationEndDistance
                             && IsStationHoldActive(station, CurrentTime.TotalMilliseconds);
                 return;
