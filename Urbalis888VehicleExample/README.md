@@ -1,0 +1,95 @@
+# Urbalis 888 车辆侧示例插件
+
+本插件演示车辆侧插件与 `CASCO_Urbalis888_Ats.dll` 的接口。它本身不是 Urbalis 的组成部分，
+需要和 Urbalis 车辆插件一起加载；两者必须使用同一个 `CASCO_Urbalis888_Ats.dll`。
+
+## 加载
+
+车辆文件名 `.VehiclePluginUsing.xml` 中先列 Urbalis，再列本示例插件。示例：
+
+```xml
+<?xml version="1.0" encoding="utf-8" ?>
+<BveExPluginUsing>
+  <Assembly Path="..\..\Plugins\Urbalis888\CASCO_Urbalis888_Ats.dll" />
+  <Assembly Path="..\..\Plugins\Urbalis888VehicleExample\CASCO_Urbalis888_VehicleExample.dll" />
+</BveExPluginUsing>
+```
+
+本插件输出不需要复制 `CASCO_Urbalis888_Ats.dll`；它直接引用已经加载的 Urbalis 程序集。
+
+## 与 Urbalis 的接口
+
+接口类型为 `Urbalis888.VehicleInterface`，位于 Urbalis 车辆插件程序集。
+
+### 车辆侧写入 Urbalis
+
+| 属性 | 含义 |
+| --- | --- |
+| `KeySwitchOn` | 车辆钥匙开关是否打开；默认 `true`（没有车辆侧插件时保持原行为） |
+| `DoorEnableBypass` | 门使能旁路开关是否打开；打开后车辆侧可以无视门使能直接开门 |
+
+Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使能，也不触发自动开门。
+门使能旁路会显示在 Urbalis 调试窗口中，并抑制自动开门请求，由车辆侧手动操作。
+
+### Urbalis 输出给车辆侧
+
+| 属性 | 含义 |
+| --- | --- |
+| `DoorEnableLeft` / `DoorEnableRight` | 左 / 右车门使能 |
+| `AutomaticDoorOpenLeft` / `AutomaticDoorOpenRight` | 自动开门触发电平；车辆侧在 false→true 上升沿开门一次 |
+| `ATOValid` | ATO 当前有效（AM 已接通并输出） |
+| `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为级位数，不是百分比 |
+| `ATOBrakeNotch` | ATO 当前输出的制动级位，直接为级位数，不是百分比 |
+
+Urbalis 的车门模式由车载 ATS 键 `UrbalisConfig.ini` 的 `[keys] doormode` 循环切换
+（MM/AM/AA），不再从 `UrbalisWayside.json` 读取 `doorMode`。
+
+## 示例插件配置
+
+`Urbalis888VehicleExample.ini` 与插件 DLL 放在同一目录：
+
+```ini
+[general]
+showdebug = true
+logfile = true
+
+[keys]
+key_switch = K
+door_bypass = B
+left_open = E
+left_close = R
+right_open = O
+right_close = I
+
+[key_switch]
+initial_on = false
+allowed_brakes = emergency,coast
+
+[doors]
+initial_bypass = false
+max_open_speed_kmh = 0.5
+```
+
+- 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
+- 钥匙关闭时：
+  - 牵引手柄强制回零；
+  - 换向手柄强制中立位；
+  - 制动手柄只能保持在 `allowed_brakes` 中允许的位置；默认允许紧急制动和惰行
+    (`emergency,coast`)，不在允许范围时自动推到第一个允许位置。
+- 车门操作：
+  - 手动开门必须同时满足：列车已停稳、对应的 `DoorEnable` 为真；
+  - 打开 `door_bypass` 后可以无视门使能直接开门；
+  - 关门用对应关闭键，不要求门使能；
+  - Urbalis 在自动开门模式（AM/AA）下给出开门触发时，示例插件自动开门。
+
+## 车掌与重开门
+
+本插件使用 BveEx `ConductorPatch` 接管车掌的开关门（参考 BveEx ConductorPatch 示例和
+CityOneman）。BVE 原车掌会在最后一扇门完全关闭后把车站索引推进到下一站；
+如果列车仍停在原站，驾驶员再次按开门键，插件会判断当前位置仍属于上一站，
+把车站索引退回后再开门，避免继续跳到下一站。
+
+## 日志
+
+日志文件：插件目录同级的 `urbalis888-vehicle-example.log`。记录钥匙、旁路、开关门、
+门使能拒绝原因等。

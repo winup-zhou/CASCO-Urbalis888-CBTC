@@ -68,11 +68,10 @@ namespace Urbalis888.Map
         }
     }
 
-    /// <summary>车辆/线路级轨旁设置（对应原 96811/96812/96813/96825/96826）。</summary>
+    /// <summary>车辆/线路级轨旁设置（对应原 96811/96813/96825/96826）。</summary>
     public sealed class WaysideVehicleSettings
     {
         public int DeviceCapability = -1;
-        public int DoorMode = -1;
         /// <summary>场景开始时默认进入 CM-CBTC；显式设置为 0/1 才以 IXL/BM 开始。</summary>
         public int InitialLevel = 2;
         public int Destination = -1;
@@ -157,7 +156,6 @@ namespace Urbalis888.Map
                 if (document.Vehicle != null)
                 {
                     Vehicle.DeviceCapability = document.Vehicle.DeviceCapability ?? -1;
-                    Vehicle.DoorMode = document.Vehicle.DoorMode ?? -1;
                     Vehicle.InitialLevel = document.Vehicle.InitialLevel ?? 2;
                     Vehicle.Destination = document.Vehicle.Destination ?? -1;
                     Vehicle.TrainNumber = document.Vehicle.TrainNumber ?? -1;
@@ -500,7 +498,6 @@ namespace Urbalis888.Map
         private sealed class VehicleJson
         {
             public int? DeviceCapability { get; set; }
-            public int? DoorMode { get; set; }
             public int? InitialLevel { get; set; }
             public int? Destination { get; set; }
             public int? TrainNumber { get; set; }

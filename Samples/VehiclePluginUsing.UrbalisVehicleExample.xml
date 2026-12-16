@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  示例：同时加载 Urbalis 车辆插件和车辆侧示例插件。
+  路径按实际目录调整；Urbalis 程序集必须列在示例插件之前。
+-->
+<BveExPluginUsing>
+  <Assembly Path="..\..\Plugins\Urbalis888\CASCO_Urbalis888_Ats.dll" />
+  <Assembly Path="..\..\Plugins\Urbalis888VehicleExample\CASCO_Urbalis888_VehicleExample.dll" />
+</BveExPluginUsing>

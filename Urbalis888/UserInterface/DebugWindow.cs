@@ -908,7 +908,9 @@ namespace Urbalis888
                 "控制级别: " + LevelText(UrbalisState.Level),
                 "ATC 定位: " + (Urbalis888Ats.localised ? "已定位" : "未定位"),
                 "无线通信: " + (Urbalis888Ats.mapPlugin?.RadioAvailable == true ? "可用" : "不可用"),
-                "ATO: " + (UrbalisState.ATOActive ? "接通" : "未接通"),
+                "ATO: " + (UrbalisState.ATOActive ? "接通" : "未接通")
+                + "   钥匙: " + (VehicleInterface.KeySwitchOn ? "开" : "关")
+                + "   门旁路: " + (VehicleInterface.DoorEnableBypass ? "开" : "关"),
                 "EB 状态: " + EbText(Urbalis888Ats.ebState),
                 "车门: " + (Urbalis888Ats.doorOpen ? "打开" : "关闭") + "   司机号: " + CrewText(),
             };

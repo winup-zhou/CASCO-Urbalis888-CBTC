@@ -1,0 +1,58 @@
+namespace Urbalis888
+{
+    /// <summary>
+    /// Urbalis 车辆插件与车辆侧插件之间的进程内接口。
+    /// 车辆侧插件引用同一个 CASCO_Urbalis888_Ats.dll 并读写此静态类；
+    /// 未加载车辆侧插件时，输入默认保持安全值（钥匙打开、无门使能旁路）。
+    /// </summary>
+    public static class VehicleInterface
+    {
+        // ───────────────────────── 车辆侧插件 → Urbalis ─────────────────────────
+
+        /// <summary>车辆钥匙开关是否打开。默认 true（未安装车辆侧插件时保持原行为）。</summary>
+        public static bool KeySwitchOn { get; set; } = true;
+
+        /// <summary>门使能旁路开关是否激活。激活时车辆侧可无视 Urbalis 门使能直接开门。</summary>
+        public static bool DoorEnableBypass { get; set; }
+
+        // ───────────────────────── Urbalis → 车辆侧插件 ─────────────────────────
+
+        /// <summary>左侧车门使能。</summary>
+        public static bool DoorEnableLeft { get; internal set; }
+
+        /// <summary>右侧车门使能。</summary>
+        public static bool DoorEnableRight { get; internal set; }
+
+        /// <summary>
+        /// 自动开门模式下的左侧开门触发（电平信号）。
+        /// 车辆侧应在 false→true 上升沿执行一次开门。
+        /// </summary>
+        public static bool AutomaticDoorOpenLeft { get; internal set; }
+
+        /// <summary>
+        /// 自动开门模式下的右侧开门触发（电平信号）。
+        /// 车辆侧应在 false→true 上升沿执行一次开门。
+        /// </summary>
+        public static bool AutomaticDoorOpenRight { get; internal set; }
+
+        /// <summary>ATO 当前有效（已接通并正在输出控制）。</summary>
+        public static bool ATOValid { get; internal set; }
+
+        /// <summary>ATO 当前输出牵引级位（0 表示无牵引）。</summary>
+        public static int ATOPowerNotch { get; internal set; }
+
+        /// <summary>ATO 当前输出制动级位（0 表示无制动）。</summary>
+        public static int ATOBrakeNotch { get; internal set; }
+
+        internal static void ResetOutputs()
+        {
+            DoorEnableLeft = false;
+            DoorEnableRight = false;
+            AutomaticDoorOpenLeft = false;
+            AutomaticDoorOpenRight = false;
+            ATOValid = false;
+            ATOPowerNotch = 0;
+            ATOBrakeNotch = 0;
+        }
+    }
+}

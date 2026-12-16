@@ -374,6 +374,7 @@ namespace Urbalis888
             DoorRelease = DoorReleaseState.Closed;
             StopWindow = StopWindowState.None;
             DepartureIndication = DepartureIndicationState.None;
+            VehicleInterface.ResetOutputs();
             RecommendSpeedKmh = 0;
             EbPatternSpeedKmh = 0;
             EbState = 4;

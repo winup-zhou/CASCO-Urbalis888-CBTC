@@ -1,7 +1,6 @@
 {
   "vehicle": {
     "deviceCapability": 2,
-    "doorMode": 1,
     "destination": 1,
     "trainNumber": 1001
   },

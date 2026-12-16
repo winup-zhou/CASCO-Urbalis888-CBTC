@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Urbalis888.VehicleExample</RootNamespace>
+    <AssemblyName>CASCO_Urbalis888_VehicleExample</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Platforms>AnyCPU;x86;x64</Platforms>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <Deterministic>true</Deterministic>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <NoWarn>$(NoWarn);CS1591;CS0618</NoWarn>
+    <CodePage>65001</CodePage>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <BveInstallDir Condition="'$(BveInstallDir)' == '' AND Exists('C:\Program Files\mackoy\BveTs6\BveTs.exe')">C:\Program Files\mackoy\BveTs6</BveInstallDir>
+    <BveInstallDir Condition="'$(BveInstallDir)' == '' AND Exists('C:\Program Files (x86)\mackoy\BveTs5\BveTs.exe')">C:\Program Files (x86)\mackoy\BveTs5</BveInstallDir>
+    <BveInstallDir Condition="'$(BveInstallDir)' == ''">C:\Program Files\mackoy\BveTs6</BveInstallDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="BveTs">
+      <HintPath>$(BveInstallDir)\BveTs.exe</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Mackoy.XmlInterfaces">
+      <HintPath>$(BveInstallDir)\Mackoy.XmlInterfaces.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SlimDX">
+      <HintPath>$(BveInstallDir)\SlimDX.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BveEx.PluginHost" Version="2.1.0" ExcludeAssets="runtime" />
+    <PackageReference Include="BveEx.CoreExtensions" Version="2.0.8" ExcludeAssets="runtime" />
+    <PackageReference Include="Lib.Harmony" Version="2.3.3" ExcludeAssets="runtime" />
+    <PackageReference Include="ObjectiveHarmonyPatch" Version="1.1.0" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Urbalis888\Urbalis888.csproj">
+      <Private>false</Private>
+    </ProjectReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Urbalis888VehicleExample.ini">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

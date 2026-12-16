@@ -125,7 +125,6 @@ namespace Urbalis888.Map
             return true;
         }
         public double WaysideStationMotionEndpoint => WaysideSettings.StationMotionEndpoint;
-        public int WaysideDoorMode => WaysideSettings.Vehicle.DoorMode;
         public int WaysideInitialLevel => WaysideSettings.Vehicle.InitialLevel;
         public int WaysideDestination => WaysideSettings.Vehicle.Destination;
         public int WaysideTrainNumber => WaysideSettings.Vehicle.TrainNumber;

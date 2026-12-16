@@ -93,6 +93,8 @@ namespace Urbalis888 {
         public static AtsKeyName RmKey = AtsKeyName.A2;
         /// <summary>ATS 按键绑定：BM 选择按钮。</summary>
         public static AtsKeyName BmKey = AtsKeyName.B2;
+        /// <summary>ATS 按键绑定：车门模式循环切换。</summary>
+        public static AtsKeyName DoorModeKey = AtsKeyName.C1;
 
         /// <summary>是否启用游戏内画面点击（触控）。</summary>
         public static bool TouchEnabled = true;
@@ -223,6 +225,7 @@ namespace Urbalis888 {
             AtoKey2 = dict.CfgAtsKey("keys.ato2", AtsKeyName.B1);
             RmKey = dict.CfgAtsKey("keys.rm", AtsKeyName.A2);
             BmKey = dict.CfgAtsKey("keys.bm", AtsKeyName.B2);
+            DoorModeKey = dict.CfgAtsKey("keys.doormode", AtsKeyName.C1);
             if (RenderInterval < 16) RenderInterval = 16;
             if (DefaultBrightness < 10) DefaultBrightness = 10;
             if (DefaultBrightness > 100) DefaultBrightness = 100;

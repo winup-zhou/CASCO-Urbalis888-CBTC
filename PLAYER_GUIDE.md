@@ -117,6 +117,7 @@ cbtc = 28
 | 默认 `A1` + `B1` | 满足条件时接通 ATO / AM（两个键同时按下） |
 | 默认 `A2` | RM 模式按钮；RM 指示灯亮起（速度低于 RM 限速且接近移动授权终点）时才可进入 RM |
 | 默认 `B2` | BM 选择；列车停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
+| 默认 `C1` | 循环切换车门模式：MM → AM → AA → MM |
 | 鼠标左键点击 DMI | 操作 DMI 按钮：司机号、菜单、亮度/音量、确认等 |
 | BVE 自带功能 | 快速快进、手动跳站等 BVE 原有操作仍可使用 |
 
@@ -129,10 +130,15 @@ ato1 = A1
 ato2 = B1
 rm = A2
 bm = B2
+doormode = C1
 ```
 
 可用键名：`S`、`A1`、`A2`、`B1`、`B2`、`C1`、`C2`、`D`、`E`、`F`、`G`、`H`、`I`、`J`、`K`、`L`。
-修改后需重新载入场景；四个绑定不要互相冲突。
+`doormode` 用于循环切换车门模式：`MM`（手动开门）→`AM`（自动开门）→`AA`（自动开/关门）→`MM`。
+修改后需重新载入场景；五个绑定不要互相冲突。
+
+车辆侧插件接口示例和 `Urbalis888.VehicleInterface` 说明见
+[Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)。
 
 驾驶台上的 ATO 启动按钮灯：
 
@@ -322,6 +328,7 @@ ato1 = A1
 ato2 = B1
 rm = A2
 bm = B2
+doormode = C1
 
 [operation]
 maxspeed = 80
@@ -427,7 +434,6 @@ file = UrbalisWayside.json
 {
   "vehicle": {
     "deviceCapability": 2,
-    "doorMode": 1,
     "destination": 1,
     "trainNumber": 1001
   },
@@ -511,7 +517,6 @@ file = UrbalisWayside.json
 
 - `vehicle`：本线初始 OBCU 设定：
   - `deviceCapability`：0 无设备，1 仅点式 BM，2 完整 CBTC/通信能力；
-  - `doorMode`：1 MM，2 AM，3 AA；
 - `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC；省略时默认 2（CM-CBTC），只在场景开始时应用一次。默认 CM-CBTC 不代表已完成定位、头尾筛选或通信识别；
   - `destination` / `trainNumber`：目的地和车次号。
 - `territory`：单个 CBTC 区域 `{ start, end }`；如果要配置不连续区域，可改用：

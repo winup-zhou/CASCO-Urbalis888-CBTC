@@ -106,6 +106,7 @@ namespace Urbalis888 {
 
         /// <summary>返回无法接通 AM 的具体原因，便于日志排查。</summary>
         public static string GetUnavailableReason() {
+            if (!VehicleInterface.KeySwitchOn) return "钥匙开关未打开";
             var handles = Urbalis888Ats.AtsPlugin?.Handles;
             if (handles == null) return "无车辆手柄";
             if (handles.PowerNotch != 0) return "牵引手柄未回零";

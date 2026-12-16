@@ -50,6 +50,7 @@ namespace Urbalis888 {
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
             var panel = panelArray;
+            VehicleInterface.ResetOutputs();
 
             // 屏幕点按是在 BVE 消息循环里识别出来的，统一放到帧首处理
             DrainScreenClick();
@@ -152,8 +153,6 @@ namespace Urbalis888 {
                         }
                     }
                 }
-                if (mapPlugin.WaysideDoorMode >= 0)
-                    doorMode = (DoorMode)mapPlugin.WaysideDoorMode;
                 if (mapPlugin.WaysideDestination >= 0)
                     destination = mapPlugin.WaysideDestination;
                 if (mapPlugin.WaysideTrainNumber >= 0)
@@ -578,6 +577,12 @@ namespace Urbalis888 {
 
             // ATO
             ATO.UpdateAccel(state.Speed, recommendSpeed);
+            if (!VehicleInterface.KeySwitchOn)
+            {
+                atoEngaged = false;
+                atoWasMoving = false;
+                if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
+            }
             if (signalMode > OperationLevel.IXL) {
                 if (handles.PowerNotch != 0 || handles.BrakeNotch != 0 || (int)handles.ReverserPosition != 1) {
                     driveMode = DrivingMode.CM;
@@ -629,6 +634,18 @@ namespace Urbalis888 {
                 atoWasMoving = false;
             }
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
+            VehicleInterface.ATOValid = UrbalisState.ATOActive;
+            if (UrbalisState.ATOActive)
+            {
+                var atoNotch = ATO.outputNotch;
+                VehicleInterface.ATOPowerNotch = Math.Max(0, atoNotch);
+                VehicleInterface.ATOBrakeNotch = Math.Max(0, -atoNotch);
+            }
+            else
+            {
+                VehicleInterface.ATOPowerNotch = 0;
+                VehicleInterface.ATOBrakeNotch = 0;
+            }
 
             // ATP 制动干预部分
             if (UrbalisState.RMRMode) {
@@ -878,6 +895,17 @@ namespace Urbalis888 {
                         else
                             UrbalisState.DoorRelease = side != DoorReleaseState.Closed && time % 1000 < 500
                                 ? side : DoorReleaseState.Closed;
+
+                        // 车辆侧插件接口：左右门使能；自动开门模式下给出开门触发。
+                        var keyOn = VehicleInterface.KeySwitchOn;
+                        VehicleInterface.DoorEnableLeft = keyOn && nextStation.OpenLeftDoors;
+                        VehicleInterface.DoorEnableRight = keyOn && nextStation.OpenRightDoors;
+                        if (keyOn && !VehicleInterface.DoorEnableBypass
+                            && (doorMode == DoorMode.AM || doorMode == DoorMode.AA))
+                        {
+                            VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
+                            VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
+                        }
                     } else {
                         UrbalisState.DoorRelease = doorOpen
                             ? DoorReleaseState.Released : DoorReleaseState.Closed;

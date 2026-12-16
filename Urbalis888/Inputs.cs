@@ -8,7 +8,7 @@ namespace Urbalis888
 {
     public static partial class Urbalis888Ats
     {
-        private static bool a1Down, b1Down;
+        private static bool a1Down, b1Down, doorModeKeyDown;
 
         public static int time;
         public static int doorOpenTime, doorCloseTime;
@@ -26,6 +26,7 @@ namespace Urbalis888
             {
                 a1Down = false;
                 b1Down = false;
+                doorModeKeyDown = false;
                 return;
             }
             if (key == Config.AtoKey1 || key == Config.AtoKey2)
@@ -70,12 +71,22 @@ namespace Urbalis888
                     BMselStartTime = time;
                 }
             }
+            else if (key == Config.DoorModeKey)
+            {
+                if (doorModeKeyDown) return;
+                doorModeKeyDown = true;
+                doorMode = doorMode == DoorMode.MM
+                    ? DoorMode.AM
+                    : doorMode == DoorMode.AM ? DoorMode.AA : DoorMode.MM;
+                Log("车门模式切换: " + doorMode);
+            }
         }
 
         internal static void KeyUp(AtsKeyName key)
         {
             if (key == Config.AtoKey1) a1Down = false;
             if (key == Config.AtoKey2) b1Down = false;
+            if (key == Config.DoorModeKey) doorModeKeyDown = false;
         }
 
         // ───────────────────────────── 地上子 ─────────────────────────────
