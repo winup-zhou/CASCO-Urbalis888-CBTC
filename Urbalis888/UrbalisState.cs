@@ -126,7 +126,7 @@ namespace Urbalis888
         Both = 2,
         /// <summary>关闭。</summary>
         Closed = 3,
-        /// <summary>已释放（IXL 开门）。</summary>
+        /// <summary>无 ATC 授权开门（含 IXL 释放和门使能旁路开门）。</summary>
         Released = 4,
     }
 
@@ -233,7 +233,7 @@ namespace Urbalis888
         public static ATOControlState ATOState { get; set; }
         /// <summary>心跳（0~5 循环）。</summary>
         public static int Heartbeat { get; set; }
-        /// <summary>车门释放方向：0 左 / 1 右 / 2 两侧 / 3 关闭 / 4 已释放。</summary>
+        /// <summary>车门释放方向：0 左 / 1 右 / 2 两侧 / 3 关闭 / 4 无 ATC 授权开门。</summary>
         public static DoorReleaseState DoorRelease { get; set; }
         /// <summary>停车窗：0 无 / 1 停车 / 2 通过。</summary>
         public static StopWindowState StopWindow { get; set; }

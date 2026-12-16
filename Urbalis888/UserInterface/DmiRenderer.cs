@@ -30,6 +30,10 @@ namespace Urbalis888.Display
         private readonly Dictionary<ulong, ID2D1SolidColorBrush> Brushes =
             new Dictionary<ulong, ID2D1SolidColorBrush>();
         private readonly Dictionary<string, IDWriteTextFormat> Formats = new Dictionary<string, IDWriteTextFormat>();
+        private readonly Random standbyRandom = new Random();
+        private bool standbyPositionSet;
+        private float standbyX;
+        private float standbyY;
         private bool disposed;
 
         public DmiRenderer(GraphicsDevice device)
@@ -49,6 +53,19 @@ namespace Urbalis888.Display
                            * System.Numerics.Matrix3x2.CreateTranslation(offsetX, offsetY);
             try
             {
+                if (Urbalis888Ats.IsCabScreenStandby())
+                {
+                    if (!standbyPositionSet)
+                    {
+                        standbyX = standbyRandom.Next(40, 520);
+                        standbyY = standbyRandom.Next(40, 540);
+                        standbyPositionSet = true;
+                    }
+                    DrawCabStandby(dc);
+                    return;
+                }
+                standbyPositionSet = false;
+
                 DrawDial(dc);
                 DrawStaticIcons(dc);
                 DrawTextLayer(dc, state);
@@ -66,6 +83,14 @@ namespace Urbalis888.Display
             {
                 dc.Transform = System.Numerics.Matrix3x2.Identity;
             }
+        }
+
+        private void DrawCabStandby(ID2D1DeviceContext dc)
+        {
+            Fill(dc, 0, 0, LayoutWidth, LayoutHeight, new Color4(0f, 0f, 0f, 1f));
+            var version = typeof(DmiRenderer).Assembly.GetName().Version;
+            var text = "软件版本 " + (version == null ? "0.0.0.0" : version.ToString());
+            DrawText(dc, text, standbyX, standbyY, 24, new Color4(1f, 0.5f, 0f, 1f));
         }
 
         /// <summary>调试准星：画出鼠标命中的纹理坐标，用于验证透视/命中是否准确。</summary>
@@ -699,7 +724,8 @@ namespace Urbalis888.Display
                 }
                 // 司机室激活状态图标与下方翻页按钮同中心线
                 DrawFrame(dc, "C5.png",
-                    DmiLayout.UpButtonRect.X + DmiLayout.UpButtonRect.Width / 2f - 16.5f, 400, 64, 64, 2);
+                    DmiLayout.UpButtonRect.X + DmiLayout.UpButtonRect.Width / 2f - 16.5f, 400, 64, 64,
+                    UrbalisState.CabActive ? 2 : 0);
             }
 
             // 牵引/制动状态始终显示；未接通状态退回惰行帧，避免隐藏 C1

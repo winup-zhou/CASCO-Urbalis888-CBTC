@@ -29,6 +29,7 @@ namespace Urbalis888 {
         static int ebAccelLastTime;
         static double ebMeasuredAccel;
         static bool wheelSlipModerate;
+        static bool atoInitTestTriggered;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
 
@@ -55,13 +56,6 @@ namespace Urbalis888 {
             // 屏幕点按是在 BVE 消息循环里识别出来的，统一放到帧首处理
             DrainScreenClick();
 
-            if (!pluginReady)
-            {
-                Messages.Clear();
-                Messages.Add(new Tuple<int, int, int>(stateTime, 12, 0));
-                Messages.Add(new Tuple<int, int, int>(stateTime, 13, 0));
-            }
-            pluginReady = true;
             location = state.Location;
             time = stateTime;
             UpdateCbtcLocalization(state.Location, GetTrainLength());
@@ -115,6 +109,18 @@ namespace Urbalis888 {
             else if (!rmrNow) reverseStartLocation = Config.LessInf;
             UrbalisState.RMRMode = rmrNow;
             UrbalisState.OffMode = (int)handles.ReverserPosition == 0;
+            UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
+            if (UrbalisState.CabActive)
+            {
+                cabOffScreenWakeUntil = 0;
+            }
+            if (!UrbalisState.OffMode && !atoInitTestTriggered)
+            {
+                Messages.Clear();
+                Messages.Add(new Tuple<int, int, int>(stateTime, 12, 0));
+                Messages.Add(new Tuple<int, int, int>(stateTime, 13, 0));
+                atoInitTestTriggered = true;
+            }
 
             double ebSpeed = 0, recommendSpeed = 0, targetSpeed = 0, targetDistance = 0;
             double warningSpeed = -1;
@@ -528,6 +534,9 @@ namespace Urbalis888 {
                                             && UrbalisState.IdentityAvailable;
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
                                  && !StationManager.NextStation.Pass;
+            var closeRequestActive = StationManager.NextStation.CloseRequestTime > 0
+                ? time >= StationManager.NextStation.CloseRequestTime
+                : closeRequest;
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
             // BM 模式下没有扣车概念。
             var holdIndication = signalMode == OperationLevel.CBTC && mapPlugin?.TrainHold == true;
@@ -535,11 +544,11 @@ namespace Urbalis888 {
                 && !UrbalisState.CommunicationBm) {
                 if (state.Speed == 0 && atStopPosition) {
                     // M6 优先级（从上到下）：请求关门 > 允许发车 > 扣车/等待 > 其它
-                    var closeRequestActive = StationManager.NextStation.CloseRequestTime > 0
-                        ? time >= StationManager.NextStation.CloseRequestTime
-                        : closeRequest;
                     if (doorOpen && closeRequestActive && StationManager.Arrived) {
-                        UrbalisState.DepartureIndication = DepartureIndicationState.CloseRequest;
+                        // AA 模式不显示请求关门图标，直接向车辆侧请求关门。
+                        UrbalisState.DepartureIndication = doorMode == DoorMode.AA
+                            ? DepartureIndicationState.None
+                            : DepartureIndicationState.CloseRequest;
                     } else if (time > StationManager.NextStation.DepartureTime - Config.DepartRequestTime * 1000
                                && !doorOpen && !UrbalisState.PlatformDoorOpen && StationManager.Arrived
                                && !holdIndication) {
@@ -906,6 +915,12 @@ namespace Urbalis888 {
                             VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
                             VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
                         }
+                        if (keyOn && doorMode == DoorMode.AA && doorOpen
+                            && closeRequestActive && StationManager.Arrived)
+                        {
+                            VehicleInterface.AutomaticDoorCloseLeft = nextStation.OpenLeftDoors;
+                            VehicleInterface.AutomaticDoorCloseRight = nextStation.OpenRightDoors;
+                        }
                     } else {
                         UrbalisState.DoorRelease = doorOpen
                             ? DoorReleaseState.Released : DoorReleaseState.Closed;
@@ -938,6 +953,10 @@ namespace Urbalis888 {
                     targetDistance = -10;
                 }
             }
+
+            // 门使能旁路开门时，Urbalis 不掌握 ATC 开门授权，M5 显示未授权开门。
+            if (doorOpen && VehicleInterface.DoorEnableBypass)
+                UrbalisState.DoorRelease = DoorReleaseState.Released;
 
             // 未完成识别（未定位、未筛选或通信无效）时，即使处于 CM-CBTC，
             // 也按 EB 干预速度 3 km/h、推荐速度 0 显示限速。
@@ -1058,6 +1077,16 @@ namespace Urbalis888 {
                 nowNextStationNumber = StationManager.NextStation.NextstationNumber;
             }
 
+            if (Messages.Count == 0)
+            {
+                UrbalisState.MessageIndex0 = 0;
+                UrbalisState.MessageIndex1 = 0;
+                UrbalisState.MessageIndex2 = 0;
+                UrbalisState.AckBlink = false;
+                UrbalisState.NewMessageFlag = 0;
+            }
+            else
+            {
             if (msgpos > Messages.Count - 1) msgpos = Messages.Count - 1;
             if (msgpos < 2) msgpos = 2;
 
@@ -1164,6 +1193,7 @@ namespace Urbalis888 {
                     UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
                     UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
                 }
+            }
             }
 
             if (stateTime - lastJudgeTime > 100)

@@ -99,7 +99,7 @@ namespace Urbalis888
         public static TrackLimit trackLimit = new TrackLimit();
 
         public static Form debugWindow;
-        public static bool pluginReady = false;
+        public static int cabOffScreenWakeUntil = 0;
         internal static bool modeAvailableMessageShown = false;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
@@ -372,7 +372,6 @@ namespace Urbalis888
         {
             Scenario = e.Scenario;
             localised = false;
-            pluginReady = false;
             modeAvailableMessageShown = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
@@ -454,7 +453,6 @@ namespace Urbalis888
             lastDrawTime = 0;
             movementEndpoint = SpeedLimit.inf;
             nextLimit = null;
-            pluginReady = false;
             modeAvailableMessageShown = false;
             reverseStartLocation = Config.LessInf;
 
@@ -487,6 +485,8 @@ namespace Urbalis888
             BMforced = false;
             tractionInterlock = false;
             waysideInitialLevelApplied = false;
+            atoInitTestTriggered = false;
+            cabOffScreenWakeUntil = 0;
             atoEngaged = false;
             atoWasMoving = false;
             tractionCutoff = false;
@@ -682,6 +682,13 @@ namespace Urbalis888
         }
         private static void OnScreenClick(int x, int y)
         {
+            if (!UrbalisState.CabActive)
+            {
+                var wasStandby = IsCabScreenStandby();
+                WakeCabOffScreen();
+                if (wasStandby) return;
+            }
+
             // 渲染器把原版 800×600 版面缩放到 16:9 纹理，这里换算回版面坐标
             ConvertScreenToDmi(ref x, ref y);
 
@@ -801,6 +808,18 @@ namespace Urbalis888
                     CREWIDsel = true;
                 }
             }
+        }
+
+        /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 只显示软件版本。</summary>
+        public static bool IsCabScreenStandby()
+        {
+            return !UrbalisState.CabActive && time >= cabOffScreenWakeUntil;
+        }
+
+        /// <summary>驾驶室未激活时点按 DMI，显示正常的 OFF 页面一段时间。</summary>
+        public static void WakeCabOffScreen()
+        {
+            cabOffScreenWakeUntil = time + Math.Max(0, Config.CabOffWakeSeconds) * 1000;
         }
 
         private static void HandleOverlayClick(int x, int y)

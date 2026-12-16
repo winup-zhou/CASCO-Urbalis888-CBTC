@@ -143,6 +143,15 @@ doormode = C1
 车辆侧插件接口示例和 `Urbalis888.VehicleInterface` 说明见
 [Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)。
 
+驾驶室与显示：
+
+- 车辆侧插件报告驾驶室未激活（钥匙关闭）时，DMI 只显示随机位置的橙色
+  `软件版本 XXX`；点按 DMI 后显示正常 OFF 页面 `caboffwakeseconds` 秒，随后恢复只显示版本。
+- C5 司机室激活图标根据实际状态显示：驾驶室未激活显示“均未激活”，本端钥匙打开显示“本端激活”。
+- ATC 初始化测试只在首次离开 OFF 模式（换向手柄离开中立位）时触发一次。
+- 车门模式为 AA 时，到请求关门时间后不再显示 M6 请求关门图标，而是直接请求车辆侧关门；
+  门使能旁路打开时开门，M5 显示“无 ATC 授权开门”。
+
 驾驶台上的 ATO 启动按钮灯：
 
 - 不具备接通条件时熄灭；
@@ -369,6 +378,7 @@ hmiquad = 320,180;1120,180;1120,780;320,780
 touch = true
 touchcursor = false
 renderinterval = 200
+caboffwakeseconds = 10
 autobrightnessmin = 10
 autobrightnessmax = 100
 defaultbrightness = 40
@@ -386,6 +396,7 @@ cbtc = 28
 
 - `hmiquad` 不填时 DMI 不会显示；
 - DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
+- `caboffwakeseconds` 是驾驶室未激活时点按 DMI 后显示正常 OFF 页面的秒数；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
 - 站名直接来自线路 `UrbalisWayside.json` 的 `stations[].name`，不在车辆 INI 中覆盖；
   提示文本使用内置文本，暂不开放修改。

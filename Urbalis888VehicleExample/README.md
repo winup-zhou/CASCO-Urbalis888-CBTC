@@ -37,6 +37,7 @@ Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使�
 | --- | --- |
 | `DoorEnableLeft` / `DoorEnableRight` | 左 / 右车门使能 |
 | `AutomaticDoorOpenLeft` / `AutomaticDoorOpenRight` | 自动开门触发电平；车辆侧在 false→true 上升沿开门一次 |
+| `AutomaticDoorCloseLeft` / `AutomaticDoorCloseRight` | AA 自动开关门模式的关门触发电平；车辆侧在 false→true 上升沿关门一次 |
 | `ATOValid` | ATO 当前有效（AM 已接通并输出） |
 | `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为级位数，不是百分比 |
 | `ATOBrakeNotch` | ATO 当前输出的制动级位，直接为级位数，不是百分比 |
@@ -83,7 +84,9 @@ max_open_speed_kmh = 0.5
   - 手动开门必须同时满足：列车已停稳、对应的 `DoorEnable` 为真；
   - 打开 `door_bypass` 后可以无视门使能直接开门；
   - 关门用对应关闭键，不要求门使能；
-  - Urbalis 在自动开门模式（AM/AA）下给出开门触发时，示例插件自动开门。
+  - Urbalis 在自动开门模式（AM/AA）下给出开门触发时，示例插件自动开门；
+  - AA 模式下到达请求关门时间时，Urbalis 不再显示请求关门图标，而是给出关门触发，
+    示例插件自动关门。
 
 ## 车掌与重开门
 

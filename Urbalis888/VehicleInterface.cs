@@ -35,6 +35,18 @@ namespace Urbalis888
         /// </summary>
         public static bool AutomaticDoorOpenRight { get; internal set; }
 
+        /// <summary>
+        /// AA 自动开关门模式下，到达请求关门时间后的左侧关门触发（电平信号）。
+        /// 车辆侧应在 false→true 上升沿执行一次关门。
+        /// </summary>
+        public static bool AutomaticDoorCloseLeft { get; internal set; }
+
+        /// <summary>
+        /// AA 自动开关门模式下，到达请求关门时间后的右侧关门触发（电平信号）。
+        /// 车辆侧应在 false→true 上升沿执行一次关门。
+        /// </summary>
+        public static bool AutomaticDoorCloseRight { get; internal set; }
+
         /// <summary>ATO 当前有效（已接通并正在输出控制）。</summary>
         public static bool ATOValid { get; internal set; }
 
@@ -50,6 +62,8 @@ namespace Urbalis888
             DoorEnableRight = false;
             AutomaticDoorOpenLeft = false;
             AutomaticDoorOpenRight = false;
+            AutomaticDoorCloseLeft = false;
+            AutomaticDoorCloseRight = false;
             ATOValid = false;
             ATOPowerNotch = 0;
             ATOBrakeNotch = 0;

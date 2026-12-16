@@ -97,7 +97,7 @@ namespace Urbalis888
             DrawTitleBar(g, w, titleH);
             DrawMenuBar(g, w, titleH, menuH);
 
-            if (!Urbalis888Ats.pluginReady || Urbalis888Ats.Scenario == null)
+            if (Urbalis888Ats.Scenario == null)
             {
                 using (var b = new SolidBrush(ColText))
                     g.DrawString("等待 BVE 场景加载...", fontTitle, b, margin, titleH + menuH + 20);

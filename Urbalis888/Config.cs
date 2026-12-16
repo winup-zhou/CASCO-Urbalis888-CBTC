@@ -107,6 +107,9 @@ namespace Urbalis888 {
         /// <summary>DMI 刷新的最小间隔（毫秒）。</summary>
         public static int RenderInterval = 200;
 
+        /// <summary>驾驶室未激活时，点按 DMI 后显示正常 OFF 页面的秒数。</summary>
+        public static int CabOffWakeSeconds = 10;
+
         /// <summary>进入场景时的默认亮度/音量百分比（10~100）。</summary>
         public static int DefaultBrightness = 40;
         public static int DefaultVolume = 40;
@@ -205,6 +208,9 @@ namespace Urbalis888 {
             dict.Cfg("display.touch", ref TouchEnabled);
             dict.Cfg("display.touchcursor", ref ShowTouchCursor);
             dict.Cfg("display.renderinterval", ref RenderInterval);
+            dict.Cfg("display.caboffwakeseconds", ref CabOffWakeSeconds);
+            if (CabOffWakeSeconds < 0) CabOffWakeSeconds = 0;
+            if (CabOffWakeSeconds > 3600) CabOffWakeSeconds = 3600;
             dict.Cfg("display.defaultbrightness", ref DefaultBrightness);
             dict.Cfg("display.defaultvolume", ref DefaultVolume);
             dict.Cfg("display.autobrightnessmin", ref AutoBrightnessMin);

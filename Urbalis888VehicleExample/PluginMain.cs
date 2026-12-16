@@ -32,6 +32,8 @@ namespace Urbalis888.VehicleExample
         private bool bypassOn;
         private bool previousAutoLeft;
         private bool previousAutoRight;
+        private bool previousAutoCloseLeft;
+        private bool previousAutoCloseRight;
 
         private bool keySwitchKeyHeld;
         private bool bypassKeyHeld;
@@ -88,6 +90,8 @@ namespace Urbalis888.VehicleExample
             bypassOn = config.InitialBypass;
             previousAutoLeft = false;
             previousAutoRight = false;
+            previousAutoCloseLeft = false;
+            previousAutoCloseRight = false;
             SyncInterfaceInputs();
 
             conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor);
@@ -101,6 +105,8 @@ namespace Urbalis888.VehicleExample
             conductor = null;
             previousAutoLeft = false;
             previousAutoRight = false;
+            previousAutoCloseLeft = false;
+            previousAutoCloseRight = false;
         }
 
         private void UnpatchConductor()
@@ -216,6 +222,14 @@ namespace Urbalis888.VehicleExample
             bool autoRight = VehicleInterface.AutomaticDoorOpenRight;
             if (autoRight && !previousAutoRight) TryOpenDoor(DoorSide.Right, true);
             previousAutoRight = autoRight;
+
+            bool autoCloseLeft = VehicleInterface.AutomaticDoorCloseLeft;
+            if (autoCloseLeft && !previousAutoCloseLeft) CloseDoor(DoorSide.Left);
+            previousAutoCloseLeft = autoCloseLeft;
+
+            bool autoCloseRight = VehicleInterface.AutomaticDoorCloseRight;
+            if (autoCloseRight && !previousAutoCloseRight) CloseDoor(DoorSide.Right);
+            previousAutoCloseRight = autoCloseRight;
         }
 
         private void TryOpenDoor(DoorSide side, bool automatic)
