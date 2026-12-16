@@ -137,9 +137,9 @@ namespace Urbalis888.VehicleExample
             {
                 if (keySwitchKeyHeld) return;
                 keySwitchKeyHeld = true;
-                if (keySwitchOn && !IsKeyRemovalHandlePositionAllowed())
+                if (!IsKeySwitchHandlePositionAllowed())
                 {
-                    Log("无法关闭钥匙：手柄不在指定的 off_brake 位置");
+                    Log("无法操作钥匙：手柄不在指定的 off_brake 位置");
                     return;
                 }
                 keySwitchOn = !keySwitchOn;
@@ -352,7 +352,7 @@ namespace Urbalis888.VehicleExample
             if (handles.BrakeNotch != targetBrake) handles.BrakeNotch = targetBrake;
         }
 
-        private bool IsKeyRemovalHandlePositionAllowed()
+        private bool IsKeySwitchHandlePositionAllowed()
         {
             var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
             if (handles == null) return false;
