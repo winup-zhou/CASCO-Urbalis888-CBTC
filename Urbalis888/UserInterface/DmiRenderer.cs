@@ -649,6 +649,12 @@ namespace Urbalis888.Display
             var commHealthy = UrbalisState.CommunicationHealthy;
             var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
             var identityAvailable = identified && commHealthy;
+            // 钥匙激活后的 OFF 模式在已定位且有有效移动授权时，仍按正常识别状态显示
+            // 停车窗、ATB、门使能等信息。
+            var offModeInfoAvailable = UrbalisState.OffMode
+                                       && UrbalisState.CabActive
+                                       && identityAvailable
+                                       && UrbalisState.LocalisedMovementAuthorityValid;
             // IXL 按 BM 规则处理：下一站/终点站保持 ---，发车时间保持空白。
             // 只有 CBTC 且识别完成后才显示轨旁站点计划信息。
             var stationInfoAvailable = identityAvailable
@@ -700,7 +706,7 @@ namespace Urbalis888.Display
             // 右侧状态图标；右侧面板打开时不绘制
             if (!RightDialogOpen)
             {
-                if (UrbalisState.OffMode)
+                if (UrbalisState.OffMode && !offModeInfoAvailable)
                 {
                     // OFF：只保留速度表；除 ATB 有效、未授权开门、紧急制动和无线电无效外不显示控车图标。
                     if (UrbalisState.AutoTurnbackAvailable

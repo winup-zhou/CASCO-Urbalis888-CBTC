@@ -870,12 +870,11 @@ namespace Urbalis888
             }
         }
 
-        /// <summary>驾驶室未激活或处于 OFF 模式且未处于点按唤醒时段时，DMI 显示橙字屏保。</summary>
+        /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 显示橙字屏保；钥匙激活后 OFF 模式不熄屏。</summary>
         public static bool IsCabScreenStandby()
         {
             if (UrbalisState.AtbActive && !atbCompletedStandby) return false;
             var baseStandby = !UrbalisState.CabActive
-                              || UrbalisState.OffMode
                               || atbCompletedStandby;
             if (!baseStandby) return false;
             if (cabOffScreenWakeStart < 0) return true;

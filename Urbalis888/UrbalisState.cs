@@ -193,6 +193,8 @@ namespace Urbalis888
         public static bool IdentityAvailable { get; set; }
         /// <summary>当前 CM/AM 可用（已定位、有有效移动授权）。</summary>
         public static bool CmAmAvailable { get; set; }
+        /// <summary>已定位且存在有效移动授权；不受 OFF/初始化提示门控，用于 OFF 模式状态信息显示。</summary>
+        public static bool LocalisedMovementAuthorityValid { get; set; }
         /// <summary>当前为通信 BM（BM 且具备完整无线通信）。</summary>
         public static bool CommunicationBm { get; set; }
 
@@ -345,6 +347,7 @@ namespace Urbalis888
             TrainScreeningDone = false;
             IdentityAvailable = false;
             CmAmAvailable = false;
+            LocalisedMovementAuthorityValid = false;
             CommunicationBm = false;
             BMRequestPending = false;
             BMForced = false;
