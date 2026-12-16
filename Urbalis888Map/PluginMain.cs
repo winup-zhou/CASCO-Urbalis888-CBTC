@@ -50,6 +50,7 @@ namespace Urbalis888.Map
         public bool TrainIdentified { get; private set; } = false;
         public bool HeadIdentified { get; private set; } = false;
         public bool TailIdentified { get; private set; } = false;
+        private bool identificationResetPending;
         /// <summary>前方进路是否开放（最近一架有信号机的闭塞原始显示为开放）。</summary>
         public bool RouteOpen { get; private set; } = true;
         /// <summary>CBTC 移动授权恰好在近处信号机前时，暂不升级 BM/CBTC。</summary>
@@ -73,6 +74,17 @@ namespace Urbalis888.Map
         public bool CanUpgradeToBm =>
             RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
             && (HasBmMainAuthority || HasBmSignalStop || TrainIdentified);
+        /// <summary>
+        /// 清除头尾识别结果，并要求下一次通信周期重新进行识别。
+        /// 用于从 CBTC 降级到 BM 后重新升级 CBTC 的场景。
+        /// </summary>
+        public void ResetTrainIdentification()
+        {
+            HeadIdentified = false;
+            TailIdentified = false;
+            TrainIdentified = false;
+            identificationResetPending = true;
+        }
         /// <summary>有效无线可用（设备具备无线电且在无线覆盖区段内）。</summary>
         public bool RadioAvailable =>
             RadioEquipped && IsInRadioZone(SelfTrainLocation);
@@ -282,6 +294,7 @@ namespace Urbalis888.Map
                 TrainIdentified = false;
                 HeadIdentified = false;
                 TailIdentified = false;
+                identificationResetPending = false;
                 RouteOpen = true;
                 UpgradeBlockedBySignal = false;
                 HasBmMainAuthority = false;
@@ -407,7 +420,9 @@ namespace Urbalis888.Map
             }
                 lastCommunicationTime = now;
 
-                UpdateSectionsAndUpgrade();
+                var resetIdentification = identificationResetPending;
+                identificationResetPending = false;
+                UpdateSectionsAndUpgrade(!resetIdentification);
                 UpdateStationAndHold();
                 UpdateMovementAuthority();
                 var level = OBCULevel >= 2 ? "CBTC" : OBCULevel == 1 ? "BM" : "IXL";
@@ -440,7 +455,7 @@ namespace Urbalis888.Map
 
         // ───────────────────────────── 识别 / CBTC 升级 ─────────────────────────────
 
-        private void UpdateSectionsAndUpgrade()
+        private void UpdateSectionsAndUpgrade(bool allowIdentification)
         {
             var sections = sectionManager?.Sections;
 
@@ -455,7 +470,13 @@ namespace Urbalis888.Map
             var territoryValid = IsTrainInCBTCTerritory(
                 SelfTrainLocation, SelfTrainLocation - identificationTrainLength);
 
-            if (!positionValid || !radioValid || !territoryValid)
+            if (!allowIdentification)
+            {
+                HeadIdentified = false;
+                TailIdentified = false;
+                TrainIdentified = false;
+            }
+            else if (!positionValid || !radioValid || !territoryValid)
             {
                 HeadIdentified = false;
                 TailIdentified = false;

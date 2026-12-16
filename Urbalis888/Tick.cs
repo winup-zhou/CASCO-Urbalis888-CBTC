@@ -35,6 +35,8 @@ namespace Urbalis888 {
         static double autoDoorOpenStopPosition = double.NaN;
         static bool autoDoorOpenHandled;
         static bool lastAutoTurnbackAvailable;
+        /// <summary>通信 BM 丢失无线后，保留既有 BM 授权并转入点式 BM 的降级标志。</summary>
+        static bool communicationBmLossFallback;
         static bool atoInitSuccessJustShown;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
@@ -53,6 +55,7 @@ namespace Urbalis888 {
             var atsPlugin = AtsPlugin;
             var state = nativeState;
             var stateTime = TimeOfDay.Normalize((int)state.Time.TotalMilliseconds);
+            var previousSignalMode = UrbalisState.Level;
 
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
@@ -303,9 +306,18 @@ namespace Urbalis888 {
                 mapPlugin.Localised = localised;
             mapPlugin.AtStation = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.StationStartDistance;
             mapPlugin.StopAtPos = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow;
-            mapPlugin.DoorOpen = doorOpen;
+                mapPlugin.DoorOpen = doorOpen;
                 radioNow = mapPlugin.RadioAvailable;
 
+                if (previousSignalMode == OperationLevel.CBTC
+                    && signalMode == OperationLevel.BM
+                    && mapPlugin.TrainIdentified)
+                {
+                    // CBTC 降级到 BM 后清除头尾识别，重新升级 CBTC 必须重新完成识别。
+                    mapPlugin.ResetTrainIdentification();
+                    Log("降级 BM：清除头尾识别，重新升级 CBTC 前需重新识别");
+                    PluginLog.Write("降级 BM：清除头尾识别，重新升级 CBTC 前需重新识别");
+                }
                 UrbalisState.TrainIdentified = mapPlugin.TrainIdentified;
                 if (mapPlugin.CanUpgradeToCBTC && signalMode < OperationLevel.CBTC && localised
                     && !(BMstatus && BMforced))
@@ -346,6 +358,7 @@ namespace Urbalis888 {
 
             CalculatedLimit maximumCurve = null, targetCurve = null, recommendCurve = null;
             var communicationBmAuthority = false;
+            if (signalMode != OperationLevel.BM) communicationBmLossFallback = false;
 
             switch (signalMode) {
                 case OperationLevel.IXL:
@@ -361,6 +374,7 @@ namespace Urbalis888 {
                     if (BMSignalOverrun)
                     {
                         // 越过关闭信号机后，无论应答器里的防护点在哪里都立即失去移动授权。
+                        communicationBmLossFallback = false;
                         movementEndpoint = new SpeedLimit(0, location);
                         stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                     }
@@ -368,10 +382,9 @@ namespace Urbalis888 {
                         && deviceCapability == DeviceCapability.Full
                         && radioNow
                         && !UrbalisState.RadioFailure
-                        && localised
-                        && mapPlugin.TrainIdentified)
+                        && localised)
                     {
-                        // 通信 BM：识别完成后直接使用 Map 插件从前方下个信号机主应答器
+                        // 通信 BM：有无线时直接使用 Map 插件从前方下个信号机主应答器
                         // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
                         if (mapPlugin.HasBmMainAuthority)
                         {
@@ -392,6 +405,18 @@ namespace Urbalis888 {
                             stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                         }
                         communicationBmAuthority = true;
+                        communicationBmLossFallback = false;
+                    }
+                    else if (UrbalisState.CommunicationBm)
+                    {
+                        // 通信 BM 失去无线（或通信能力）时转入点式 BM：
+                        // 保留上一周期的 BM 授权边界，不用“未识别”把授权立即清零造成 EB。
+                        if (!communicationBmLossFallback)
+                        {
+                            Log("通信 BM 丢失无线，保持既有 BM 授权并转入点式 BM");
+                            PluginLog.Write("通信 BM 丢失无线，保持既有 BM 授权并转入点式 BM");
+                        }
+                        communicationBmLossFallback = true;
                     }
                     // 点式 BM 在已定位并收到主/填充应答器时即可使用其授权；
                     // 头尾识别只约束 CBTC 升级，不应清掉已经由应答器建立的 BM 授权。
@@ -399,7 +424,8 @@ namespace Urbalis888 {
                     if (!communicationBmAuthority
                         && (!localised
                             || (mapPlugin != null && !mapPlugin.TrainIdentified
-                                && !hasBmBeaconAuthority)))
+                                && !hasBmBeaconAuthority
+                                && !communicationBmLossFallback)))
                     {
                         // 未定位，或未识别且没有有效 BM 应答器授权时，没有移动授权。
                         movementEndpoint = new SpeedLimit(0, location);

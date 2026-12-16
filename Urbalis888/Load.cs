@@ -533,10 +533,11 @@ namespace Urbalis888
             cabOffScreenWakeStart = -1;
             reverseOverrunLatched = false;
             atbCompletedStandby = false;
-            autoDoorOpenStopPosition = double.NaN;
-            autoDoorOpenHandled = false;
-            lastAutoTurnbackAvailable = false;
-            lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
+        autoDoorOpenStopPosition = double.NaN;
+        autoDoorOpenHandled = false;
+        lastAutoTurnbackAvailable = false;
+        communicationBmLossFallback = false;
+        lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
             tractionCutoff = false;
