@@ -491,6 +491,7 @@ namespace Urbalis888
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
             cabOffScreenWakeUntil = 0;
+            reverseOverrunLatched = false;
             lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;

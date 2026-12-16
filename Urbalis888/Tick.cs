@@ -25,6 +25,7 @@ namespace Urbalis888 {
         static bool atoWasMoving;
         static bool tractionCutoff;
         static bool tractionAppliedLastTick;
+        static bool reverseOverrunLatched;
         static double ebAccelLastSpeed;
         static int ebAccelLastTime;
         static double ebMeasuredAccel;
@@ -110,6 +111,17 @@ namespace Urbalis888 {
 
             // 掰到后退位即进入 RMR（限制人工后退）模式
             var rmrNow = (int)handles.ReverserPosition == -1;
+            if (!VehicleInterface.KeySwitchOn)
+            {
+                reverseOverrunLatched = false;
+            }
+            else if (UrbalisState.RMRMode
+                     && reverseStartLocation < Config.LessInf
+                     && location < reverseStartLocation - Config.ReverseStepDistance)
+            {
+                // 超过后退监督距离后锁存，手柄离开后退位也不能清除该紧急制动。
+                reverseOverrunLatched = true;
+            }
             if (rmrNow && !UrbalisState.RMRMode) reverseStartLocation = location;
             else if (!rmrNow) reverseStartLocation = Config.LessInf;
             UrbalisState.RMRMode = rmrNow;
@@ -674,6 +686,14 @@ namespace Urbalis888 {
             }
 
             // ATP 制动干预部分
+            if (reverseOverrunLatched)
+            {
+                ebState = EbState.Automatic;
+                ebCauseActive = true;
+                UrbalisState.EbLevel = EbLevelState.Intervention;
+                UrbalisState.EbState = 0;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            }
             if (UrbalisState.RMRMode) {
                 // RMR：限速 5 km/h，后退距离超过 5 m 施加紧急制动
                 var rmrMax = Math.Max(1, Config.RMRSpeed);
@@ -720,6 +740,8 @@ namespace Urbalis888 {
                     UrbalisState.EbState = 0;
                     handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
                 }
+            } else if (reverseOverrunLatched) {
+                // 后退超距紧急制动处于锁存状态，等待驾驶室退激活才允许复位。
             } else if (ebSpeed > 0) {
                 // 有移动授权
                 if (state.Speed == 0) {
