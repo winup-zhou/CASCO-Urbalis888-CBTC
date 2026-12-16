@@ -89,6 +89,8 @@ namespace Urbalis888 {
         public static AtsKeyName AtoKey1 = AtsKeyName.A1;
         /// <summary>ATS 按键绑定：ATO 组合键中的第二个键。</summary>
         public static AtsKeyName AtoKey2 = AtsKeyName.B1;
+        /// <summary>ATO 单按键触发（true 时只使用 AtoKey1，不要求同时按 AtoKey2）。</summary>
+        public static bool AtoSingleKey = false;
         /// <summary>ATS 按键绑定：RM 按钮。</summary>
         public static AtsKeyName RmKey = AtsKeyName.A2;
         /// <summary>ATS 按键绑定：BM 选择按钮。</summary>
@@ -213,6 +215,11 @@ namespace Urbalis888 {
             dict.Cfg("panel.cbtc", ref PanelCBTC);
             AtoKey1 = dict.CfgAtsKey("keys.ato1", AtsKeyName.A1);
             AtoKey2 = dict.CfgAtsKey("keys.ato2", AtsKeyName.B1);
+            var atoMode = "dual";
+            dict.Cfg("keys.ato_mode", ref atoMode);
+            atoMode = atoMode.Trim().ToLowerInvariant();
+            AtoSingleKey = atoMode == "single" || atoMode == "singlekey"
+                           || atoMode == "1" || atoMode == "true";
             RmKey = dict.CfgAtsKey("keys.rm", AtsKeyName.A2);
             BmKey = dict.CfgAtsKey("keys.bm", AtsKeyName.B2);
             DoorModeKey = dict.CfgAtsKey("keys.doormode", AtsKeyName.C1);

@@ -114,7 +114,7 @@ cbtc = 28
 
 | 按键 | 作用 |
 | --- | --- |
-| 默认 `A1` + `B1` | 满足条件时接通 ATO / AM（两个键同时按下） |
+| 默认 `A1` + `B1`（`ato_mode=single` 时仅 `A1`） | 满足条件时接通 ATO / AM |
 | 默认 `A2` | RM 模式按钮；RM 指示灯亮起（速度低于 RM 限速且接近移动授权终点）时才可进入 RM |
 | 默认 `B2` | BM 选择；列车停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
 | 默认 `C1` | 循环切换车门模式：MM → AM → AA → MM |
@@ -126,6 +126,7 @@ cbtc = 28
 
 ```ini
 [keys]
+ato_mode = dual
 ato1 = A1
 ato2 = B1
 rm = A2
@@ -134,6 +135,8 @@ doormode = C1
 ```
 
 可用键名：`S`、`A1`、`A2`、`B1`、`B2`、`C1`、`C2`、`D`、`E`、`F`、`G`、`H`、`I`、`J`、`K`、`L`。
+`ato_mode = dual` 时需同时按下 `ato1` + `ato2`；设为 `single` 时只按 `ato1` 即可触发 ATO，
+不使用 `ato2`（适合单按键车辆）。
 `doormode` 用于循环切换车门模式：`MM`（手动开门）→`AM`（自动开门）→`AA`（自动开/关门）→`MM`。
 修改后需重新载入场景；五个绑定不要互相冲突。
 
@@ -324,6 +327,7 @@ debug = false
 logfile = false
 
 [keys]
+ato_mode = dual
 ato1 = A1
 ato2 = B1
 rm = A2

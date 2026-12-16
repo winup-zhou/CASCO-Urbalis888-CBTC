@@ -29,17 +29,19 @@ namespace Urbalis888
                 doorModeKeyDown = false;
                 return;
             }
-            if (key == Config.AtoKey1 || key == Config.AtoKey2)
+            if (key == Config.AtoKey1
+                || (!Config.AtoSingleKey && key == Config.AtoKey2))
             {
-                // 同时按下配置的 ATO 两个按键时启动 ATO
+                // 双按键模式：同时按下配置的 ATO 两个键；单按键模式：只按 ato1
                 if (key == Config.AtoKey1) a1Down = true;
-                if (key == Config.AtoKey2) b1Down = true;
-                if (a1Down && b1Down && ATO.IsAvailable())
+                if (!Config.AtoSingleKey && key == Config.AtoKey2) b1Down = true;
+                var atoRequested = Config.AtoSingleKey ? a1Down : (a1Down && b1Down);
+                if (atoRequested && ATO.IsAvailable())
                 {
                     driveMode = DrivingMode.AM;
                     atoEngaged = true;
                 }
-                else if (a1Down && b1Down)
+                else if (atoRequested)
                 {
                     Log("无法进入 AM: " + ATO.GetUnavailableReason());
                 }
