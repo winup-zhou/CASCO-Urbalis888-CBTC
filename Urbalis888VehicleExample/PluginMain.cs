@@ -551,25 +551,41 @@ namespace Urbalis888.VehicleExample
             if (conductor == null) return;
 
             bool autoLeft = VehicleInterface.AutomaticDoorOpenLeft;
+            bool autoRight = VehicleInterface.AutomaticDoorOpenRight;
+            bool autoCloseLeft = VehicleInterface.AutomaticDoorCloseLeft;
+            bool autoCloseRight = VehicleInterface.AutomaticDoorCloseRight;
+            if (!keySwitchOn)
+            {
+                // 驾驶室未激活时忽略自动开关门请求，同时同步边沿状态，
+                // 避免重新激活瞬间误把旧的自动门请求当作新上升沿处理。
+                previousAutoLeft = autoLeft;
+                previousAutoRight = autoRight;
+                previousAutoCloseLeft = autoCloseLeft;
+                previousAutoCloseRight = autoCloseRight;
+                return;
+            }
+
             if (autoLeft && !previousAutoLeft) TryOpenDoor(DoorSide.Left, true);
             previousAutoLeft = autoLeft;
 
-            bool autoRight = VehicleInterface.AutomaticDoorOpenRight;
             if (autoRight && !previousAutoRight) TryOpenDoor(DoorSide.Right, true);
             previousAutoRight = autoRight;
 
-            bool autoCloseLeft = VehicleInterface.AutomaticDoorCloseLeft;
-            if (autoCloseLeft && !previousAutoCloseLeft) CloseDoor(DoorSide.Left, true);
+            if (autoCloseLeft && !previousAutoCloseLeft) CloseDoor(DoorSide.Left);
             previousAutoCloseLeft = autoCloseLeft;
 
-            bool autoCloseRight = VehicleInterface.AutomaticDoorCloseRight;
-            if (autoCloseRight && !previousAutoCloseRight) CloseDoor(DoorSide.Right, true);
+            if (autoCloseRight && !previousAutoCloseRight) CloseDoor(DoorSide.Right);
             previousAutoCloseRight = autoCloseRight;
         }
 
         private void TryOpenDoor(DoorSide side, bool automatic)
         {
             if (conductor == null || BveHacker.Scenario == null) return;
+            if (!keySwitchOn)
+            {
+                Log($"拒绝开门: 驾驶室未激活, side={(int)side}, auto={automatic}");
+                return;
+            }
 
             double speedKmh = Math.Abs(BveHacker.Scenario.VehicleLocation.Speed) * 3.6;
             if (speedKmh > config.MaxDoorOpenSpeedKmh)
@@ -599,10 +615,10 @@ namespace Urbalis888.VehicleExample
             Log($"开门: side={(int)side}, auto={automatic}, enable={VehicleInterface.DoorEnableLeft}/{VehicleInterface.DoorEnableRight}, bypass={VehicleInterface.DoorEnableBypass}");
         }
 
-        private void CloseDoor(DoorSide side, bool automatic = false)
+        private void CloseDoor(DoorSide side)
         {
             if (conductor == null || BveHacker.Scenario == null) return;
-            if (!automatic && !keySwitchOn)
+            if (!keySwitchOn)
             {
                 Log($"拒绝关门: 驾驶室未激活, side={(int)side}");
                 return;

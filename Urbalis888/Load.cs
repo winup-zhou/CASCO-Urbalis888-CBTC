@@ -106,9 +106,8 @@ namespace Urbalis888
         private static int lastTimeOfDayForDate = -1;
         internal static bool atbCompletedStandby;
         internal static bool atbArrivalEmergencyBrake;
-        internal const int atbActivationEbFlashMs = 1000;
+        internal const int atbActivationEbFlashMs = 2000;
         internal static int atbActivationEbFlashStartTime = -1;
-        private static bool suppressNextCabActivationTransient;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
@@ -416,7 +415,6 @@ namespace Urbalis888
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atbActivationEbFlashStartTime = -1;
-            suppressNextCabActivationTransient = VehicleInterface.KeySwitchOn;
             driverEbRequested = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
@@ -544,7 +542,6 @@ namespace Urbalis888
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atbActivationEbFlashStartTime = -1;
-            suppressNextCabActivationTransient = VehicleInterface.KeySwitchOn;
             driverEbRequested = false;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
@@ -1089,7 +1086,7 @@ namespace Urbalis888
             }
             UrbalisState.AtbActive = true;
             VehicleInterface.AtbActive = true;
-            mapPlugin?.NotifyCabActivated(time);
+            mapPlugin?.NotifyAtbActivated(time);
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atoEngaged = false;
@@ -1109,6 +1106,7 @@ namespace Urbalis888
             atoWasMoving = false;
             atbCompletedStandby = false;
             atbActivationEbFlashStartTime = -1;
+            mapPlugin?.ClearAtbSignalTransient();
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");
             PluginLog.Write("ATB 已退出");

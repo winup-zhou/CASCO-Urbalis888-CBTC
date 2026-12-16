@@ -252,7 +252,7 @@ namespace Urbalis888
         public static int NewMessageFlag { get; set; }
         /// <summary>当前位于可自动折返车站的 ATB 有效范围，DMI M3 绿色闪烁、ATB 按钮点亮。</summary>
         public static bool AutoTurnbackAvailable { get; set; }
-        /// <summary>ATB 已激活；DMI M3 黄色常亮，ATB 按钮熄灭。</summary>
+        /// <summary>ATB 已激活；DMI M3 黄色常亮，ATB 按钮保持点亮。</summary>
         public static bool AtbActive { get; set; }
         /// <summary>站台门当前处于打开/未锁闭状态（含开/关门延迟过程）。</summary>
         public static bool PlatformDoorOpen { get; set; }
@@ -306,7 +306,8 @@ namespace Urbalis888
                        && Math.Abs(SpeedKmh) < 0.5
                        && !StationManager.Departed
                        && (Urbalis888Ats.doorOpen || StationManager.Arrived)
-                       && Urbalis888Ats.mapPlugin?.TrainHold != true;
+                       && Urbalis888Ats.mapPlugin?.TrainHold != true
+                       && Urbalis888Ats.mapPlugin?.AtbSignalActive != true;
             }
         }
 

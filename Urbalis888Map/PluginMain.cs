@@ -48,9 +48,8 @@ namespace Urbalis888.Map
             get
             {
                 var ma = movementAuthorityBase;
-                if (IsActivationTransientActive
-                    && !double.IsNaN(activationTransientSignalLocation))
-                    ma = Math.Min(ma, activationTransientSignalLocation);
+                if (atbSignalActive)
+                    ma = Math.Min(ma, atbSignalTargetLocation);
                 return ma;
             }
             private set => movementAuthorityBase = value;
@@ -93,34 +92,46 @@ namespace Urbalis888.Map
             }
         }
         /// <summary>
-        /// 车辆激活后短暂回撤移动授权并点亮前方信号机，用于复刻现实中的
-        /// 激活瞬态：前 2 秒授权回撤到前方信号机，随后恢复。
+        /// ATB 激活（换端）开始时记录目标信号机。初始化 EB 持续 2 秒，
+        /// 之后信号机点亮并回撤移动授权约 2 秒；期间车载在换端。
         /// </summary>
-        public void NotifyCabActivated(int timeMs)
+        public void NotifyAtbActivated(int timeMs)
         {
-            activationTransientStartTime = timeMs;
-            activationTransientSignalLocation = FindActivationTarget();
-            if (!double.IsNaN(activationTransientSignalLocation))
+            atbSignalStartTime = timeMs;
+            atbSignalTargetLocation = FindAtbSignalTarget();
+            atbSignalActive = false;
+            if (!double.IsNaN(atbSignalTargetLocation))
             {
-                MapLog.Write($"Activation: signal={activationTransientSignalLocation:F1}, "
-                             + $"MA cap={activationTransientSignalLocation:F1}, 2000ms");
+                MapLog.Write($"ATB signal: target={atbSignalTargetLocation:F1}, "
+                             + $"delay={AtbSignalDelayMs}ms, light={AtbSignalLightMs}ms");
             }
         }
-        /// <summary>当前是否处于车辆激活后的 2 秒移动授权回撤瞬态。</summary>
-        public bool ActivationTransientActive => IsActivationTransientActive;
-        /// <summary>激活瞬态剩余时间（毫秒），0 表示未处于瞬态。</summary>
-        public double ActivationTransientRemainingMs
+        /// <summary>当前是否处于 ATB 换端后的信号点亮/移动授权回撤窗口。</summary>
+        public bool AtbSignalActive => atbSignalActive;
+        /// <summary>ATB 信号窗口剩余时间（毫秒），0 表示未处于点亮窗口。</summary>
+        public double AtbSignalRemainingMs
         {
             get
             {
-                if (!IsActivationTransientActive) return 0;
-                var elapsed = TimeOfDay.ElapsedMs((int)activationTransientStartTime,
+                if (!atbSignalActive) return 0;
+                var elapsed = TimeOfDay.ElapsedMs((int)atbSignalStartTime,
                     (int)CurrentTime.TotalMilliseconds);
-                return Math.Max(0, 2000 - elapsed);
+                return Math.Max(0, AtbSignalDelayMs + AtbSignalLightMs - elapsed);
             }
         }
-        public double ActivationTransientTargetLocation => activationTransientSignalLocation;
-        private double FindActivationTarget()
+        /// <summary>距离 ATB 信号窗口开始还有多少毫秒，0 表示已到或未启动。</summary>
+        public double AtbSignalDelayRemainingMs
+        {
+            get
+            {
+                if (atbSignalStartTime < 0 || double.IsNaN(atbSignalTargetLocation)) return 0;
+                var elapsed = TimeOfDay.ElapsedMs((int)atbSignalStartTime,
+                    (int)CurrentTime.TotalMilliseconds);
+                return Math.Max(0, AtbSignalDelayMs - elapsed);
+            }
+        }
+        public double AtbSignalTargetLocation => atbSignalTargetLocation;
+        private double FindAtbSignalTarget()
         {
             if (WaysideStationId > 0
                 && WaysideStationDepartureSignalLocation > SelfTrainLocation + 0.01)
@@ -133,17 +144,37 @@ namespace Urbalis888.Map
         /// <summary>跳站/重新初始化时清除上次激活瞬态和识别状态。</summary>
         public void ResetTransientState()
         {
-            activationTransientStartTime = -1;
-            activationTransientSignalLocation = double.NaN;
+            atbSignalStartTime = -1;
+            atbSignalTargetLocation = double.NaN;
+            atbSignalActive = false;
             movementAuthorityBase = MapConfig.LessInf;
             HeadIdentified = false;
             TrainIdentified = false;
         }
-        private bool IsActivationTransientActive =>
-            activationTransientStartTime >= 0
-            && !double.IsNaN(activationTransientSignalLocation)
-            && TimeOfDay.ElapsedMs((int)activationTransientStartTime,
-                (int)CurrentTime.TotalMilliseconds) < 2000;
+        /// <summary>ATB 被提前退出时取消尚未结束的信号/移动授权回撤窗口。</summary>
+        public void ClearAtbSignalTransient()
+        {
+            atbSignalStartTime = -1;
+            atbSignalTargetLocation = double.NaN;
+            atbSignalActive = false;
+        }
+        private void UpdateAtbSignalTransient(int nowMs)
+        {
+            var active = false;
+            if (atbSignalStartTime >= 0 && !double.IsNaN(atbSignalTargetLocation))
+            {
+                var elapsed = TimeOfDay.ElapsedMs((int)atbSignalStartTime, nowMs);
+                active = elapsed >= AtbSignalDelayMs
+                         && elapsed < AtbSignalDelayMs + AtbSignalLightMs;
+            }
+            if (active != atbSignalActive)
+            {
+                atbSignalActive = active;
+                MapLog.Write(active
+                    ? $"ATB signal: ON target={atbSignalTargetLocation:F1}"
+                    : "ATB signal: OFF");
+            }
+        }
         /// <summary>
         /// 头部识别完成条件：已定位、无线可用，下一闭塞空闲，且车头距下一闭塞起始点
         /// 小于轨旁 JSON 配置的最小列车长度。不改变已保存的识别结果。
@@ -306,8 +337,11 @@ namespace Urbalis888.Map
         private readonly List<SignalPatch> signalPatches = new List<SignalPatch>();
         private double lastCommunicationTime = -1;
         private double movementAuthorityBase = MapConfig.LessInf;
-        private double activationTransientStartTime = -1;
-        private double activationTransientSignalLocation = double.NaN;
+        private const int AtbSignalDelayMs = 2000;
+        private const int AtbSignalLightMs = 2000;
+        private double atbSignalStartTime = -1;
+        private double atbSignalTargetLocation = double.NaN;
+        private bool atbSignalActive;
         private bool lastHeadIdentified;
         private bool lastTrainIdentified;
         private bool lastRouteOpen = true;
@@ -377,8 +411,9 @@ namespace Urbalis888.Map
                 }
 
                 MovementAuthority = MapConfig.LessInf;
-                activationTransientStartTime = -1;
-                activationTransientSignalLocation = double.NaN;
+                atbSignalStartTime = -1;
+                atbSignalTargetLocation = double.NaN;
+                atbSignalActive = false;
                 CanUpgradeLocation = -MapConfig.LessInf;
                 TrainIdentified = false;
                 HeadIdentified = false;
@@ -504,6 +539,7 @@ namespace Urbalis888.Map
                 return;
             }
                 lastCommunicationTime = now;
+                UpdateAtbSignalTransient((int)now);
 
                 UpdateSectionsAndUpgrade();
                 UpdateStationAndHold();
@@ -687,9 +723,9 @@ namespace Urbalis888.Map
         private int TransformSignal(Section section, int source)
         {
             if (section == null) return source;
-            // 车辆激活后的 2 秒瞬态：前方信号机点亮（禁止），随后恢复正常点灯方案。
-            if (IsActivationTransientActive
-                && Math.Abs(section.Location - activationTransientSignalLocation) <= 0.01)
+            // ATB 换端初始化 EB 结束后的信号窗口：前方信号机点亮（禁止）。
+            if (atbSignalActive
+                && Math.Abs(section.Location - atbSignalTargetLocation) <= 0.01)
             {
                 return 0;
             }

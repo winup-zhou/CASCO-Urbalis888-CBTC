@@ -70,10 +70,7 @@ namespace Urbalis888 {
             var state = nativeState;
             var stateTime = TimeOfDay.Normalize((int)state.Time.TotalMilliseconds);
             var previousSignalMode = UrbalisState.Level;
-            var wasCabActive = UrbalisState.CabActive;
             var wasAtbActive = UrbalisState.AtbActive;
-            var suppressCabActivationTransient = suppressNextCabActivationTransient;
-            suppressNextCabActivationTransient = false;
 
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
@@ -329,9 +326,6 @@ namespace Urbalis888 {
                 mapPlugin.CurrentTime = TimeSpan.FromMilliseconds(stateTime);
                 mapPlugin.RadioEquipped = deviceCapability == DeviceCapability.Full;
                 mapPlugin.Localised = localised;
-                if (!suppressCabActivationTransient
-                    && !wasCabActive && UrbalisState.CabActive)
-                    mapPlugin.NotifyCabActivated(stateTime);
             mapPlugin.AtStation = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.StationStartDistance;
             mapPlugin.StopAtPos = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow;
                 mapPlugin.DoorOpen = doorOpen;
@@ -770,6 +764,8 @@ namespace Urbalis888 {
             } else {
                 UrbalisState.DepartureIndication = DepartureIndicationState.None;
             }
+            if (mapPlugin?.AtbSignalActive == true)
+                UrbalisState.DepartureIndication = DepartureIndicationState.None;
             if (signalMode >= OperationLevel.CBTC && state.Speed == 0) {
                 if (doorOpen) {
                     if (TimeOfDay.ElapsedMs(doorOpenTime, time) >= 1000) {
@@ -882,8 +878,8 @@ namespace Urbalis888 {
                 < atbActivationEbFlashMs;
             if (atbArrivalEmergencyBrake || atbActivationEbFlash)
             {
-                // ATB 到达虚拟站台后保持紧急制动直到驾驶员接管；ATB 刚激活的
-                // 1 秒内短暂显示红框/红针/红手并将 EB 干预速度设为 0。
+                // ATB 到达虚拟站台后保持紧急制动直到驾驶员接管；ATB 刚激活换端时的
+                // 2 秒内短暂显示红框/红针/红手并将 EB 干预速度设为 0。
                 ebState = EbState.Automatic;
                 ebCauseActive = true;
                 ebSpeed = 0;
@@ -1704,9 +1700,9 @@ namespace Urbalis888 {
             PanelRMOutput = UrbalisState.RMButtonLit ? 1 : 0;
             PanelATOOutput = !UrbalisState.OffMode && (UrbalisState.ATOActive || atoBlinking) ? 1 : 0;
             PanelCBTCOutput = UrbalisState.Level == OperationLevel.CBTC ? 1 : 0;
-            // ATB 按钮：车辆激活时熄灭；退激活后在 ATB 有效范围内点亮，进入 ATB 后熄灭。
-            PanelATBOutput = !UrbalisState.CabActive && !UrbalisState.AtbActive
-                             && UrbalisState.AutoTurnbackAvailable ? 1 : 0;
+            // ATB 按钮：车辆激活时熄灭；退激活后在 ATB 有效范围内点亮，进入 ATB 后保持点亮。
+            PanelATBOutput = !UrbalisState.CabActive
+                             && (UrbalisState.AtbActive || UrbalisState.AutoTurnbackAvailable) ? 1 : 0;
             WritePanel(panel, Config.PanelRM, PanelRMOutput);
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
             WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);

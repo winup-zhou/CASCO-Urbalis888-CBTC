@@ -917,7 +917,7 @@ namespace Urbalis888
                 "EB 状态: " + EbText(Urbalis888Ats.ebState) + "   来源: " + EbSourceText(),
                 "ATB: " + AtbStateText()
                 + "   EB瞬态 " + FmtTransient(AtbActivationEbRemainingMs())
-                + "   MA瞬态 " + FmtTransient(ActivationMaRemainingMs()),
+                + "   信号瞬态 " + FmtTransient(AtbSignalRemainingMs()),
                 "车门: " + (Urbalis888Ats.doorOpen ? "打开" : "关闭") + "   司机号: " + CrewText(),
             };
             y = DrawInfoPanel(g, x, y, width, "主要设备状态", status, Math.Min(height * 0.24f, 160f));
@@ -946,10 +946,12 @@ namespace Urbalis888
                 zc.Add("扣车: " + (mp.TrainHold ? "是" : "否") + "   通信周期: " + MapConfig.CommunicationCycle + "ms");
                 zc.Add("升级位置: " + Fmt(mp.CanUpgradeLocation) + "m   信号显示: "
                        + (mp.CbtcSignalMode ? "CBTC" : "非CBTC"));
-                zc.Add("激活瞬态: " + (mp.ActivationTransientActive
-                    ? "剩余 " + FmtTransient(mp.ActivationTransientRemainingMs)
-                      + "  目标 " + Fmt(mp.ActivationTransientTargetLocation) + "m"
-                    : "无"));
+                zc.Add("ATB信号瞬态: " + (mp.AtbSignalActive
+                    ? "点亮 剩余 " + FmtTransient(mp.AtbSignalRemainingMs)
+                      + "  目标 " + Fmt(mp.AtbSignalTargetLocation) + "m"
+                    : mp.AtbSignalDelayRemainingMs > 0
+                        ? "等待 " + FmtTransient(mp.AtbSignalDelayRemainingMs)
+                        : "无"));
             }
             else
             {
@@ -1238,9 +1240,9 @@ namespace Urbalis888
             return Math.Max(0, Urbalis888Ats.atbActivationEbFlashMs - elapsed);
         }
 
-        private static double ActivationMaRemainingMs()
+        private static double AtbSignalRemainingMs()
         {
-            return Urbalis888Ats.mapPlugin?.ActivationTransientRemainingMs ?? 0;
+            return Urbalis888Ats.mapPlugin?.AtbSignalRemainingMs ?? 0;
         }
 
         private static string FmtTransient(double ms)
@@ -1263,6 +1265,7 @@ namespace Urbalis888
         private static string AtbStateText()
         {
             if (!UrbalisState.AtbActive) return "未激活";
+            if (AtbActivationEbRemainingMs() > 0) return "换端/初始化";
             return Urbalis888Ats.atbCompletedStandby ? "到达完成" : "激活运行";
         }
 
