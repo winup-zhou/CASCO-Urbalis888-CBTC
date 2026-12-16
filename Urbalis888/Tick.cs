@@ -965,10 +965,12 @@ namespace Urbalis888 {
                 var tail = location - trainLength;
 
                 var platformOccupied = false;
+                var currentPlatformOccupied = false;
                 if (hasStop
                     && IsTrainOnPlatform(location, tail, trainLength, stopPosition, nextStation.PlatformLength))
                 {
                     platformOccupied = true;
+                    currentPlatformOccupied = true;
                 }
                 if (StationManager.LastStopPosition > -Config.LessInf
                     && StationManager.LastStopPosition < Config.LessInf
@@ -983,7 +985,11 @@ namespace Urbalis888 {
                 var accurateStop = hasStop && !nextStation.Pass
                                    && Math.Abs(stopPosition - location) < Config.DoorEnableWindow
                                    && state.Speed == 0;
-                if (accurateStop) platformOccupied = true;
+                if (accurateStop)
+                {
+                    platformOccupied = true;
+                    currentPlatformOccupied = true;
+                }
 
                 var doorControlAvailable = localised && deviceCapability != DeviceCapability.None;
                 if (!doorControlAvailable) {
@@ -1079,7 +1085,7 @@ namespace Urbalis888 {
                         && UrbalisState.IdentityAvailable
                         && !StationManager.Departed
                         && hasStop && !nextStation.Pass && !nextStation.Virtual
-                        && platformOccupied
+                        && currentPlatformOccupied
                         && (mapPlugin == null
                             || location < mapPlugin.WaysideStationDepartureSignalLocation)
                         && StationManager.NextStationSupportsAutoTurnback();
@@ -1088,7 +1094,7 @@ namespace Urbalis888 {
                         lastAutoTurnbackAvailable = UrbalisState.AutoTurnbackAvailable;
                         var atbMessage = $"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
                             + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
-                            + $"识别={UrbalisState.IdentityAvailable} 站台={platformOccupied} "
+                            + $"识别={UrbalisState.IdentityAvailable} 站台={currentPlatformOccupied} "
                             + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
                             + $"驾驶={UrbalisState.Driving} 驾驶室激活={UrbalisState.CabActive} OFF={UrbalisState.OffMode}";
                         Log(atbMessage);
@@ -1209,7 +1215,11 @@ namespace Urbalis888 {
 
             // M10：定位图标只在尚未形成 CM/AM 基础条件时显示；
             // 已定位且已经筛选、下发移动授权后，不因初始化测试/成功提示而重新显示。
-            if (!localised || deviceCapability == DeviceCapability.None)
+            if (UrbalisState.OffMode)
+            {
+                UrbalisState.SpecialState = SpecialStateKind.Normal;
+            }
+            else if (!localised || deviceCapability == DeviceCapability.None)
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
             }

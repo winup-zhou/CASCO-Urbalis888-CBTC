@@ -690,7 +690,7 @@ namespace Urbalis888.Display
             {
                 if (UrbalisState.OffMode)
                 {
-                    // OFF：只保留速度表；除未授权开门、紧急制动、无线电无效和定位显示外不显示控车图标。
+                    // OFF：只保留速度表；除 ATB 有效、未授权开门、紧急制动和无线电无效外不显示控车图标。
                     if (UrbalisState.AutoTurnbackAvailable
                         && Urbalis888Ats.time % 1000 < 500)
                         DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
