@@ -33,6 +33,8 @@ namespace Urbalis888 {
         static bool atoInitTestTriggered;
         static bool atoInitSuccessShown;
         static int atoInitTestStartTime;
+        static double autoDoorOpenStopPosition = double.NaN;
+        static bool autoDoorOpenHandled;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
 
@@ -939,9 +941,11 @@ namespace Urbalis888 {
                     platformOccupied = true;
                 }
 
+                // 停车窗、车门使能和自动开门必须等车辆严格零速，避免车辆仍有微小速度时
+                // 开门触发“车门未锁闭”紧急制动。
                 var accurateStop = hasStop && !nextStation.Pass
                                    && Math.Abs(stopPosition - location) < Config.DoorEnableWindow
-                                   && Math.Abs(state.Speed) < 0.5;
+                                   && state.Speed == 0;
                 if (accurateStop) platformOccupied = true;
 
                 var doorControlAvailable = localised && deviceCapability != DeviceCapability.None;
@@ -1004,12 +1008,23 @@ namespace Urbalis888 {
                         VehicleInterface.DoorEnableLeft = keyOn && nextStation.OpenLeftDoors;
                         VehicleInterface.DoorEnableRight = keyOn && nextStation.OpenRightDoors;
                         // AM/AA 自动门控仅在 CBTC 等级执行；BM 下仍显示门模式但不自动开关门。
-                        if (keyOn && !VehicleInterface.DoorEnableBypass
-                            && signalMode == OperationLevel.CBTC
-                            && (doorMode == DoorMode.AM || doorMode == DoorMode.AA))
+                        // 每个停站只自动开门一次，切换 BM/CBTC 或门模式不得再次触发开门。
+                        if (double.IsNaN(autoDoorOpenStopPosition)
+                            || Math.Abs(autoDoorOpenStopPosition - stopPosition) > 0.01)
                         {
-                            VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
-                            VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
+                            autoDoorOpenStopPosition = stopPosition;
+                            autoDoorOpenHandled = false;
+                        }
+                        if (!autoDoorOpenHandled)
+                        {
+                            autoDoorOpenHandled = true;
+                            if (keyOn && !VehicleInterface.DoorEnableBypass
+                                && signalMode == OperationLevel.CBTC
+                                && (doorMode == DoorMode.AM || doorMode == DoorMode.AA))
+                            {
+                                VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
+                                VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
+                            }
                         }
                         if (keyOn && automaticDoorCloseMode && doorOpen
                             && closeRequestActive && StationManager.Arrived)
@@ -1077,7 +1092,7 @@ namespace Urbalis888 {
                 targetDistance = -10;
             }
 
-            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时为 0；推荐速度显示 0
+            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时等车辆严格零速后才归零。
             var stationStopDisplay = localised && signalMode > OperationLevel.IXL
                 && StationManager.NextStation != null
                 && !StationManager.NextStation.Pass
@@ -1088,12 +1103,14 @@ namespace Urbalis888 {
             if (stationStopDisplay && (doorOpen || UrbalisState.PlatformDoorOpen))
             {
                 recommendSpeed_on_dmi = 0;
-                ebSpeed = holdIndication ? 0 : 3;
+                ebSpeed = holdIndication
+                    ? (state.Speed == 0 ? 0 : 3)
+                    : 3;
             }
             else if (stationStopDisplay && holdIndication)
             {
-                // 扣车时无论车门是否关闭，EB 干预速度保持 0
-                ebSpeed = 0;
+                // 扣车时无论车门是否关闭，EB 干预速度都保留到车辆严格零速后才归零。
+                ebSpeed = state.Speed == 0 ? 0 : 3;
             }
 
             if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM)
@@ -1117,6 +1134,13 @@ namespace Urbalis888 {
             if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM && !UrbalisState.IdentityAvailable)
             {
                 UrbalisState.RecommendSpeedKmh = 0;
+            }
+            // 推荐速度指针不得超过紧急制动干预速度指针。
+            if (!UrbalisState.OffMode
+                && UrbalisState.EbPatternSpeedKmh >= 0
+                && UrbalisState.RecommendSpeedKmh > UrbalisState.EbPatternSpeedKmh)
+            {
+                UrbalisState.RecommendSpeedKmh = UrbalisState.EbPatternSpeedKmh;
             }
             if (UrbalisState.OffMode)
             {

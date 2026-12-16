@@ -372,6 +372,8 @@ namespace Urbalis888
             atoInitTestTriggered = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
+            autoDoorOpenStopPosition = double.NaN;
+            autoDoorOpenHandled = false;
             atbCompletedStandby = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
@@ -488,6 +490,8 @@ namespace Urbalis888
             cabOffScreenWakeStart = -1;
             reverseOverrunLatched = false;
             atbCompletedStandby = false;
+            autoDoorOpenStopPosition = double.NaN;
+            autoDoorOpenHandled = false;
             lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
