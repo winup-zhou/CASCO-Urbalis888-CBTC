@@ -268,7 +268,7 @@ BVE 跳站时，若初始换向器为 N 且制动手柄在紧急制动位，则�
 
 - 定位且完成识别后，如果设备具备完整通信能力且无线可用，可从 IXL 原地升级为 **通信 BM**，不需要等待下一组主/填充应答器。
 - 列车完成头部识别、无线可用、且移动授权许可时，可从 BM / IXL 升级到 **CBTC**。
-- 头部识别完成条件：列车已定位、无线可用，且车头距下一闭塞起始点小于
+- 头部识别完成条件：列车已定位、无线可用、**下一闭塞空闲**，且车头距下一闭塞起始点小于
   `UrbalisWayside.json` 的 `minTrainLength`；CBTC 升级点约为下一闭塞起始点前该最小车长。
 - 通信 BM 使用前方下一架信号机主应答器的 `SendData` 延伸到下一架信号机的授权，不需要人工去信号机前刷应答器。
 - 如果前方信号机实际显示禁止（包括扣车站强制红灯），BM 不会把移动授权越过该信号机。
@@ -658,8 +658,7 @@ file = UrbalisWayside.json
 - `signalLightingScheme`：`Dark`、`LitApproachDark`、`Lit` 或 `LitSpecial`；
 - `signalSpecialIndex`、`signalApproachDistance`：特殊灯位索引和信号接近点灯距离；
 - `minTrainLength`：轨旁最小列车长度，单位为米，仅从 JSON 设置；头部识别完成和
-  CBTC 升级点使用该值，车头距下一闭塞起始点小于该值即满足头部识别条件；未配置或非法时
-  记录日志并兜底为 160m；
+  CBTC 升级点使用该值，头部识别还要求下一闭塞空闲；未配置或非法时记录日志并兜底为 160m；
 - `radioZones` / `alwaysLitZones`：无线覆盖和常点灯区段，数组为空表示全线/无区段；可配置多个不连续的区间；
 - `permanentSpeedLimits` / `temporarySpeedLimits`：永久和临时限速；
 - `protectionPoints`：带开放时间的防护点；

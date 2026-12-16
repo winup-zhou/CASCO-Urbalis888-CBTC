@@ -87,7 +87,8 @@
 - `signalSpecialIndex`：`LitSpecial` 方案下 CBTC 列车运行时使用的特殊灯位索引
 - `signalApproachDistance`：`Dark` 方案中非 CBTC 车接近时的点灯距离 [m]
 - `minTrainLength`：轨旁最小列车长度 [m]，仅从 JSON 设置；头部识别完成条件和
-  CBTC 升级点使用该值，要求车头距下一闭塞起始点小于该值；未配置或非法时记录日志并兜底为 160m
+  CBTC 升级点使用该值，要求下一闭塞空闲且车头距下一闭塞起始点小于该值；
+  未配置或非法时记录日志并兜底为 160m
 - `stationMotionEndpoint`：扣车/进路未开放时，CBTC 移动授权终点在停车点后的附加距离 [m]；
   默认 5，非法或负数时记录日志并兜底为 5
 - `territory`：CBTC 区域范围 `{ start, end }`（原 INI `[territory]`）；范围外的信号不灭灯、

@@ -82,8 +82,8 @@ namespace Urbalis888.Map
             }
         }
         /// <summary>
-        /// 头部识别完成条件：已定位、无线可用，且车头距下一闭塞起始点小于
-        /// 轨旁 JSON 配置的最小列车长度。不改变已保存的识别结果。
+        /// 头部识别完成条件：已定位、无线可用，下一闭塞空闲，且车头距下一闭塞起始点
+        /// 小于轨旁 JSON 配置的最小列车长度。不改变已保存的识别结果。
         /// </summary>
         public bool HeadIdentificationReady
         {
@@ -93,16 +93,19 @@ namespace Urbalis888.Map
                 var sections = sectionManager?.Sections;
                 if (sections == null || sections.Count == 0) return true;
                 var nextSectionStart = MapConfig.LessInf;
+                var nextSectionIndex = -1;
                 for (var i = 0; i < sections.Count; i++)
                 {
                     if (sections[i].Location > SelfTrainLocation)
                     {
                         nextSectionStart = sections[i].Location;
+                        nextSectionIndex = i;
                         break;
                     }
                 }
                 if (nextSectionStart >= MapConfig.LessInf - 1) return true;
-                return nextSectionStart - SelfTrainLocation < WaysideSettings.MinTrainLength;
+                return IsSectionFree(nextSectionIndex, sections)
+                       && nextSectionStart - SelfTrainLocation < WaysideSettings.MinTrainLength;
             }
         }
         /// <summary>有效无线可用（设备具备无线电且在无线覆盖区段内）。</summary>
