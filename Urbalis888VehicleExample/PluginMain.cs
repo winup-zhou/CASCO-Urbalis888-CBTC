@@ -190,6 +190,7 @@ namespace Urbalis888.VehicleExample
             {
                 if (leftOpenKeyHeld) return;
                 leftOpenKeyHeld = true;
+                if (!keySwitchOn) { Log("拒绝开门: 驾驶室未激活"); return; }
                 QueueAtsSound(config.SoundButtonPress);
                 TryOpenDoor(DoorSide.Left, false);
             }
@@ -197,6 +198,7 @@ namespace Urbalis888.VehicleExample
             {
                 if (leftCloseKeyHeld) return;
                 leftCloseKeyHeld = true;
+                if (!keySwitchOn) { Log("拒绝关门: 驾驶室未激活"); return; }
                 QueueAtsSound(config.SoundButtonPress);
                 CloseDoor(DoorSide.Left);
             }
@@ -204,6 +206,7 @@ namespace Urbalis888.VehicleExample
             {
                 if (rightOpenKeyHeld) return;
                 rightOpenKeyHeld = true;
+                if (!keySwitchOn) { Log("拒绝开门: 驾驶室未激活"); return; }
                 QueueAtsSound(config.SoundButtonPress);
                 TryOpenDoor(DoorSide.Right, false);
             }
@@ -211,6 +214,7 @@ namespace Urbalis888.VehicleExample
             {
                 if (rightCloseKeyHeld) return;
                 rightCloseKeyHeld = true;
+                if (!keySwitchOn) { Log("拒绝关门: 驾驶室未激活"); return; }
                 QueueAtsSound(config.SoundButtonPress);
                 CloseDoor(DoorSide.Right);
             }
@@ -223,22 +227,22 @@ namespace Urbalis888.VehicleExample
             if (e.KeyCode == config.LeftOpen && leftOpenKeyHeld)
             {
                 leftOpenKeyHeld = false;
-                QueueAtsSound(config.SoundButtonRelease);
+                if (keySwitchOn) QueueAtsSound(config.SoundButtonRelease);
             }
             if (e.KeyCode == config.LeftClose && leftCloseKeyHeld)
             {
                 leftCloseKeyHeld = false;
-                QueueAtsSound(config.SoundButtonRelease);
+                if (keySwitchOn) QueueAtsSound(config.SoundButtonRelease);
             }
             if (e.KeyCode == config.RightOpen && rightOpenKeyHeld)
             {
                 rightOpenKeyHeld = false;
-                QueueAtsSound(config.SoundButtonRelease);
+                if (keySwitchOn) QueueAtsSound(config.SoundButtonRelease);
             }
             if (e.KeyCode == config.RightClose && rightCloseKeyHeld)
             {
                 rightCloseKeyHeld = false;
-                QueueAtsSound(config.SoundButtonRelease);
+                if (keySwitchOn) QueueAtsSound(config.SoundButtonRelease);
             }
         }
 
@@ -555,11 +559,11 @@ namespace Urbalis888.VehicleExample
             previousAutoRight = autoRight;
 
             bool autoCloseLeft = VehicleInterface.AutomaticDoorCloseLeft;
-            if (autoCloseLeft && !previousAutoCloseLeft) CloseDoor(DoorSide.Left);
+            if (autoCloseLeft && !previousAutoCloseLeft) CloseDoor(DoorSide.Left, true);
             previousAutoCloseLeft = autoCloseLeft;
 
             bool autoCloseRight = VehicleInterface.AutomaticDoorCloseRight;
-            if (autoCloseRight && !previousAutoCloseRight) CloseDoor(DoorSide.Right);
+            if (autoCloseRight && !previousAutoCloseRight) CloseDoor(DoorSide.Right, true);
             previousAutoCloseRight = autoCloseRight;
         }
 
@@ -576,6 +580,11 @@ namespace Urbalis888.VehicleExample
 
             if (!automatic)
             {
+                if (!keySwitchOn)
+                {
+                    Log($"拒绝开门: 驾驶室未激活, side={(int)side}");
+                    return;
+                }
                 bool enable = side == DoorSide.Left
                     ? VehicleInterface.DoorEnableLeft
                     : VehicleInterface.DoorEnableRight;
@@ -590,9 +599,14 @@ namespace Urbalis888.VehicleExample
             Log($"开门: side={(int)side}, auto={automatic}, enable={VehicleInterface.DoorEnableLeft}/{VehicleInterface.DoorEnableRight}, bypass={VehicleInterface.DoorEnableBypass}");
         }
 
-        private void CloseDoor(DoorSide side)
+        private void CloseDoor(DoorSide side, bool automatic = false)
         {
             if (conductor == null || BveHacker.Scenario == null) return;
+            if (!automatic && !keySwitchOn)
+            {
+                Log($"拒绝关门: 驾驶室未激活, side={(int)side}");
+                return;
+            }
             conductor.CloseDoors(side);
             Log($"关门: side={(int)side}");
         }
