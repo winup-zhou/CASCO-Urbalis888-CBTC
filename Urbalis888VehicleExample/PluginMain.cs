@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Windows.Forms;
 
@@ -60,6 +61,7 @@ namespace Urbalis888.VehicleExample
 
             BveHacker.ScenarioCreated += OnScenarioCreated;
             BveHacker.ScenarioClosed += OnScenarioClosed;
+            AppDomain.CurrentDomain.FirstChanceException += OnFirstChanceException;
             if (BveHacker.MainFormSource != null)
             {
                 BveHacker.MainFormSource.KeyDown += OnKeyDown;
@@ -80,6 +82,7 @@ namespace Urbalis888.VehicleExample
         {
             BveHacker.ScenarioCreated -= OnScenarioCreated;
             BveHacker.ScenarioClosed -= OnScenarioClosed;
+            AppDomain.CurrentDomain.FirstChanceException -= OnFirstChanceException;
             if (BveHacker.MainFormSource != null)
             {
                 BveHacker.MainFormSource.KeyDown -= OnKeyDown;
@@ -509,6 +512,15 @@ namespace Urbalis888.VehicleExample
             {
                 // 示例插件只记录日志，不因日志失败影响运行
             }
+        }
+
+        private void OnFirstChanceException(object sender, FirstChanceExceptionEventArgs e)
+        {
+            var exception = e.Exception;
+            if (exception == null) return;
+            if (!(exception is ArgumentOutOfRangeException)
+                && !(exception is IndexOutOfRangeException)) return;
+            Log("FirstChance: " + exception);
         }
     }
 }
