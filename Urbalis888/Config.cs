@@ -48,6 +48,8 @@ namespace Urbalis888 {
         /// <summary>ATC 初始化测试从“进行中”到“成功”的最短等待秒数。</summary>
         public static double AtcInitSeconds = 5;
         public static double DoorEnableWindow = 1;
+        /// <summary>车门打开后至少等待该秒数，才允许请求关门或显示关门请求图标（最小 5 秒）。</summary>
+        public static double DoorCloseRequestDelaySeconds = 5;
 
         public static double RMSpeed = 25;
 
@@ -221,6 +223,8 @@ namespace Urbalis888 {
             dict.Cfg("operation.bmselecttimeout", ref BMSelectTimeout);
             dict.Cfg("operation.atcinitseconds", ref AtcInitSeconds);
             if (AtcInitSeconds < 0) AtcInitSeconds = 0;
+            dict.Cfg("operation.doorcloserequestdelay", ref DoorCloseRequestDelaySeconds);
+            if (DoorCloseRequestDelaySeconds < 5) DoorCloseRequestDelaySeconds = 5;
             dict.Cfg("safety.doorenablewindow", ref DoorEnableWindow);
 
             dict.Cfg("operation.rmspeed", ref RMSpeed);

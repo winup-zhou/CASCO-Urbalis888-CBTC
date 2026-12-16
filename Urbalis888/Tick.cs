@@ -647,8 +647,12 @@ namespace Urbalis888 {
                                             && UrbalisState.IdentityAvailable;
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
                                  && !StationManager.NextStation.Pass;
-            var closeRequestActive = StationManager.NextStation.CloseRequestTime > 0
-                && TimeOfDay.IsAtOrAfter(time, StationManager.NextStation.CloseRequestTime);
+            // 开门后至少等待配置时长（默认且最小 5 秒），才允许发出关门请求/显示请求关门图标。
+            var closeRequestActive = doorOpen
+                && StationManager.NextStation.CloseRequestTime > 0
+                && TimeOfDay.IsAtOrAfter(time, StationManager.NextStation.CloseRequestTime)
+                && TimeOfDay.ElapsedMs(doorOpenTime, time)
+                    >= Config.DoorCloseRequestDelaySeconds * 1000;
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
             // BM 模式下没有扣车概念。
             var holdIndication = signalMode == OperationLevel.CBTC && mapPlugin?.TrainHold == true;
