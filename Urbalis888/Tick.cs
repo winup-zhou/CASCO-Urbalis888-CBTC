@@ -197,7 +197,6 @@ namespace Urbalis888 {
             }
             if (UrbalisState.CabActive && !atoInitTestTriggered)
             {
-                Messages.Clear();
                 AddInfoMessage(stateTime, 12);
                 Log("ATC 初始化测试开始");
                 PluginLog.Write("ATC 初始化测试开始");
@@ -1236,7 +1235,8 @@ namespace Urbalis888 {
                 UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
             }
             else if (!cmAmBaseAvailable
-                     && (signalMode == OperationLevel.IXL || !UrbalisState.TrainScreeningDone))
+                     && (signalMode == OperationLevel.IXL || UrbalisState.RMRMode
+                         || !UrbalisState.TrainScreeningDone))
             {
                 // RM-IXL 不受该规则限制；BM/CBTC 已完成识别后，即使移动授权暂时失效
                 // 也不再把正常定位状态显示成未就绪定位图标（例如 BM 主应答器后的授权边界）。

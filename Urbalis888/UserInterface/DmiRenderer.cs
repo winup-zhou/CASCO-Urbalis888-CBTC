@@ -698,8 +698,10 @@ namespace Urbalis888.Display
             // M1：AM > CM > RMF/RMR/RM2 > ATC切除 > 其它
             var modeFrame = UrbalisState.RMRMode ? (int)DrivingMode.RM : (int)UrbalisState.Driving;
             if (modeFrame < 0 || modeFrame > 3) modeFrame = 3;
-            // M2：显示当前控制级别；RM 只是驾驶模式，不再用来推断 IXL
-            var levelFrame = UrbalisState.Level == OperationLevel.BM
+            // M2：显示当前控制级别；RMR（限制人工后退）按 IXL 显示。
+            var levelFrame = UrbalisState.RMRMode
+                ? (int)OperationLevel.IXL
+                : UrbalisState.Level == OperationLevel.BM
                 ? (int)OperationLevel.BM
                 : UrbalisState.Level == OperationLevel.CBTC
                     ? (int)OperationLevel.CBTC
