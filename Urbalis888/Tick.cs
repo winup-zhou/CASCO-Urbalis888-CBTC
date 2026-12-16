@@ -1215,11 +1215,16 @@ namespace Urbalis888 {
 
             // M10：定位图标只在尚未形成 CM/AM 基础条件时显示；
             // 已定位且已经筛选、下发移动授权后，不因初始化测试/成功提示而重新显示。
-            if (UrbalisState.OffMode)
+            if (!localised)
             {
+                UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
+            }
+            else if (UrbalisState.OffMode)
+            {
+                // OFF 下已定位后不再显示定位信息；未定位时仍保留未定位提示。
                 UrbalisState.SpecialState = SpecialStateKind.Normal;
             }
-            else if (!localised || deviceCapability == DeviceCapability.None)
+            else if (deviceCapability == DeviceCapability.None)
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
             }
