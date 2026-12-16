@@ -137,6 +137,46 @@ namespace Urbalis888.Map
             }
             return string.Empty;
         }
+        /// <summary>
+        /// 从指定车站沿 nextStationId 查找下一停靠站；CBTC 下跳过有效跳停车站。
+        /// includeCurrent 为 true 时，若当前站本身是停靠站则返回当前站，
+        /// 否则返回当前站之后的下一停靠站。
+        /// </summary>
+        public int GetNextStopStationId(int stationId, bool includeCurrent)
+        {
+            var stations = WaysideSettings.Stations;
+            if (stations.Count == 0 || stationId <= 0) return 0;
+
+            WaysideStation current = null;
+            foreach (var station in stations)
+            {
+                if (station.Id == stationId)
+                {
+                    current = station;
+                    break;
+                }
+            }
+            if (current == null) return 0;
+            if (includeCurrent && !IsStationPass(current)) return current.Id;
+
+            var nextId = current.NextStationId;
+            for (var guard = 0; guard <= stations.Count && nextId > 0; guard++)
+            {
+                WaysideStation next = null;
+                foreach (var station in stations)
+                {
+                    if (station.Id == nextId)
+                    {
+                        next = station;
+                        break;
+                    }
+                }
+                if (next == null) return 0;
+                if (!IsStationPass(next)) return next.Id;
+                nextId = next.NextStationId;
+            }
+            return 0;
+        }
         public IReadOnlyList<WaysideSpeedLimit> WaysideSpeedLimits => WaysideSettings.SpeedLimits;
         /// <summary>JSON 中配置的场景日期；未配置时为 MinValue。</summary>
         public DateTime ScenarioDate => WaysideSettings.ScenarioDate;

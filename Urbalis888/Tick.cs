@@ -195,7 +195,7 @@ namespace Urbalis888 {
                 atoInitSuccessShown = false;
                 atoInitTestStartTime = 0;
             }
-            if (UrbalisState.CabActive && !UrbalisState.OffMode && !atoInitTestTriggered)
+            if (UrbalisState.CabActive && !atoInitTestTriggered)
             {
                 Messages.Clear();
                 AddInfoMessage(stateTime, 12);
@@ -1275,7 +1275,14 @@ namespace Urbalis888 {
                 ebCauseActive = true;
             }
 
-            if ((StationManager.Arrived&&doorOpen) || state.Location > StationManager.NextStation.StopPosition + Config.StationEndDistance)
+            if (mapPlugin != null && mapPlugin.HasWaysideStation && mapPlugin.WaysideStationId > 0)
+            {
+                // “下一站”显示下一停靠站：车站更新时跳过有效跳停车站，避免显示已通过或跳停站。
+                bool includeCurrent = !(StationManager.Stopped || StationManager.Arrived);
+                nowNextStationNumber = mapPlugin.GetNextStopStationId(
+                    mapPlugin.WaysideStationId, includeCurrent);
+            }
+            else if ((StationManager.Arrived&&doorOpen) || state.Location > StationManager.NextStation.StopPosition + Config.StationEndDistance)
             {
                 nowNextStationNumber = StationManager.NextStation.NextstationNumber;
             }
