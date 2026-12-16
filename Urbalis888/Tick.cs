@@ -602,13 +602,14 @@ namespace Urbalis888 {
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
             // BM 模式下没有扣车概念。
             var holdIndication = signalMode == OperationLevel.CBTC && mapPlugin?.TrainHold == true;
+            var automaticDoorCloseMode = signalMode == OperationLevel.CBTC && doorMode == DoorMode.AA;
             if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy
                 && !UrbalisState.CommunicationBm) {
                 if (state.Speed == 0 && atStopPosition) {
                     // M6 优先级（从上到下）：请求关门 > 允许发车 > 扣车/等待 > 其它
                     if (doorOpen && closeRequestActive && StationManager.Arrived) {
-                        // AA 模式不显示请求关门图标，直接向车辆侧请求关门。
-                        UrbalisState.DepartureIndication = doorMode == DoorMode.AA
+                        // CBTC 的 AA 模式不显示请求关门图标，直接向车辆侧请求关门。
+                        UrbalisState.DepartureIndication = automaticDoorCloseMode
                             ? DepartureIndicationState.None
                             : DepartureIndicationState.CloseRequest;
                     } else if (StationManager.NextStation.DepartureTime > 0
@@ -1002,13 +1003,15 @@ namespace Urbalis888 {
                         var keyOn = VehicleInterface.KeySwitchOn;
                         VehicleInterface.DoorEnableLeft = keyOn && nextStation.OpenLeftDoors;
                         VehicleInterface.DoorEnableRight = keyOn && nextStation.OpenRightDoors;
+                        // AM/AA 自动门控仅在 CBTC 等级执行；BM 下仍显示门模式但不自动开关门。
                         if (keyOn && !VehicleInterface.DoorEnableBypass
+                            && signalMode == OperationLevel.CBTC
                             && (doorMode == DoorMode.AM || doorMode == DoorMode.AA))
                         {
                             VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
                             VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
                         }
-                        if (keyOn && doorMode == DoorMode.AA && doorOpen
+                        if (keyOn && automaticDoorCloseMode && doorOpen
                             && closeRequestActive && StationManager.Arrived)
                         {
                             VehicleInterface.AutomaticDoorCloseLeft = nextStation.OpenLeftDoors;
