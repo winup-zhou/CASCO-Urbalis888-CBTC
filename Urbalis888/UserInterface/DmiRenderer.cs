@@ -233,6 +233,18 @@ namespace Urbalis888.Display
             }
         }
 
+        private void DrawAsciiCenteredRegularTop(ID2D1DeviceContext dc, string text, float cx, float y,
+            float size, Color4 color)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            using (var layout = Device.DWriteFactory.CreateTextLayout(text, GetFormat(size, true, false), 512, size * 2))
+            {
+                var w = layout.Metrics.WidthIncludingTrailingWhitespace;
+                dc.DrawTextLayout(new System.Numerics.Vector2(cx - w / 2f, y), layout,
+                    GetBrush(dc, color));
+            }
+        }
+
         private Color4 StyleBorder(ButtonStyle style)
         {
             switch (style)
@@ -786,8 +798,8 @@ namespace Urbalis888.Display
             if (UrbalisState.ShowTargetInfo)
             {
                 // 目标速度居中显示在目标距离条（条中心 x=57.5）正上方
-                DrawTextCenter(dc, UrbalisState.TargetSpeedKmh.ToString(CultureInfo.InvariantCulture),
-                    57.5f, 90, 36, GreyText);
+                DrawAsciiCenteredRegularTop(dc, UrbalisState.TargetSpeedKmh.ToString(CultureInfo.InvariantCulture),
+                    57.5f, 90, 36, White);
                 var h = Math.Max(0, Math.Min(200, UrbalisState.TargetDistanceBar));
                 Fill(dc, 45, 368 - h, 25, h, UrbalisState.TargetDistanceColor);
             }

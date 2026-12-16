@@ -313,13 +313,12 @@ namespace Urbalis888
             BMActive && RadioAvailable && TrainScreeningDone && Localised;
 
         /// <summary>
-        /// 目标速度/距离条是否应显示：仅 CM/AM，目标在配置的距离内，
+        /// 目标速度/距离条是否应显示：仅 CM，目标在配置的距离内，
         /// 且当前速度不低于目标速度。
         /// </summary>
         public static bool ShouldShowTargetInfo(double targetDistance, double targetSpeedKmh, double speedKmh)
         {
-            if ((Driving != DrivingMode.CM && Driving != DrivingMode.AM)
-                || OffMode || RMRMode || targetDistance <= 0) return false;
+            if (Driving != DrivingMode.CM || OffMode || RMRMode || targetDistance <= 0) return false;
             if (targetDistance > Config.TargetSpeedShowDistance) return false;
             return speedKmh >= targetSpeedKmh;
         }
