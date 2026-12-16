@@ -311,8 +311,11 @@ namespace Urbalis888.Display
             if (RightDialogOpen) return;
 
             // 工号按钮（仅壳体；文字在文字层绘制）
-            DrawButtonShell(dc, DmiLayout.CrewButtonRect, ButtonStyle.Gray,
-                Urbalis888Ats.IsPressed(Urbalis888Ats.ButtonIds.Crew));
+            if (!UrbalisState.AtbEndChange)
+            {
+                DrawButtonShell(dc, DmiLayout.CrewButtonRect, ButtonStyle.Gray,
+                    Urbalis888Ats.IsPressed(Urbalis888Ats.ButtonIds.Crew));
+            }
 
             // 右下角弹出面板覆盖翻页/菜单/喇叭/亮度按钮
             if (BottomOverlayOpen) return;
@@ -681,7 +684,7 @@ namespace Urbalis888.Display
                     string.Format("{0:D2}:{1:D2}:{2:D2}", (int)depTop.TotalHours % 24, depTop.Minutes, depTop.Seconds),
                     topCol3, 39, 20, White);
             }
-            else if (!RightDialogOpen && cbtcStopPlaceholder)
+            else if (!RightDialogOpen && !UrbalisState.AtbEndChange && cbtcStopPlaceholder)
             {
                 DrawTextCenter(dc, "--:--:--", topCol3, 39, 20, White);
             }
@@ -910,7 +913,7 @@ namespace Urbalis888.Display
                 93, 565, 20, GreyText);
 
             // 司机号按钮文字
-            if (!RightDialogOpen)
+            if (!RightDialogOpen && !UrbalisState.AtbEndChange)
             {
                 var crew = Urbalis888Ats.CrewID.Count > 0
                     ? string.Concat(Urbalis888Ats.CrewID)

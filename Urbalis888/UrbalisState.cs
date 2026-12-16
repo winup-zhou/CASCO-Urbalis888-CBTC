@@ -254,6 +254,8 @@ namespace Urbalis888
         public static bool AutoTurnbackAvailable { get; set; }
         /// <summary>ATB 已激活；DMI M3 黄色常亮，ATB 按钮保持点亮。</summary>
         public static bool AtbActive { get; set; }
+        /// <summary>ATB 激活后的换端初始化阶段（2 秒 EB 显示）。</summary>
+        public static bool AtbEndChange { get; set; }
         /// <summary>站台门当前处于打开/未锁闭状态（含开/关门延迟过程）。</summary>
         public static bool PlatformDoorOpen { get; set; }
         public static Color4 TargetDistanceColor { get; set; } = new Color4(0f, 234f / 255f, 0f, 1f);
@@ -306,7 +308,8 @@ namespace Urbalis888
                        && Math.Abs(SpeedKmh) < 0.5
                        && !StationManager.Departed
                        && (Urbalis888Ats.doorOpen || StationManager.Arrived)
-                       && Urbalis888Ats.mapPlugin?.TrainHold != true;
+                       && Urbalis888Ats.mapPlugin?.TrainHold != true
+                       && !AtbEndChange;
             }
         }
 
@@ -361,6 +364,7 @@ namespace Urbalis888
             SignalOpen = false;
             AutoTurnbackAvailable = false;
             AtbActive = false;
+            AtbEndChange = false;
             PlatformDoorOpen = false;
             Location = 0;
             SpeedKmh = 0;

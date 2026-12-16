@@ -860,7 +860,7 @@ namespace Urbalis888
                 }
 
                 // T3 工号按钮（右上角）
-                else if (DmiLayout.CrewButtonRect.Contains(x, y))
+                else if (!UrbalisState.AtbEndChange && DmiLayout.CrewButtonRect.Contains(x, y))
                 {
                     MarkPressed(ButtonIds.Crew);
                     Touch = true;

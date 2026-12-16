@@ -179,6 +179,11 @@ namespace Urbalis888 {
             }
             UrbalisState.OffMode = (int)handles.ReverserPosition == 0 && !UrbalisState.AtbActive;
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
+            var atbActivationEbFlash = UrbalisState.AtbActive
+                && atbActivationEbFlashStartTime >= 0
+                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime)
+                < atbActivationEbFlashMs;
+            UrbalisState.AtbEndChange = atbActivationEbFlash;
             bool directJumpInitCompleted = jumpInitDirectCompleted;
             bool directJumpInitActive = directJumpInitCompleted || jumpInitDirectSuccessPending;
             if (directJumpInitCompleted)
@@ -870,10 +875,6 @@ namespace Urbalis888 {
                 // 驾驶员接管并离开紧急制动位后，才解除 ATB 到达后的紧急制动原因。
                 atbArrivalEmergencyBrake = false;
             }
-            var atbActivationEbFlash = UrbalisState.AtbActive
-                && atbActivationEbFlashStartTime >= 0
-                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime)
-                < atbActivationEbFlashMs;
             if (atbArrivalEmergencyBrake || atbActivationEbFlash)
             {
                 // ATB 到达虚拟站台后保持紧急制动直到驾驶员接管；ATB 刚激活换端时的
@@ -1268,6 +1269,14 @@ namespace Urbalis888 {
             // 门使能旁路开门时，Urbalis 不掌握 ATC 开门授权，M5 显示未授权开门。
             if (doorOpen && VehicleInterface.DoorEnableBypass)
                 UrbalisState.DoorRelease = DoorReleaseState.Released;
+
+            // ATB 换端初始化期间：隐藏停车窗、发车指示和发车倒计时，短暂显示未授权开门。
+            if (UrbalisState.AtbEndChange)
+            {
+                UrbalisState.StopWindow = StopWindowState.None;
+                UrbalisState.DepartureIndication = DepartureIndicationState.None;
+                UrbalisState.DoorRelease = DoorReleaseState.Released;
+            }
 
             // 未完成识别（未定位、未识别或通信无效）时，即使处于 CM-CBTC，
             // 也按 EB 干预速度 3 km/h、推荐速度 0 显示限速。
