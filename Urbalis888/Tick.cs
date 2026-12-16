@@ -35,6 +35,7 @@ namespace Urbalis888 {
         static double autoDoorOpenStopPosition = double.NaN;
         static bool autoDoorOpenHandled;
         static bool lastAutoTurnbackAvailable;
+        static bool atoInitSuccessJustShown;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
 
@@ -64,6 +65,7 @@ namespace Urbalis888 {
 
             location = state.Location;
             time = stateTime;
+            atoInitSuccessJustShown = false;
             if (!scenarioDateInitialized && mapPlugin != null)
             {
                 scenarioDate = mapPlugin.ScenarioDate;
@@ -180,6 +182,7 @@ namespace Urbalis888 {
                 Log("ATC 初始化测试完成（跳站直接完成）");
                 PluginLog.Write("ATC 初始化测试完成（跳站直接完成）");
                 atoInitSuccessShown = true;
+                atoInitSuccessJustShown = true;
             }
             if (UrbalisState.CabActive)
             {
@@ -212,6 +215,7 @@ namespace Urbalis888 {
                     Log("ATC 初始化测试完成");
                     PluginLog.Write("ATC 初始化测试完成");
                     atoInitSuccessShown = true;
+                    atoInitSuccessJustShown = true;
                 }
             }
 
@@ -561,10 +565,10 @@ namespace Urbalis888 {
                                     && localised && deviceCapability != DeviceCapability.None
                                     && hasValidMovementAuthority;
             UrbalisState.CmAmAvailable = cmAmBaseAvailable
-                                         && atoInitSuccessShown
-                                         && !HasActiveMessage(13);
-            if (atoInitSuccessShown && !HasActiveMessage(13)
-                && localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
+                                         && atoInitSuccessShown;
+            if (atoInitSuccessShown && !atoInitSuccessJustShown
+                && !modeAvailableMessageShown
+                && localised && deviceCapability != DeviceCapability.None
                 && hasValidMovementAuthority)
             {
                 if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
@@ -1619,15 +1623,6 @@ namespace Urbalis888 {
             }
             Messages.Add(new Tuple<int, int, int>(timestamp, id, 1));
             MsglastShowTime = timestamp;
-        }
-
-        private static bool HasActiveMessage(int id)
-        {
-            for (var i = 0; i < Messages.Count; i++)
-            {
-                if (Messages[i].Item2 == id && Messages[i].Item3 > 0) return true;
-            }
-            return false;
         }
 
         /// <summary>ETCS 警示状态：速度高于警告曲线进入，回落到曲线以下立即退出。</summary>
