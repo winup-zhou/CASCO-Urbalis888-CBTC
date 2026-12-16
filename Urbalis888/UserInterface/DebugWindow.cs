@@ -914,10 +914,13 @@ namespace Urbalis888
                 "ATO: " + (UrbalisState.ATOActive ? "接通" : "未接通")
                 + "   钥匙: " + (VehicleInterface.KeySwitchOn ? "开" : "关")
                 + "   门旁路: " + (VehicleInterface.DoorEnableBypass ? "开" : "关"),
-                "EB 状态: " + EbText(Urbalis888Ats.ebState),
+                "EB 状态: " + EbText(Urbalis888Ats.ebState) + "   来源: " + EbSourceText(),
+                "ATB: " + AtbStateText()
+                + "   EB瞬态 " + FmtTransient(AtbActivationEbRemainingMs())
+                + "   MA瞬态 " + FmtTransient(ActivationMaRemainingMs()),
                 "车门: " + (Urbalis888Ats.doorOpen ? "打开" : "关闭") + "   司机号: " + CrewText(),
             };
-            y = DrawInfoPanel(g, x, y, width, "主要设备状态", status, Math.Min(height * 0.20f, 145f));
+            y = DrawInfoPanel(g, x, y, width, "主要设备状态", status, Math.Min(height * 0.24f, 160f));
             if (y >= top + height - 30) return;
 
             var panelLines = new[]
@@ -938,11 +941,15 @@ namespace Urbalis888
                 var mp = Urbalis888Ats.mapPlugin;
                 zc.Add("MA 终点: " + Fmt(mp.MovementAuthority) + "m");
                 zc.Add("MA 距离: " + Fmt(mp.MovementAuthority - Urbalis888Ats.location) + "m");
-            zc.Add("识别: 头" + Mark(mp.HeadIdentified) + " 完成" + Mark(mp.TrainIdentified));
+                zc.Add("头部识别: " + Mark(mp.HeadIdentified) + "   识别完成: " + Mark(mp.TrainIdentified));
                 zc.Add("进路开放: " + (mp.RouteOpen ? "是" : "否") + "   CBTC升级: " + (mp.CanUpgradeToCBTC ? "可" : "否"));
                 zc.Add("扣车: " + (mp.TrainHold ? "是" : "否") + "   通信周期: " + MapConfig.CommunicationCycle + "ms");
                 zc.Add("升级位置: " + Fmt(mp.CanUpgradeLocation) + "m   信号显示: "
                        + (mp.CbtcSignalMode ? "CBTC" : "非CBTC"));
+                zc.Add("激活瞬态: " + (mp.ActivationTransientActive
+                    ? "剩余 " + FmtTransient(mp.ActivationTransientRemainingMs)
+                      + "  目标 " + Fmt(mp.ActivationTransientTargetLocation) + "m"
+                    : "无"));
             }
             else
             {
@@ -978,8 +985,9 @@ namespace Urbalis888
                 "ATB站: " + (st.AutoTurnback ? "是" : "否")
                 + "   ATB有效: " + (UrbalisState.AutoTurnbackAvailable ? "是" : "否")
                 + "   扣车: " + (Urbalis888Ats.mapPlugin?.TrainHold == true ? "是" : "否"),
+                "自动开门: " + Urbalis888Ats.AutoDoorOpenDebugText(),
             };
-            y = DrawInfoPanel(g, x, y, width, "站台信息", stationLines.ToArray(), Math.Min(height * 0.20f, 135f));
+            y = DrawInfoPanel(g, x, y, width, "站台信息", stationLines.ToArray(), Math.Min(height * 0.22f, 150f));
 
             // 信号机面板占据剩余高度
             var remain = Math.Max(54f, top + height - y);
@@ -1218,6 +1226,43 @@ namespace Urbalis888
                 case EbState.Automatic: return "自动触发";
                 default: return "无";
             }
+        }
+
+        private static int AtbActivationEbRemainingMs()
+        {
+            if (!UrbalisState.AtbActive || Urbalis888Ats.atbActivationEbFlashStartTime < 0)
+                return 0;
+            var elapsed = TimeOfDay.ElapsedMs(Urbalis888Ats.atbActivationEbFlashStartTime,
+                Urbalis888Ats.time);
+            return Math.Max(0, Urbalis888Ats.atbActivationEbFlashMs - elapsed);
+        }
+
+        private static double ActivationMaRemainingMs()
+        {
+            return Urbalis888Ats.mapPlugin?.ActivationTransientRemainingMs ?? 0;
+        }
+
+        private static string FmtTransient(double ms)
+        {
+            return ms > 0 ? ms.ToString("F0") + "ms" : "--";
+        }
+
+        private static string EbSourceText()
+        {
+            var arrival = Urbalis888Ats.atbArrivalEmergencyBrake;
+            var activation = AtbActivationEbRemainingMs() > 0;
+            if (arrival && activation) return "ATB到达+激活瞬态";
+            if (arrival) return "ATB到达";
+            if (activation) return "ATB激活瞬态";
+            if (Urbalis888Ats.driverEbRequested) return "司机";
+            if (Urbalis888Ats.ebState != EbState.None) return "ATP";
+            return "无";
+        }
+
+        private static string AtbStateText()
+        {
+            if (!UrbalisState.AtbActive) return "未激活";
+            return Urbalis888Ats.atbCompletedStandby ? "到达完成" : "激活运行";
         }
 
         private static string StationTypeText(int type)

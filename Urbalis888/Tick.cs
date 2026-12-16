@@ -12,6 +12,16 @@ namespace Urbalis888 {
         internal static SpeedLimit nextLimit;
 
         public static SpeedLimit movementEndpoint = SpeedLimit.inf;
+        public static bool driverEbRequested;
+
+        public static string AutoDoorOpenDebugText()
+        {
+            if (autoDoorOpenHandled) return "本停站已处理";
+            if (autoDoorOpenZeroSpeedSince < 0) return "未等待";
+            var elapsed = TimeOfDay.ElapsedMs(autoDoorOpenZeroSpeedSince, time);
+            var remaining = Math.Max(0, Config.AutoDoorOpenDelayMs - elapsed);
+            return $"等待 {remaining:F0}ms";
+        }
 
         private const int speedMultiplier = 1;
 
@@ -136,6 +146,7 @@ namespace Urbalis888 {
                 ConstantSpeedMode = ConstantSpeedMode.Continue,
             };
             var driverEmergencyBrake = handles.BrakeNotch == vehicleSpec.BrakeNotches + 1;
+            driverEbRequested = driverEmergencyBrake;
             var ebCauseActive = false;
 
             // 掰到后退位即进入 RMR（限制人工后退）模式
@@ -278,7 +289,13 @@ namespace Urbalis888 {
                     waysideInitialLevelApplied = true;
                 }
 
-                if (mapPlugin.HasWaysideStation)
+                // 列车已驶过停车点后，地图在切到下一站前可能仍短暂报告旧车站；
+                // 此时不要重新写回 StationManager，否则会在每个通信周期重复记录“已出站”。
+                var waysideStopPassed = mapPlugin.WaysideStationStopPosition > -Config.LessInf
+                                        && mapPlugin.WaysideStationStopPosition < Config.LessInf
+                                        && location > mapPlugin.WaysideStationStopPosition
+                                            + Config.StationEndDistance;
+                if (mapPlugin.HasWaysideStation && !waysideStopPassed)
                 {
                     var effectivePass = mapPlugin.NextStaPass
                                         && signalMode == OperationLevel.CBTC
@@ -862,7 +879,8 @@ namespace Urbalis888 {
             }
             var atbActivationEbFlash = UrbalisState.AtbActive
                 && atbActivationEbFlashStartTime >= 0
-                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime) < 1000;
+                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime)
+                < atbActivationEbFlashMs;
             if (atbArrivalEmergencyBrake || atbActivationEbFlash)
             {
                 // ATB 到达虚拟站台后保持紧急制动直到驾驶员接管；ATB 刚激活的
@@ -871,7 +889,9 @@ namespace Urbalis888 {
                 ebCauseActive = true;
                 ebSpeed = 0;
                 forceHideTargetInfo = true;
-                UrbalisState.EbLevel = EbLevelState.Intervention;
+                // ATB 到达后的 EB 不显示红针/红方块；只有激活瞬态才显示。
+                UrbalisState.EbLevel = atbActivationEbFlash
+                    ? EbLevelState.Intervention : EbLevelState.None;
                 UrbalisState.EbState = 0;
                 recommendSpeed_on_dmi = 0;
                 recommendSpeed = -10;

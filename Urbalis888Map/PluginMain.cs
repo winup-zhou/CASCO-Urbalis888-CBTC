@@ -106,6 +106,20 @@ namespace Urbalis888.Map
                              + $"MA cap={activationTransientSignalLocation:F1}, 2000ms");
             }
         }
+        /// <summary>当前是否处于车辆激活后的 2 秒移动授权回撤瞬态。</summary>
+        public bool ActivationTransientActive => IsActivationTransientActive;
+        /// <summary>激活瞬态剩余时间（毫秒），0 表示未处于瞬态。</summary>
+        public double ActivationTransientRemainingMs
+        {
+            get
+            {
+                if (!IsActivationTransientActive) return 0;
+                var elapsed = TimeOfDay.ElapsedMs((int)activationTransientStartTime,
+                    (int)CurrentTime.TotalMilliseconds);
+                return Math.Max(0, 2000 - elapsed);
+            }
+        }
+        public double ActivationTransientTargetLocation => activationTransientSignalLocation;
         private double FindActivationTarget()
         {
             if (WaysideStationId > 0

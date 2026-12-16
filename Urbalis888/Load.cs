@@ -106,6 +106,7 @@ namespace Urbalis888
         private static int lastTimeOfDayForDate = -1;
         internal static bool atbCompletedStandby;
         internal static bool atbArrivalEmergencyBrake;
+        internal const int atbActivationEbFlashMs = 1000;
         internal static int atbActivationEbFlashStartTime = -1;
         private static bool suppressNextCabActivationTransient;
         private static readonly List<int> pendingAtsSounds = new List<int>();
@@ -416,6 +417,7 @@ namespace Urbalis888
             atbArrivalEmergencyBrake = false;
             atbActivationEbFlashStartTime = -1;
             suppressNextCabActivationTransient = VehicleInterface.KeySwitchOn;
+            driverEbRequested = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
 
@@ -543,6 +545,7 @@ namespace Urbalis888
             atbArrivalEmergencyBrake = false;
             atbActivationEbFlashStartTime = -1;
             suppressNextCabActivationTransient = VehicleInterface.KeySwitchOn;
+            driverEbRequested = false;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
         autoDoorOpenZeroSpeedSince = -1;
