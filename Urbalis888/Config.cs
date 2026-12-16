@@ -36,6 +36,8 @@ namespace Urbalis888 {
         public static double RMRSpeed = 5;
         /// <summary>BM 选择框自动关闭的超时时间（秒，0 表示不超时）。</summary>
         public static double BMSelectTimeout = 10;
+        /// <summary>ATC 初始化测试从“进行中”到“成功”的最短等待秒数。</summary>
+        public static double AtcInitSeconds = 5;
         public static double DoorEnableWindow = 1;
 
         public static double RMSpeed = 25;
@@ -185,6 +187,8 @@ namespace Urbalis888 {
             dict.Cfg("operation.reversestepdistance", ref ReverseStepDistance);
             dict.Cfg("operation.rmrspeed", ref RMRSpeed);
             dict.Cfg("operation.bmselecttimeout", ref BMSelectTimeout);
+            dict.Cfg("operation.atcinitseconds", ref AtcInitSeconds);
+            if (AtcInitSeconds < 0) AtcInitSeconds = 0;
             dict.Cfg("safety.doorenablewindow", ref DoorEnableWindow);
 
             dict.Cfg("operation.rmspeed", ref RMSpeed);

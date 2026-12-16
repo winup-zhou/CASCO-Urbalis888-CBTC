@@ -30,6 +30,8 @@ namespace Urbalis888 {
         static double ebMeasuredAccel;
         static bool wheelSlipModerate;
         static bool atoInitTestTriggered;
+        static bool atoInitSuccessShown;
+        static int atoInitTestStartTime;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
 
@@ -118,8 +120,19 @@ namespace Urbalis888 {
             {
                 Messages.Clear();
                 Messages.Add(new Tuple<int, int, int>(stateTime, 12, 0));
-                Messages.Add(new Tuple<int, int, int>(stateTime, 13, 0));
+                atoInitTestStartTime = stateTime;
+                atoInitSuccessShown = false;
                 atoInitTestTriggered = true;
+            }
+            if (atoInitTestTriggered && !atoInitSuccessShown)
+            {
+                int delayMs = (int)Math.Round(Config.AtcInitSeconds * 1000);
+                if (delayMs < 0) delayMs = 0;
+                if (time - atoInitTestStartTime >= delayMs)
+                {
+                    Messages.Add(new Tuple<int, int, int>(stateTime, 13, 0));
+                    atoInitSuccessShown = true;
+                }
             }
 
             double ebSpeed = 0, recommendSpeed = 0, targetSpeed = 0, targetDistance = 0;

@@ -32,6 +32,7 @@ namespace Urbalis888.Display
         private readonly Dictionary<string, IDWriteTextFormat> Formats = new Dictionary<string, IDWriteTextFormat>();
         private readonly Random standbyRandom = new Random();
         private bool standbyPositionSet;
+        private int standbyPositionTime;
         private float standbyX;
         private float standbyY;
         private bool disposed;
@@ -53,23 +54,28 @@ namespace Urbalis888.Display
                            * System.Numerics.Matrix3x2.CreateTranslation(offsetX, offsetY);
             try
             {
-                if (Urbalis888Ats.IsCabScreenStandby())
+                bool standby = Urbalis888Ats.IsCabScreenStandby();
+                if (standby)
                 {
-                    if (!standbyPositionSet)
+                    int now = Urbalis888Ats.time;
+                    if (!standbyPositionSet || now < standbyPositionTime
+                        || now - standbyPositionTime >= 5000)
                     {
-                        standbyX = standbyRandom.Next(40, 520);
-                        standbyY = standbyRandom.Next(40, 540);
+                        standbyX = standbyRandom.Next(40, 560);
+                        standbyY = standbyRandom.Next(40, 550);
+                        standbyPositionTime = now;
                         standbyPositionSet = true;
                     }
                     DrawCabStandby(dc);
-                    return;
                 }
-                standbyPositionSet = false;
-
-                DrawDial(dc);
-                DrawStaticIcons(dc);
-                DrawTextLayer(dc, state);
-                DrawDialogs(dc);
+                else
+                {
+                    standbyPositionSet = false;
+                    DrawDial(dc);
+                    DrawStaticIcons(dc);
+                    DrawTextLayer(dc, state);
+                    DrawDialogs(dc);
+                }
                 // 亮度百分比 10%~100% 直接对应 BVE 原始亮度 10%~100%
                 var actualBrightness = Math.Max(10f, Math.Min(100f, UrbalisState.Brightness));
                 if (actualBrightness < 100f)
@@ -77,7 +83,7 @@ namespace Urbalis888.Display
                     var alpha = (100f - actualBrightness) / 100f * 0.85f;
                     Fill(dc, 0, 0, LayoutWidth, LayoutHeight, new Color4(0f, 0f, 0f, alpha));
                 }
-                DrawDebugCrosshair(dc);
+                if (!standby) DrawDebugCrosshair(dc);
             }
             finally
             {
@@ -87,13 +93,12 @@ namespace Urbalis888.Display
 
         private void DrawCabStandby(ID2D1DeviceContext dc)
         {
-            Fill(dc, 0, 0, LayoutWidth, LayoutHeight, new Color4(0f, 0f, 0f, 1f));
             var version = typeof(DmiRenderer).Assembly.GetName().Version;
             var versionText = string.IsNullOrWhiteSpace(Config.SoftwareVersion)
                 ? (version == null ? "0.0.0.0" : version.ToString())
                 : Config.SoftwareVersion;
             var text = "软件版本 " + versionText;
-            DrawText(dc, text, standbyX, standbyY, 24, new Color4(1f, 0.5f, 0f, 1f));
+            DrawText(dc, text, standbyX, standbyY, 18, new Color4(1f, 0.5f, 0f, 1f));
         }
 
         /// <summary>调试准星：画出鼠标命中的纹理坐标，用于验证透视/命中是否准确。</summary>

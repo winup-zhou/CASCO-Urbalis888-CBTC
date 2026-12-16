@@ -486,6 +486,8 @@ namespace Urbalis888
             tractionInterlock = false;
             waysideInitialLevelApplied = false;
             atoInitTestTriggered = false;
+            atoInitSuccessShown = false;
+            atoInitTestStartTime = 0;
             cabOffScreenWakeUntil = 0;
             atoEngaged = false;
             atoWasMoving = false;

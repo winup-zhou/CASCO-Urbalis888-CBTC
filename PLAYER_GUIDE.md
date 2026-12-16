@@ -145,8 +145,9 @@ doormode = C1
 
 驾驶室与显示：
 
-- 车辆侧插件报告驾驶室未激活（钥匙关闭）时，DMI 只显示随机位置的橙色
-  `软件版本 XXX`；点按 DMI 后显示正常 OFF 页面 `caboffwakeseconds` 秒，随后恢复只显示版本。
+- 车辆侧插件报告驾驶室未激活（钥匙关闭）时，DMI 只显示橙色 `软件版本 XXX`；
+  字体大小与日志区一致，位置每 5 秒在屏幕内随机移动，底色与 DMI 原始底色相同并受亮度控制。
+  点按 DMI 后显示正常 OFF 页面 `caboffwakeseconds` 秒，随后恢复只显示版本。
 - C5 司机室激活图标上三角表示当前司机室、下三角表示尾端；白色为未激活、绿色为激活、
   红色为 ATC 旁路。当前只使用“均未激活”（白/白）和“本端激活”（绿/白）两种状态。
 - ATC 初始化测试只在首次离开 OFF 模式（换向手柄离开中立位）时触发一次。
@@ -357,6 +358,7 @@ rmspeed = 25
 rmrspeed = 5
 reversestepdistance = 5
 bmselecttimeout = 10
+atcinitseconds = 5
 acceleration = 0:3.3
 
 [safety]
@@ -400,6 +402,7 @@ cbtc = 28
 - DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
 - `caboffwakeseconds` 是驾驶室未激活时点按 DMI 后显示正常 OFF 页面的秒数；
 - `softwareversion` 是驾驶室未激活时橙色“软件版本 XXX”中的 XXX，留空则使用程序集版本；
+- `atcinitseconds` 是 ATC 初始化测试从“进行中”到显示“成功”的最短等待秒数；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
 - 站名直接来自线路 `UrbalisWayside.json` 的 `stations[].name`，不在车辆 INI 中覆盖；
   提示文本使用内置文本，暂不开放修改。
