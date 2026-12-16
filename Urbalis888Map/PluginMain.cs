@@ -43,7 +43,18 @@ namespace Urbalis888.Map
 
         // ── WCU → OBCU 输出 ─────────────────────────────────────────────
         /// <summary>CBTC 移动授权终点（绝对距离程 [m]），已包含安全余量。</summary>
-        public double MovementAuthority { get; private set; } = MapConfig.LessInf;
+        public double MovementAuthority
+        {
+            get
+            {
+                var ma = movementAuthorityBase;
+                if ((IsActivationTransientActive || cabDeactivatedRetracted)
+                    && !double.IsNaN(activationTransientSignalLocation))
+                    ma = Math.Min(ma, activationTransientSignalLocation);
+                return ma;
+            }
+            private set => movementAuthorityBase = value;
+        }
         /// <summary>卫星识别/CBTC 升级位置阈值（类似 TGMT WCU 的 CanCTCUpgradeLocation）。</summary>
         public double CanUpgradeLocation { get; private set; } = -MapConfig.LessInf;
         /// <summary>轨旁是否已完成玩家列车识别识别。</summary>
@@ -81,6 +92,54 @@ namespace Urbalis888.Map
                 return signal != null ? signal.Location : MapConfig.LessInf;
             }
         }
+        /// <summary>
+        /// 车辆激活后短暂回撤移动授权并点亮前方信号机，用于复刻现实中的
+        /// 激活瞬态：前 2 秒授权回撤到前方信号机，随后恢复。
+        /// </summary>
+        public void NotifyCabActivated(int timeMs)
+        {
+            cabDeactivatedRetracted = false;
+            activationTransientStartTime = timeMs;
+            activationTransientSignalLocation = FindActivationTarget();
+            if (!double.IsNaN(activationTransientSignalLocation))
+            {
+                MapLog.Write($"Activation: signal={activationTransientSignalLocation:F1}, "
+                             + $"MA cap={activationTransientSignalLocation:F1}, 2000ms");
+            }
+        }
+        /// <summary>钥匙退激活时回撤移动授权到前方信号机；再次激活后 2 秒恢复。</summary>
+        public void NotifyCabDeactivated()
+        {
+            cabDeactivatedRetracted = true;
+            activationTransientStartTime = -1;
+            activationTransientSignalLocation = FindActivationTarget();
+            if (!double.IsNaN(activationTransientSignalLocation))
+            {
+                MapLog.Write($"Deactivation: MA cap={activationTransientSignalLocation:F1}");
+            }
+        }
+        /// <summary>ATB 激活后需要正常移动授权，取消退激活造成的回撤。</summary>
+        public void ClearCabDeactivationRetraction()
+        {
+            cabDeactivatedRetracted = false;
+            activationTransientStartTime = -1;
+            activationTransientSignalLocation = double.NaN;
+        }
+        private double FindActivationTarget()
+        {
+            if (WaysideStationId > 0
+                && WaysideStationDepartureSignalLocation > SelfTrainLocation + 0.01)
+            {
+                return WaysideStationDepartureSignalLocation;
+            }
+            var signal = FindNextSignalSection();
+            return signal != null ? signal.Location : double.NaN;
+        }
+        private bool IsActivationTransientActive =>
+            activationTransientStartTime >= 0
+            && !double.IsNaN(activationTransientSignalLocation)
+            && TimeOfDay.ElapsedMs((int)activationTransientStartTime,
+                (int)CurrentTime.TotalMilliseconds) < 2000;
         /// <summary>
         /// 头部识别完成条件：已定位、无线可用，下一闭塞空闲，且车头距下一闭塞起始点
         /// 小于轨旁 JSON 配置的最小列车长度。不改变已保存的识别结果。
@@ -243,6 +302,10 @@ namespace Urbalis888.Map
         private PreTrainPatch preTrainPatch;
         private readonly List<SignalPatch> signalPatches = new List<SignalPatch>();
         private double lastCommunicationTime = -1;
+        private double movementAuthorityBase = MapConfig.LessInf;
+        private double activationTransientStartTime = -1;
+        private double activationTransientSignalLocation = double.NaN;
+        private bool cabDeactivatedRetracted;
         private bool lastHeadIdentified;
         private bool lastTrainIdentified;
         private bool lastRouteOpen = true;
@@ -312,6 +375,9 @@ namespace Urbalis888.Map
                 }
 
                 MovementAuthority = MapConfig.LessInf;
+                activationTransientStartTime = -1;
+                activationTransientSignalLocation = double.NaN;
+                cabDeactivatedRetracted = false;
                 CanUpgradeLocation = -MapConfig.LessInf;
                 TrainIdentified = false;
                 HeadIdentified = false;
@@ -621,6 +687,12 @@ namespace Urbalis888.Map
         private int TransformSignal(Section section, int source)
         {
             if (section == null) return source;
+            // 车辆激活后的 2 秒瞬态：前方信号机点亮（禁止），随后恢复正常点灯方案。
+            if (IsActivationTransientActive
+                && Math.Abs(section.Location - activationTransientSignalLocation) <= 0.01)
+            {
+                return 0;
+            }
             if (!IsInCBTCTerritory(section.Location)) return source;
 
             var original = NormalizeSignalAspect(source);

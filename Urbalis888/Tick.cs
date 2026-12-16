@@ -59,6 +59,8 @@ namespace Urbalis888 {
             var state = nativeState;
             var stateTime = TimeOfDay.Normalize((int)state.Time.TotalMilliseconds);
             var previousSignalMode = UrbalisState.Level;
+            var wasCabActive = UrbalisState.CabActive;
+            var wasAtbActive = UrbalisState.AtbActive;
 
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
@@ -308,6 +310,11 @@ namespace Urbalis888 {
                 mapPlugin.CurrentTime = TimeSpan.FromMilliseconds(stateTime);
                 mapPlugin.RadioEquipped = deviceCapability == DeviceCapability.Full;
                 mapPlugin.Localised = localised;
+                if (wasCabActive != UrbalisState.CabActive)
+                {
+                    if (UrbalisState.CabActive) mapPlugin.NotifyCabActivated(stateTime);
+                    else mapPlugin.NotifyCabDeactivated();
+                }
             mapPlugin.AtStation = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.StationStartDistance;
             mapPlugin.StopAtPos = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow;
                 mapPlugin.DoorOpen = doorOpen;
@@ -844,6 +851,27 @@ namespace Urbalis888 {
             }
 
             // ATP 制动干预部分
+            if (atbArrivalEmergencyBrake
+                && VehicleInterface.KeySwitchOn
+                && !wasAtbActive && !UrbalisState.AtbActive
+                && !driverEmergencyBrake)
+            {
+                // 驾驶员接管并离开紧急制动位后，才解除 ATB 到达后的紧急制动原因。
+                atbArrivalEmergencyBrake = false;
+            }
+            if (atbArrivalEmergencyBrake)
+            {
+                // ATB 到达虚拟站台完成折返后，保持紧急制动状态直到驾驶员接管。
+                ebState = EbState.Automatic;
+                ebCauseActive = true;
+                ebSpeed = 0;
+                forceHideTargetInfo = true;
+                UrbalisState.EbLevel = EbLevelState.Intervention;
+                UrbalisState.EbState = 0;
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = -10;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            }
             if (reverseOverrunLatched)
             {
                 ebState = EbState.Automatic;

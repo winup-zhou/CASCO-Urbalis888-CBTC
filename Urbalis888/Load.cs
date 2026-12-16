@@ -105,6 +105,7 @@ namespace Urbalis888
         private static bool scenarioDateInitialized;
         private static int lastTimeOfDayForDate = -1;
         internal static bool atbCompletedStandby;
+        internal static bool atbArrivalEmergencyBrake;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
@@ -409,6 +410,7 @@ namespace Urbalis888
             autoDoorOpenHandled = false;
             lastAutoTurnbackAvailable = false;
             atbCompletedStandby = false;
+            atbArrivalEmergencyBrake = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
 
@@ -533,6 +535,7 @@ namespace Urbalis888
             cabOffScreenWakeStart = -1;
             reverseOverrunLatched = false;
             atbCompletedStandby = false;
+            atbArrivalEmergencyBrake = false;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
         lastAutoTurnbackAvailable = false;
@@ -1067,7 +1070,9 @@ namespace Urbalis888
             }
             UrbalisState.AtbActive = true;
             VehicleInterface.AtbActive = true;
+            mapPlugin?.ClearCabDeactivationRetraction();
             atbCompletedStandby = false;
+            atbArrivalEmergencyBrake = false;
             atoEngaged = false;
             atoWasMoving = false;
             driveMode = DrivingMode.AM;
@@ -1094,8 +1099,10 @@ namespace Urbalis888
             atoEngaged = false;
             atoWasMoving = false;
             atbCompletedStandby = true;
+            atbArrivalEmergencyBrake = true;
+            mapPlugin?.NotifyCabDeactivated();
             cabOffScreenWakeStart = -1;
-            Log("ATB 已到达虚拟站台，DMI 返回屏保");
+            Log("ATB 已到达虚拟站台，施加紧急制动，DMI 返回屏保");
         }
 
         // ───────────────────────────── 工具 ─────────────────────────────
