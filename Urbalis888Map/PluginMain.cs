@@ -1022,8 +1022,12 @@ namespace Urbalis888.Map
             }
 
             // 筛选未完成前不给予 CBTC 移动授权（“列车筛选完成后授予 CBTC_MA”）
-            if (!TrainScreeningDone)
+            var maTrainLength = Math.Max(SelfTrainLength, MapConfig.MinTrainLength);
+            var trainInCbtcTerritory = IsTrainInCBTCTerritory(
+                SelfTrainLocation, SelfTrainLocation - maTrainLength);
+            if (!TrainScreeningDone || !trainInCbtcTerritory)
             {
+                // CBTC 移动授权的有效性前提：列车仍在 CBTC 区域内且已完成筛选。
                 ma = Math.Min(ma, SelfTrainLocation);
             }
 

@@ -1071,7 +1071,7 @@ namespace Urbalis888 {
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
             }
-            else if (!UrbalisState.CmAmAvailable)
+            else if (!UrbalisState.CmAmAvailable || driveMode == DrivingMode.RM)
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmLocalised;
             }
