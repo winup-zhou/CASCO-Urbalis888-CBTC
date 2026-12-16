@@ -35,9 +35,6 @@ namespace Urbalis888.Map
         /// <summary>车头越过停车点多少米后，轨旁选定下一站。</summary>
         public static double StationEndDistance = 5;
 
-        /// <summary>各站出站信号机统一取 TDT（停车点）后 25m。</summary>
-        public const double DepartureSignalOffset = 25;
-
         /// <summary>CC 与 ZC 的通信周期 [ms]（移动授权/列车筛选等 ZC 输出按此周期刷新）。</summary>
         public static double CommunicationCycle = 600;
 

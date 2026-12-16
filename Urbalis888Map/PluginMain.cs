@@ -695,8 +695,10 @@ namespace Urbalis888.Map
                     && (tdtStation == null || tdtStation.Id != station.Id))
                 {
                     tdtStation = station;
-                    tdtDepartureSignalLocation =
-                        station.StopPosition + MapConfig.DepartureSignalOffset;
+                    var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
+                    tdtDepartureSignalLocation = departureSignal != null
+                        ? departureSignal.Location
+                        : station.StopPosition + Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
                     TdtVisible = true;
                     MapLog.Write($"TDT: 站台 {station.Id} 点亮，出站信号机 {tdtDepartureSignalLocation:F0}m");
                 }
@@ -930,9 +932,10 @@ namespace Urbalis888.Map
                 WaysideStationAutoTurnback = station.AutoTurnback;
                 WaysideStationHasPlatformDoors = station.HasPlatformDoors && !station.Virtual;
                 WaysideStationVirtual = station.Virtual;
-                // 各站出站信号机统一在 TDT（停车点）后 25m。
-                WaysideStationDepartureSignalLocation =
-                    station.StopPosition + MapConfig.DepartureSignalOffset;
+                var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
+                WaysideStationDepartureSignalLocation = departureSignal != null
+                    ? departureSignal.Location
+                    : station.StopPosition + Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
 
                 NextStaPass = IsStationPass(station);
                 StationLocation = station.StopPosition;
