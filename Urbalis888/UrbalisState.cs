@@ -306,8 +306,7 @@ namespace Urbalis888
                        && Math.Abs(SpeedKmh) < 0.5
                        && !StationManager.Departed
                        && (Urbalis888Ats.doorOpen || StationManager.Arrived)
-                       && Urbalis888Ats.mapPlugin?.TrainHold != true
-                       && Urbalis888Ats.mapPlugin?.AtbSignalActive != true;
+                       && Urbalis888Ats.mapPlugin?.TrainHold != true;
             }
         }
 

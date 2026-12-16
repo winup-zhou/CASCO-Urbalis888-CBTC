@@ -764,8 +764,6 @@ namespace Urbalis888 {
             } else {
                 UrbalisState.DepartureIndication = DepartureIndicationState.None;
             }
-            if (mapPlugin?.AtbSignalActive == true)
-                UrbalisState.DepartureIndication = DepartureIndicationState.None;
             if (signalMode >= OperationLevel.CBTC && state.Speed == 0) {
                 if (doorOpen) {
                     if (TimeOfDay.ElapsedMs(doorOpenTime, time) >= 1000) {
