@@ -61,6 +61,8 @@ namespace Urbalis888 {
 
             location = state.Location;
             time = stateTime;
+            // BVE 跳站时可能回退时间；避免高优先级/低优先级提示的 5 秒计时被卡住。
+            if (MsglastShowTime > stateTime) MsglastShowTime = stateTime;
             UpdateCbtcLocalization(state.Location, GetTrainLength());
 
             // 实时估算列车纵向加速度（km/h/s），用于牵引工况下的 EB 曲线小幅度下浮
@@ -1210,6 +1212,8 @@ namespace Urbalis888 {
                 }
             }
             }
+            // 只有当前最新消息仍为高优先级时才闪烁；消息被低优先级替换或已超时后必须熄灭。
+            UrbalisState.AckBlink = Messages.Count > 0 && Messages[Messages.Count - 1].Item3 == 2;
 
             if (stateTime - lastJudgeTime > 100)
             {
