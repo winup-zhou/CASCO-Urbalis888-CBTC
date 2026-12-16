@@ -133,7 +133,7 @@ bypass = -1
 
 ```ini
 [keys]
-ato_mode = dual
+ato_mode = single
 ato1 = A1
 ato2 = B1
 rm = A2
@@ -396,7 +396,7 @@ debug = false
 logfile = false
 
 [keys]
-ato_mode = dual
+ato_mode = single
 ato1 = A1
 ato2 = B1
 rm = A2
