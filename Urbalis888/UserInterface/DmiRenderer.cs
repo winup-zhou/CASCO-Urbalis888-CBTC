@@ -723,6 +723,8 @@ namespace Urbalis888.Display
                     DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
                 }
                 // 司机室激活状态图标与下方翻页按钮同中心线
+                // C5：上三角=当前司机室，下三角=尾端；白=未激活，绿=激活，红=ATC 旁路。
+                // 当前仅使用帧 0（均未激活）和帧 2（本端激活）。
                 DrawFrame(dc, "C5.png",
                     DmiLayout.UpButtonRect.X + DmiLayout.UpButtonRect.Width / 2f - 16.5f, 400, 64, 64,
                     UrbalisState.CabActive ? 2 : 0);
