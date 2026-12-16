@@ -917,7 +917,7 @@ namespace Urbalis888
                 "EB 状态: " + EbText(Urbalis888Ats.ebState) + "   来源: " + EbSourceText(),
                 "ATB: " + AtbStateText()
                 + "   EB瞬态 " + FmtTransient(AtbActivationEbRemainingMs())
-                + "   信号瞬态 " + FmtTransient(AtbSignalRemainingMs()),
+                + "   MA " + (Urbalis888Ats.mapPlugin?.AtbMaRetracted == true ? "回撤" : "--"),
                 "车门: " + (Urbalis888Ats.doorOpen ? "打开" : "关闭") + "   司机号: " + CrewText(),
             };
             y = DrawInfoPanel(g, x, y, width, "主要设备状态", status, Math.Min(height * 0.24f, 160f));
@@ -946,12 +946,13 @@ namespace Urbalis888
                 zc.Add("扣车: " + (mp.TrainHold ? "是" : "否") + "   通信周期: " + MapConfig.CommunicationCycle + "ms");
                 zc.Add("升级位置: " + Fmt(mp.CanUpgradeLocation) + "m   信号显示: "
                        + (mp.CbtcSignalMode ? "CBTC" : "非CBTC"));
-                zc.Add("ATB信号瞬态: " + (mp.AtbSignalActive
-                    ? "点亮 剩余 " + FmtTransient(mp.AtbSignalRemainingMs)
-                      + "  目标 " + Fmt(mp.AtbSignalTargetLocation) + "m"
-                    : mp.AtbSignalDelayRemainingMs > 0
-                        ? "等待 " + FmtTransient(mp.AtbSignalDelayRemainingMs)
-                        : "无"));
+                zc.Add("ATB瞬态: MA回撤 " + (mp.AtbMaRetracted ? "是" : "否")
+                    + "  信号 " + (mp.AtbSignalActive
+                        ? "点亮 剩余 " + FmtTransient(mp.AtbSignalRemainingMs)
+                          + "  目标 " + Fmt(mp.AtbSignalTargetLocation) + "m"
+                        : mp.AtbSignalDelayRemainingMs > 0
+                            ? "等待 " + FmtTransient(mp.AtbSignalDelayRemainingMs)
+                            : "无"));
             }
             else
             {
@@ -1238,11 +1239,6 @@ namespace Urbalis888
             var elapsed = TimeOfDay.ElapsedMs(Urbalis888Ats.atbActivationEbFlashStartTime,
                 Urbalis888Ats.time);
             return Math.Max(0, Urbalis888Ats.atbActivationEbFlashMs - elapsed);
-        }
-
-        private static double AtbSignalRemainingMs()
-        {
-            return Urbalis888Ats.mapPlugin?.AtbSignalRemainingMs ?? 0;
         }
 
         private static string FmtTransient(double ms)

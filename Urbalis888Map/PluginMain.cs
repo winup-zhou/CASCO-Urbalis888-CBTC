@@ -48,7 +48,7 @@ namespace Urbalis888.Map
             get
             {
                 var ma = movementAuthorityBase;
-                if (atbSignalActive)
+                if (atbMaRetracted)
                     ma = Math.Min(ma, atbSignalTargetLocation);
                 return ma;
             }
@@ -100,6 +100,7 @@ namespace Urbalis888.Map
             atbSignalStartTime = timeMs;
             atbSignalTargetLocation = FindAtbSignalTarget();
             atbSignalActive = false;
+            atbMaRetracted = !double.IsNaN(atbSignalTargetLocation);
             if (!double.IsNaN(atbSignalTargetLocation))
             {
                 MapLog.Write($"ATB signal: target={atbSignalTargetLocation:F1}, "
@@ -108,6 +109,8 @@ namespace Urbalis888.Map
         }
         /// <summary>当前是否处于 ATB 换端后的信号点亮/移动授权回撤窗口。</summary>
         public bool AtbSignalActive => atbSignalActive;
+        /// <summary>ATB 换端初始化开始后移动授权是否已回撤到目标信号机。</summary>
+        public bool AtbMaRetracted => atbMaRetracted;
         /// <summary>ATB 信号窗口剩余时间（毫秒），0 表示未处于点亮窗口。</summary>
         public double AtbSignalRemainingMs
         {
@@ -147,6 +150,7 @@ namespace Urbalis888.Map
             atbSignalStartTime = -1;
             atbSignalTargetLocation = double.NaN;
             atbSignalActive = false;
+            atbMaRetracted = false;
             movementAuthorityBase = MapConfig.LessInf;
             HeadIdentified = false;
             TrainIdentified = false;
@@ -157,16 +161,20 @@ namespace Urbalis888.Map
             atbSignalStartTime = -1;
             atbSignalTargetLocation = double.NaN;
             atbSignalActive = false;
+            atbMaRetracted = false;
         }
         private void UpdateAtbSignalTransient(int nowMs)
         {
             var active = false;
+            var maRetracted = false;
             if (atbSignalStartTime >= 0 && !double.IsNaN(atbSignalTargetLocation))
             {
                 var elapsed = TimeOfDay.ElapsedMs((int)atbSignalStartTime, nowMs);
                 active = elapsed >= AtbSignalDelayMs
                          && elapsed < AtbSignalDelayMs + AtbSignalLightMs;
+                maRetracted = elapsed < AtbSignalDelayMs + AtbSignalLightMs;
             }
+            atbMaRetracted = maRetracted;
             if (active != atbSignalActive)
             {
                 atbSignalActive = active;
@@ -342,6 +350,7 @@ namespace Urbalis888.Map
         private double atbSignalStartTime = -1;
         private double atbSignalTargetLocation = double.NaN;
         private bool atbSignalActive;
+        private bool atbMaRetracted;
         private bool lastHeadIdentified;
         private bool lastTrainIdentified;
         private bool lastRouteOpen = true;
@@ -414,6 +423,7 @@ namespace Urbalis888.Map
                 atbSignalStartTime = -1;
                 atbSignalTargetLocation = double.NaN;
                 atbSignalActive = false;
+                atbMaRetracted = false;
                 CanUpgradeLocation = -MapConfig.LessInf;
                 TrainIdentified = false;
                 HeadIdentified = false;
