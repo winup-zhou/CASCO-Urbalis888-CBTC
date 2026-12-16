@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 
@@ -8,6 +10,7 @@ using BveTypes.ClassWrappers;
 using BveEx.PluginHost;
 using BveEx.PluginHost.Plugins;
 using BveEx.Extensions.ConductorPatch;
+using BveEx.Extensions.Native;
 
 using Urbalis888;
 
@@ -23,6 +26,7 @@ namespace Urbalis888.VehicleExample
     {
         private readonly ExampleConfig config;
         private readonly IConductorPatchFactory conductorPatchFactory;
+        private readonly INative native;
         private readonly AssistantText assistantText;
 
         private ExampleConductor conductor;
@@ -41,11 +45,14 @@ namespace Urbalis888.VehicleExample
         private bool leftCloseKeyHeld;
         private bool rightOpenKeyHeld;
         private bool rightCloseKeyHeld;
+        private bool wasAnyDoorTargetOpen;
+        private int doorOpenStartedTimeMs = -1;
 
         public PluginMain(PluginBuilder builder) : base(builder)
         {
             config = ExampleConfig.Load();
             conductorPatchFactory = Extensions.GetExtension<IConductorPatchFactory>();
+            native = Extensions.GetExtension<INative>();
 
             BveHacker.ScenarioCreated += OnScenarioCreated;
             BveHacker.ScenarioClosed += OnScenarioClosed;
@@ -92,6 +99,8 @@ namespace Urbalis888.VehicleExample
             previousAutoRight = false;
             previousAutoCloseLeft = false;
             previousAutoCloseRight = false;
+            wasAnyDoorTargetOpen = false;
+            doorOpenStartedTimeMs = -1;
             SyncInterfaceInputs();
 
             conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor);
@@ -107,6 +116,8 @@ namespace Urbalis888.VehicleExample
             previousAutoRight = false;
             previousAutoCloseLeft = false;
             previousAutoCloseRight = false;
+            wasAnyDoorTargetOpen = false;
+            doorOpenStartedTimeMs = -1;
         }
 
         private void UnpatchConductor()
@@ -182,7 +193,93 @@ namespace Urbalis888.VehicleExample
 
             ApplyKeyInterlock();
             HandleAutomaticDoors();
+            UpdatePanelOutputs();
+            UpdateLeverText();
             UpdateAssistantText();
+        }
+
+        private void UpdatePanelOutputs()
+        {
+            if (native == null || !native.IsAvailable) return;
+            var panel = native.AtsPanelArray;
+            if (panel == null) return;
+
+            var doors = BveHacker.Scenario.Vehicle.Conductor?.Doors;
+            if (doors == null) return;
+            int now = BveHacker.Scenario.TimeManager.TimeMilliseconds;
+            bool anyDoorTargetOpen = AnyDoorTargetOpen(doors);
+            if (anyDoorTargetOpen)
+            {
+                if (!wasAnyDoorTargetOpen) doorOpenStartedTimeMs = now;
+            }
+            else
+            {
+                doorOpenStartedTimeMs = -1;
+            }
+            wasAnyDoorTargetOpen = anyDoorTargetOpen;
+
+            bool openAllowed = VehicleInterface.DoorEnableLeft
+                               || VehicleInterface.DoorEnableRight
+                               || VehicleInterface.DoorEnableBypass;
+            bool fullyOpen = anyDoorTargetOpen
+                             && doorOpenStartedTimeMs >= 0
+                             && now - doorOpenStartedTimeMs >= config.DoorOpenCompleteMs;
+            bool fullyClosed = doors.AreAllClosed;
+
+            SetPanel(panel, config.PanelDoorOpenAllowed, openAllowed);
+            SetPanel(panel, config.PanelDoorOpen, fullyOpen);
+            SetPanel(panel, config.PanelDoorClose, fullyClosed);
+        }
+
+        private static bool AnyDoorTargetOpen(DoorSet doors)
+        {
+            foreach (var side in new[] { DoorSide.Left, DoorSide.Right })
+            {
+                var sideDoors = doors.GetSide(side);
+                if (sideDoors == null) continue;
+                foreach (var door in sideDoors.CarDoors)
+                {
+                    if (door.State == DoorState.Open) return true;
+                }
+            }
+            return false;
+        }
+
+        private static void SetPanel(IList<int> panel, int index, bool active)
+        {
+            if (index < 0 || index >= panel.Count) return;
+            panel[index] = active ? 1 : 0;
+        }
+
+        private void UpdateLeverText()
+        {
+            var items = BveHacker.MainForm?.Assistants?.Items;
+            if (items == null) return;
+            var leverText = items.OfType<LeverText>().FirstOrDefault();
+            if (leverText == null) return;
+
+            var baseText = StripLeverActivation(leverText.Text ?? string.Empty);
+            var stateText = keySwitchOn ? "驾驶室已激活" : "驾驶室未激活";
+            var text = string.IsNullOrEmpty(baseText)
+                ? stateText
+                : baseText + " " + stateText;
+            if (leverText.Text != text) leverText.Text = text;
+        }
+
+        private static string StripLeverActivation(string text)
+        {
+            var labels = new[] { "驾驶室已激活", "驾驶室未激活" };
+            foreach (var label in labels)
+            {
+                foreach (var prefix in new[] { "\r\n", "\n", " " })
+                {
+                    var suffix = prefix + label;
+                    if (text.EndsWith(suffix, StringComparison.Ordinal))
+                        return text.Substring(0, text.Length - suffix.Length);
+                }
+                if (text == label) return string.Empty;
+            }
+            return text;
         }
 
         private void ApplyKeyInterlock()

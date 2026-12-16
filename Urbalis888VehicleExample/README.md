@@ -69,6 +69,12 @@ off_brake = EB
 [doors]
 initial_bypass = false
 max_open_speed_kmh = 0.5
+door_open_complete_ms = 3000
+
+[panel]
+door_open_allowed = 0
+door_open = 1
+door_close = 2
 ```
 
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
@@ -87,6 +93,13 @@ max_open_speed_kmh = 0.5
   - Urbalis 在自动开门模式（AM/AA）下给出开门触发时，示例插件自动开门；
   - AA 模式下到达请求关门时间时，Urbalis 不再显示请求关门图标，而是给出关门触发，
     示例插件自动关门。
+- 面板输出（写入 BVE 原版面板数组，索引对应车辆 `panel` 文件里的 `Subject = atsN`）：
+  - 开门允许：Urbalis 有左右门使能，或门使能旁路激活时点亮；
+  - 车门开：检测到车门开始打开后，等待 `door_open_complete_ms` 毫秒再点亮；
+    BVE 本身没有“车门完全开启”状态；
+  - 车门关：从 Conductor 的 `Doors.AreAllClosed` 判定，完全关闭才点亮；
+  - 任一索引设为 `-1` 表示不输出该面板。
+- `LeverText` 会在 BVE 原有的 N/EB 手柄文字后面追加“驾驶室已激活”或“驾驶室未激活”。
 
 ## 车掌与重开门
 

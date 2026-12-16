@@ -380,6 +380,7 @@ touch = true
 touchcursor = false
 renderinterval = 200
 caboffwakeseconds = 10
+softwareversion = 0.2.0.0
 autobrightnessmin = 10
 autobrightnessmax = 100
 defaultbrightness = 40
@@ -398,6 +399,7 @@ cbtc = 28
 - `hmiquad` 不填时 DMI 不会显示；
 - DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
 - `caboffwakeseconds` 是驾驶室未激活时点按 DMI 后显示正常 OFF 页面的秒数；
+- `softwareversion` 是驾驶室未激活时橙色“软件版本 XXX”中的 XXX，留空则使用程序集版本；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
 - 站名直接来自线路 `UrbalisWayside.json` 的 `stations[].name`，不在车辆 INI 中覆盖；
   提示文本使用内置文本，暂不开放修改。

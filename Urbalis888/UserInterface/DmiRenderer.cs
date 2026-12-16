@@ -89,7 +89,10 @@ namespace Urbalis888.Display
         {
             Fill(dc, 0, 0, LayoutWidth, LayoutHeight, new Color4(0f, 0f, 0f, 1f));
             var version = typeof(DmiRenderer).Assembly.GetName().Version;
-            var text = "软件版本 " + (version == null ? "0.0.0.0" : version.ToString());
+            var versionText = string.IsNullOrWhiteSpace(Config.SoftwareVersion)
+                ? (version == null ? "0.0.0.0" : version.ToString())
+                : Config.SoftwareVersion;
+            var text = "软件版本 " + versionText;
             DrawText(dc, text, standbyX, standbyY, 24, new Color4(1f, 0.5f, 0f, 1f));
         }
 

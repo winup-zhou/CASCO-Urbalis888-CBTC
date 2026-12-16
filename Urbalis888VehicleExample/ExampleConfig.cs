@@ -22,6 +22,11 @@ namespace Urbalis888.VehicleExample
         public bool InitialBypass = false;
         public string OffBrake = "emergency";
         public double MaxDoorOpenSpeedKmh = 0.5;
+        public int DoorOpenCompleteMs = 3000;
+
+        public int PanelDoorOpenAllowed = 0;
+        public int PanelDoorOpen = 1;
+        public int PanelDoorClose = 2;
 
         public static ExampleConfig Load()
         {
@@ -63,6 +68,11 @@ namespace Urbalis888.VehicleExample
             config.InitialKeyOn = GetBool(values, "key_switch.initial_on", config.InitialKeyOn);
             config.InitialBypass = GetBool(values, "doors.initial_bypass", config.InitialBypass);
             config.MaxDoorOpenSpeedKmh = GetDouble(values, "doors.max_open_speed_kmh", config.MaxDoorOpenSpeedKmh);
+            config.DoorOpenCompleteMs = GetInt(values, "doors.door_open_complete_ms", config.DoorOpenCompleteMs);
+            if (config.DoorOpenCompleteMs < 0) config.DoorOpenCompleteMs = 0;
+            config.PanelDoorOpenAllowed = GetInt(values, "panel.door_open_allowed", config.PanelDoorOpenAllowed);
+            config.PanelDoorOpen = GetInt(values, "panel.door_open", config.PanelDoorOpen);
+            config.PanelDoorClose = GetInt(values, "panel.door_close", config.PanelDoorClose);
             if (values.TryGetValue("key_switch.off_brake", out var offBrake))
             {
                 config.OffBrake = offBrake.Trim();
@@ -93,6 +103,12 @@ namespace Urbalis888.VehicleExample
                 System.Globalization.CultureInfo.InvariantCulture, out var parsed)
                 ? parsed
                 : fallback;
+        }
+
+        private static int GetInt(Dictionary<string, string> values, string key, int fallback)
+        {
+            if (!values.TryGetValue(key, out var raw)) return fallback;
+            return int.TryParse(raw.Trim(), out var parsed) ? parsed : fallback;
         }
     }
 }
