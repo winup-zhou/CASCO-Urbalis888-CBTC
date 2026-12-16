@@ -134,7 +134,7 @@ namespace Urbalis888 {
             if (!UrbalisState.OffMode && !atoInitTestTriggered)
             {
                 Messages.Clear();
-                Messages.Add(new Tuple<int, int, int>(stateTime, 12, 0));
+                AddInfoMessage(stateTime, 12);
                 atoInitTestStartTime = stateTime;
                 atoInitSuccessShown = false;
                 atoInitTestTriggered = true;
@@ -145,7 +145,7 @@ namespace Urbalis888 {
                 if (delayMs < 0) delayMs = 0;
                 if (time - atoInitTestStartTime >= delayMs)
                 {
-                    Messages.Add(new Tuple<int, int, int>(stateTime, 13, 0));
+                    AddInfoMessage(stateTime, 13);
                     atoInitSuccessShown = true;
                 }
             }
@@ -1418,6 +1418,21 @@ namespace Urbalis888 {
             }
             Messages.Add(new Tuple<int, int, int>(time, id, 1));
             MsglastShowTime = time;
+        }
+
+        /// <summary>
+        /// 追加普通信息。若当前末尾有高/低优先级提示，先结束该提示，
+        /// 避免新信息排在高优先级提示之后导致其永远无法按时消失。
+        /// </summary>
+        private static void AddInfoMessage(int timestamp, int id)
+        {
+            if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
+            {
+                Messages.Add(new Tuple<int, int, int>(
+                    Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                Messages.RemoveAt(Messages.Count - 2);
+            }
+            Messages.Add(new Tuple<int, int, int>(timestamp, id, 0));
         }
 
         /// <summary>ETCS 警示状态：速度高于警告曲线进入，回落到曲线以下立即退出。</summary>

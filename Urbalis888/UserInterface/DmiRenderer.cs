@@ -790,14 +790,10 @@ namespace Urbalis888.Display
             // 消息框：高优先级信息单独居中显示，其他信息隐藏；普通日志最新在最上面
             var messages = Urbalis888Ats.Messages;
             var highPriorityMessageId = 0;
-            if (messages != null)
+            if (messages != null && messages.Count > 0)
             {
-                for (var i = messages.Count - 1; i >= 0; i--)
-                {
-                    if (messages[i].Item3 < 2) continue;
-                    highPriorityMessageId = messages[i].Item2;
-                    break;
-                }
+                var lastMessage = messages[messages.Count - 1];
+                if (lastMessage.Item3 == 2) highPriorityMessageId = lastMessage.Item2;
             }
 
             if (highPriorityMessageId > 0)
