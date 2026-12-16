@@ -74,6 +74,15 @@ namespace Urbalis888.Map
         public bool CanUpgradeToBm =>
             RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
             && (HasBmMainAuthority || HasBmSignalStop || TrainIdentified);
+        /// <summary>当前列车前方下一架信号机位置；没有时返回 LessInf。</summary>
+        public double NextSignalLocation
+        {
+            get
+            {
+                var signal = FindNextSignalSection();
+                return signal != null ? signal.Location : MapConfig.LessInf;
+            }
+        }
         /// <summary>
         /// 清除头尾识别结果，并要求下一次通信周期重新进行识别。
         /// 用于从 CBTC 降级到 BM 后重新升级 CBTC 的场景。

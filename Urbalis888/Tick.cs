@@ -37,6 +37,10 @@ namespace Urbalis888 {
         static bool lastAutoTurnbackAvailable;
         /// <summary>通信 BM 丢失无线后，保留既有 BM 授权并转入点式 BM 的降级标志。</summary>
         static bool communicationBmLossFallback;
+        /// <summary>CBTC 下选择非强制 BM 后，等待通过下一信号机再重新识别头尾。</summary>
+        static bool bmReidentifyPending;
+        static bool bmReidentifyStarted;
+        static double bmReidentifySignalLocation = double.NaN;
         static bool atoInitSuccessJustShown;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
@@ -311,16 +315,43 @@ namespace Urbalis888 {
 
                 if (previousSignalMode == OperationLevel.CBTC
                     && signalMode == OperationLevel.BM
-                    && mapPlugin.TrainIdentified)
+                    && BMstatus && !BMforced
+                    && deviceCapability == DeviceCapability.Full
+                    && radioNow && !UrbalisState.RadioFailure)
                 {
-                    // CBTC 降级到 BM 后清除头尾识别，重新升级 CBTC 必须重新完成识别。
-                    mapPlugin.ResetTrainIdentification();
-                    Log("降级 BM：清除头尾识别，重新升级 CBTC 前需重新识别");
-                    PluginLog.Write("降级 BM：清除头尾识别，重新升级 CBTC 前需重新识别");
+                    // 有通信时选择非强制 BM：进入通信 BM，保留当前识别结果，
+                    // 等通过下一信号机后再重新进行头尾识别。
+                    var nextSignal = mapPlugin.NextSignalLocation;
+                    if (nextSignal > -Config.LessInf + 1 && nextSignal < Config.LessInf - 1)
+                    {
+                        bmReidentifyPending = true;
+                        bmReidentifyStarted = false;
+                        bmReidentifySignalLocation = nextSignal;
+                        Log($"选择非强制 BM：进入通信 BM，通过信号机 {nextSignal:F1} 后重新识别头尾");
+                        PluginLog.Write($"选择非强制 BM：进入通信 BM，通过信号机 {nextSignal:F1} 后重新识别头尾");
+                    }
+                }
+                if (bmReidentifyPending)
+                {
+                    if (!bmReidentifyStarted
+                        && location > bmReidentifySignalLocation + 0.01)
+                    {
+                        mapPlugin.ResetTrainIdentification();
+                        bmReidentifyStarted = true;
+                        Log($"已通过信号机 {bmReidentifySignalLocation:F1}，重新进行头尾识别");
+                        PluginLog.Write($"已通过信号机 {bmReidentifySignalLocation:F1}，重新进行头尾识别");
+                    }
+                    if (bmReidentifyStarted && mapPlugin.TrainIdentified)
+                    {
+                        bmReidentifyPending = false;
+                        bmReidentifyStarted = false;
+                        Log("通过信号机后重新完成头尾识别，可重新升级 CBTC");
+                        PluginLog.Write("通过信号机后重新完成头尾识别，可重新升级 CBTC");
+                    }
                 }
                 UrbalisState.TrainIdentified = mapPlugin.TrainIdentified;
                 if (mapPlugin.CanUpgradeToCBTC && signalMode < OperationLevel.CBTC && localised
-                    && !(BMstatus && BMforced))
+                    && !bmReidentifyPending && !(BMstatus && BMforced))
                 {
                     signalMode = OperationLevel.CBTC;
                     RMstatus = false;
