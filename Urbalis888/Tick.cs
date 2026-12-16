@@ -35,6 +35,7 @@ namespace Urbalis888 {
         static int atoInitTestStartTime;
         static double autoDoorOpenStopPosition = double.NaN;
         static bool autoDoorOpenHandled;
+        static bool lastAutoTurnbackAvailable;
         static double lastCbtcTickLocation = double.NaN;
         static readonly HashSet<int> cbtcTouchedTerritories = new HashSet<int>();
 
@@ -1046,6 +1047,14 @@ namespace Urbalis888 {
                         && (mapPlugin == null
                             || location < mapPlugin.WaysideStationDepartureSignalLocation)
                         && StationManager.NextStationSupportsAutoTurnback();
+                    if (UrbalisState.AutoTurnbackAvailable != lastAutoTurnbackAvailable)
+                    {
+                        lastAutoTurnbackAvailable = UrbalisState.AutoTurnbackAvailable;
+                        Log($"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
+                            + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
+                            + $"识别={UrbalisState.IdentityAvailable} 站台={platformOccupied} "
+                            + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1}");
+                    }
 
                     if (signalMode == OperationLevel.IXL && doorOpen && localised)
                         UrbalisState.EbState = deviceCapability != DeviceCapability.Full ? 4 : 2;
@@ -1361,8 +1370,10 @@ namespace Urbalis888 {
 
             // 紧急制动解除：不要求司机将制动手柄回到紧急制动位；
             // 原因消失且列车停稳后，解除 ATC 紧急制动并恢复显示。
-            // 车门/PSD 未关闭时原因持续存在，防止停车释放后再次移动造成循环触发。
+            // 车门/PSD 未关闭且车辆仍在移动时原因持续存在；车辆严格零速后
+            // 解除车门的紧急制动干预显示，再次移动会重新触发。
             if (localised && deviceCapability != DeviceCapability.None
+                && state.Speed != 0
                 && (doorOpen || (StationManager.NextStation.HasPlatformDoors && UrbalisState.PlatformDoorOpen)))
             {
                 ebCauseActive = true;

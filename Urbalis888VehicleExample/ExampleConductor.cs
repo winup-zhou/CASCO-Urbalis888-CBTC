@@ -9,13 +9,27 @@ using BveEx.Extensions.ConductorPatch;
 namespace Urbalis888.VehicleExample
 {
     /// <summary>
-    /// 接管车门操作的最小车掌实现。
-    /// 关门后 BVE 车掌会推进车站索引；重开门时必须判断当前位置仍属于上一站，
-    /// 必要时把车站索引退回去，避免重复跳站。
+    /// 接管车门操作的最小车掌实现，参照 CityOneman：
+    /// 以门开关状态为边沿，只在最近车站的门侧匹配时更新车站索引；
+    /// 关门后 BVE 车掌会推进车站索引，重开门时若仍在原站则把索引退回，避免重复跳站。
     /// </summary>
     internal sealed class ExampleConductor : ConductorBase
     {
+        private sealed class DoorSwitchState
+        {
+            public bool IsSwitchOn;
+            public bool IsOpened;
+        }
+
+        private static readonly DoorSide[] DoorSides = (DoorSide[])Enum.GetValues(typeof(DoorSide));
+        private readonly DoorSwitchState[] doorSwitches =
+        {
+            new DoorSwitchState(),
+            new DoorSwitchState(),
+        };
+
         private bool hasStopPositionChecked;
+        private bool IsMoving => 5 / 3.6 <= Math.Abs(Original.Location.Speed);
 
         protected override event EventHandler FixStopPositionRequested;
         protected override event EventHandler StopPositionChecked;
@@ -31,6 +45,11 @@ namespace Urbalis888.VehicleExample
         protected override MethodOverrideMode OnJumped(int stationIndex, bool isDoorClosed)
         {
             hasStopPositionChecked = false;
+            foreach (var doorSwitch in doorSwitches)
+            {
+                doorSwitch.IsSwitchOn = false;
+                doorSwitch.IsOpened = false;
+            }
 
             Original.Stations.GoToByIndex(stationIndex - 1);
             Original.Doors.SetState(DoorState.Close, DoorState.Close);
@@ -71,55 +90,76 @@ namespace Urbalis888.VehicleExample
                 }
             }
 
+            // 仅在最近车站匹配门侧时操作 BVE 车站索引，避免把下一站当成当前站开门。
+            (nextStationIndex, nextStation) = GetStation(1);
+            foreach (DoorSide side in DoorSides)
+            {
+                DoorSwitchState doorSwitch = doorSwitches[(int)side];
+                var sideDoors = Original.Doors.GetSide(side);
+                int sideNumber = ToDoorSideNumber(side);
+
+                if (doorSwitch.IsSwitchOn && !IsMoving)
+                {
+                    if (!doorSwitch.IsOpened)
+                    {
+                        if (nextStation != null
+                            && IsNearestStation(nextStationIndex)
+                            && nextStation.DoorSideNumber == sideNumber)
+                        {
+                            OpenAt(nextStation, side, !hasStopPositionChecked);
+                        }
+                        else
+                        {
+                            var (currentIndex, currentStation) = GetStation(0);
+                            if (currentStation != null
+                                && IsNearestStation(currentIndex)
+                                && currentStation.DoorSideNumber == sideNumber)
+                            {
+                                Original.Stations.GoToByIndex(currentIndex - 1);
+                                OpenAt(currentStation, side, false);
+                            }
+                            else
+                            {
+                                sideDoors.OpenDoors();
+                                DoorOpening?.Invoke(this, EventArgs.Empty);
+                            }
+                        }
+
+                        doorSwitch.IsOpened = true;
+                    }
+                }
+                else
+                {
+                    if (doorSwitch.IsOpened)
+                    {
+                        if (nextStation != null
+                            && IsNearestStation(nextStationIndex)
+                            && nextStation.DoorSideNumber == sideNumber)
+                        {
+                            sideDoors.CloseDoors(nextStation.StuckInDoorMilliseconds);
+                            DoorClosing?.Invoke(this, EventArgs.Empty);
+                        }
+                        else
+                        {
+                            sideDoors.CloseDoors(nextStation?.StuckInDoorMilliseconds ?? 0);
+                        }
+
+                        doorSwitch.IsOpened = false;
+                    }
+                }
+            }
+
             return MethodOverrideMode.SkipOriginal;
         }
 
         public void OpenDoors(DoorSide side)
         {
-            var (nextIndex, nextStation) = GetStation(1);
-            if (nextStation != null
-                && IsNearestStation(nextIndex)
-                && nextStation.DoorSideNumber == ToDoorSideNumber(side))
-            {
-                OpenAt(nextStation, side, !hasStopPositionChecked);
-                return;
-            }
-
-            // 关门后 CurrentIndex 已经推进；如果列车仍停在该站，
-            // 先把索引退回去，避免再次关门时继续跳过下一站。
-            var (currentIndex, currentStation) = GetStation(0);
-            if (currentStation != null
-                && IsNearestStation(currentIndex)
-                && currentStation.DoorSideNumber == ToDoorSideNumber(side))
-            {
-                Original.Stations.GoToByIndex(Original.Stations.CurrentIndex - 1);
-                OpenAt(currentStation, side, false);
-                return;
-            }
-
-            // 不在匹配车门侧的站位（例如门使能旁路）：仍然直接执行开门。
-            Original.Doors.GetSide(side).OpenDoors();
-            DoorOpening?.Invoke(this, EventArgs.Empty);
+            doorSwitches[(int)side].IsSwitchOn = true;
         }
 
         public void CloseDoors(DoorSide side)
         {
-            var (_, nextStation) = GetStation(1);
-            if (nextStation != null && nextStation.DoorSideNumber == ToDoorSideNumber(side))
-            {
-                if (!hasStopPositionChecked)
-                {
-                    hasStopPositionChecked = true;
-                    StopPositionChecked?.Invoke(this, EventArgs.Empty);
-                }
-
-                Original.Doors.GetSide(side).CloseDoors(nextStation.StuckInDoorMilliseconds);
-                DoorClosing?.Invoke(this, EventArgs.Empty);
-            }
-            else
-            {
-                Original.Doors.GetSide(side).CloseDoors(nextStation?.StuckInDoorMilliseconds ?? 0);
-            }
+            doorSwitches[(int)side].IsSwitchOn = false;
         }
 
         private void OpenAt(Station station, DoorSide side, bool isFirstTime)

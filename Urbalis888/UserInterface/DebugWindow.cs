@@ -972,7 +972,9 @@ namespace Urbalis888
                 "类型: " + StationTypeText(st.Stationtype) + "   跳停: " + (st.Pass ? "是" : "否"),
                 "开门方向: " + DoorSideText(st) + "   到站: " + (StationManager.Arrived ? "是" : "否") + "  停稳: " + (StationManager.Stopped ? "是" : "否"),
                 "计划发车: " + TimeText(st.DepartureTime) + "   进路开放: " + TimeText(st.RouteOpenTime),
-                "ATB: " + st.ATBtype + "   扣车: " + (Urbalis888Ats.mapPlugin?.TrainHold == true ? "是" : "否"),
+                "ATB站: " + (st.AutoTurnback ? "是" : "否")
+                + "   ATB有效: " + (UrbalisState.AutoTurnbackAvailable ? "是" : "否")
+                + "   扣车: " + (Urbalis888Ats.mapPlugin?.TrainHold == true ? "是" : "否"),
             };
             y = DrawInfoPanel(g, x, y, width, "站台信息", stationLines.ToArray(), Math.Min(height * 0.20f, 135f));
 
