@@ -225,6 +225,7 @@ namespace Urbalis888 {
             }
 
             double ebSpeed = 0, recommendSpeed = 0, targetSpeed = 0, targetDistance = 0;
+            bool forceHideTargetInfo = false;
             double warningSpeed = -1;
             // openETCS A_est1：按当前实测加速度（只取正加速度）计算 T_traction 内的
             // 速度增量 V_delta1。该速度增量作用于 EBI 曲线，而不只限于当前有牵引输出时。
@@ -909,10 +910,11 @@ namespace Urbalis888 {
                         ebCauseActive = true;
                         handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
                         recommendSpeed_on_dmi = 0;
-                        recommendSpeed = -10;
-                        ebSpeed = 0;
-                        targetSpeed = 0;
-                        targetDistance = -10;
+                    recommendSpeed = -10;
+                    ebSpeed = 0;
+                    targetSpeed = 0;
+                    targetDistance = -10;
+                    forceHideTargetInfo = true;
                     }
                     if (ebState == EbState.None)
                     {
@@ -966,6 +968,7 @@ namespace Urbalis888 {
                 recommendSpeed = -10;
                 targetSpeed = 0;
                 targetDistance = -10;
+                forceHideTargetInfo = true;
                 if (ebState == EbState.None)
                 {
                     AddEbMessage(9);
@@ -989,6 +992,7 @@ namespace Urbalis888 {
                 recommendSpeed = 0;
                 targetSpeed = 0;
                 targetDistance = -10;
+                forceHideTargetInfo = true;
                 handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
             }
 
@@ -1190,6 +1194,7 @@ namespace Urbalis888 {
                     ebSpeed = 3;
                     targetSpeed = 0;
                     targetDistance = -10;
+                    forceHideTargetInfo = true;
                 }
             }
 
@@ -1214,6 +1219,7 @@ namespace Urbalis888 {
                 ebSpeed = 3;
                 targetSpeed = 0;
                 targetDistance = -10;
+                forceHideTargetInfo = true;
             }
 
             if (doorOpen)
@@ -1223,6 +1229,7 @@ namespace Urbalis888 {
                 ebSpeed = 0;
                 targetSpeed = 0;
                 targetDistance = -10;
+                forceHideTargetInfo = true;
             }
 
             // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时等车辆严格零速后才归零。
@@ -1239,11 +1246,23 @@ namespace Urbalis888 {
                 ebSpeed = holdIndication
                     ? (state.Speed == 0 ? 0 : 3)
                     : 3;
+                forceHideTargetInfo = true;
             }
             else if (stationStopDisplay && holdIndication)
             {
                 // 扣车时无论车门是否关闭，EB 干预速度都保留到车辆严格零速后才归零。
                 ebSpeed = state.Speed == 0 ? 0 : 3;
+                forceHideTargetInfo = true;
+            }
+
+            if (forceHideTargetInfo)
+            {
+                // 开门、停站/扣车、未识别、未定位、无线丢失等强制 EB 干预速度场景，
+                // 不显示目标速度与目标距离。
+                UrbalisState.ShowTargetInfo = false;
+                UrbalisState.TargetDistanceBar = 0;
+                UrbalisState.TargetDistanceM = 0;
+                UrbalisState.TargetSpeedKmh = 0;
             }
 
             if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM)
