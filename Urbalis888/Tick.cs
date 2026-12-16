@@ -309,7 +309,6 @@ namespace Urbalis888 {
                 mapPlugin.WaysideStationDepartureTime,
                 mapPlugin.WaysideStationCloseRequestTime,
                 mapPlugin.WaysideStationNextId,
-                        mapPlugin.WaysideStationType,
                         mapPlugin.WaysideStationPlatformLength,
                         mapPlugin.WaysideStationAutoTurnback,
                         mapPlugin.WaysideStationHasPlatformDoors,
@@ -1230,6 +1229,7 @@ namespace Urbalis888 {
                         && !StationManager.Departed
                         && hasStop && !nextStation.Pass && !nextStation.Virtual
                         && currentPlatformOccupied
+                        && !doorOpen && !UrbalisState.PlatformDoorOpen
                         && mapPlugin != null
                         && mapPlugin.RouteOpen
                         && !mapPlugin.TrainHold
@@ -1242,6 +1242,7 @@ namespace Urbalis888 {
                         + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
                         + $"识别={UrbalisState.IdentityAvailable} 站台={currentPlatformOccupied} "
                         + $"进路开放={mapPlugin?.RouteOpen} 扣车={mapPlugin?.TrainHold} "
+                        + $"车门={doorOpen} 站台门={UrbalisState.PlatformDoorOpen} "
                         + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
                             + $"驾驶={UrbalisState.Driving} 驾驶室激活={UrbalisState.CabActive} OFF={UrbalisState.OffMode}";
                         Log(atbMessage);

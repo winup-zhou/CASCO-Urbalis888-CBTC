@@ -1066,6 +1066,13 @@ namespace Urbalis888
                 PluginLog.Write(message);
                 return;
             }
+            if (doorOpen || UrbalisState.PlatformDoorOpen)
+            {
+                const string message = "ATB 激活失败: 车门/站台门未关闭";
+                Log(message);
+                PluginLog.Write(message);
+                return;
+            }
             if (!UrbalisState.AutoTurnbackAvailable || signalMode != OperationLevel.CBTC)
             {
                 var message = $"ATB 激活失败: 当前不在有效 ATB 范围 (有效={UrbalisState.AutoTurnbackAvailable}, 级别={signalMode})";

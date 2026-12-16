@@ -15,7 +15,6 @@ namespace Urbalis888 {
             public int CloseRequestTime = 0;
             public int DoorOpenType = 0;
             public bool Pass = false;
-            public int Stationtype = 0;//下一站类别 0:正线车站 1:进库转换轨 2:出库转换轨 3:折返线/存车线
             public int NextstationNumber = 0;
             public int ATBtype = 0;//下一站ATB类别 0:不可用 1:不可按压但可用 2:可按压且可用
             /// <summary>站台区域长度 [m]；由轨旁设定列表下发，0 时按列车长度兜底。</summary>
@@ -62,7 +61,7 @@ namespace Urbalis888 {
 
         /// <summary>从轨旁设定列表同步下一站数据。</summary>
         public static void SetWaysideStation(int stopPosition, bool pass, int doorSide,
-            int routeOpenTime, int departureTime, int closeRequestTime, int nextStationId, int stationType,
+            int routeOpenTime, int departureTime, int closeRequestTime, int nextStationId,
             double platformLength, bool autoTurnback, bool hasPlatformDoors, bool virtualStation = false)
         {
             if (NextStation.StopPosition > -Config.LessInf && NextStation.StopPosition < Config.LessInf
@@ -82,7 +81,6 @@ namespace Urbalis888 {
             NextStation.DepartureTime = departureTime;
             NextStation.CloseRequestTime = closeRequestTime;
             NextStation.NextstationNumber = nextStationId;
-            NextStation.Stationtype = stationType;
             NextStation.PlatformLength = platformLength;
             NextStation.AutoTurnback = autoTurnback;
             NextStation.HasPlatformDoors = hasPlatformDoors;
@@ -129,68 +127,51 @@ namespace Urbalis888 {
         {
             return !NextStation.Virtual
                    && (NextStation.AutoTurnback
-                   || NextStation.ATBtype > 0
-                   || NextStation.Stationtype == 3);
+                   || NextStation.ATBtype > 0);
         }
 
         public static void Update(VehicleState state, bool doorState) {
-            if(NextStation.Stationtype == 0)
+            if (!NextStation.Pass)
             {
-                if (!NextStation.Pass)
+                if (state.Speed == 0 && state.Location > NextStation.StopPosition - Config.StationStartDistance)
                 {
-                    if (state.Speed == 0 && state.Location > NextStation.StopPosition - Config.StationStartDistance)
-                    {
-                        if (!Stopped) Urbalis888Ats.Log("已在站内停稳");
-                        Stopped = true;
-                    }
-                    if (doorState)
-                    {
-                        if (!Arrived) Urbalis888Ats.Log("已开门");
-                        Arrived = true;
-                        Departed = false;
-                    }
-                    if (Arrived && !doorState && !Departed
-                        && Math.Abs(state.Speed) > DepartureMoveThreshold)
-                    {
-                        Departed = true;
-                        Urbalis888Ats.Log("已开始发车");
-                    }
-                    if (state.Location > NextStation.StopPosition + Config.StationEndDistance)
-                    {
-                        RememberCurrentStation();
-                        NextStation = new Station();
-                        Stopped = false;
-                        Arrived = false;
-                        Departed = false;
-                        Urbalis888Ats.Log("已出站");
-                    }
+                    if (!Stopped) Urbalis888Ats.Log("已在站内停稳");
+                    Stopped = true;
                 }
-                else
+                if (doorState)
                 {
-                    if (state.Location > NextStation.StopPosition + Config.StationEndDistance)
-                    {
-                        RememberCurrentStation();
+                    if (!Arrived) Urbalis888Ats.Log("已开门");
+                    Arrived = true;
+                    Departed = false;
+                }
+                if (Arrived && !doorState && !Departed
+                    && Math.Abs(state.Speed) > DepartureMoveThreshold)
+                {
+                    Departed = true;
+                    Urbalis888Ats.Log("已开始发车");
+                }
+                if (state.Location > NextStation.StopPosition + Config.StationEndDistance)
+                {
+                    RememberCurrentStation();
                     NextStation = new Station();
                     Stopped = false;
                     Arrived = false;
                     Departed = false;
-                        Urbalis888Ats.Log("已出站");
-                    }
+                    Urbalis888Ats.Log("已出站");
                 }
             }
-            else if(NextStation.Stationtype == 1)
+            else
             {
-                //进库转换轨
                 if (state.Location > NextStation.StopPosition + Config.StationEndDistance)
                 {
-                    Urbalis888Ats.localised = false;
+                    RememberCurrentStation();
+                    NextStation = new Station();
+                    Stopped = false;
+                    Arrived = false;
+                    Departed = false;
+                    Urbalis888Ats.Log("已出站");
                 }
             }
-            else if (NextStation.Stationtype == 2)
-            {
-                //出库转换轨
-            }
-
         }
 
         public static SpeedLimit RecommendCurve()
@@ -220,21 +201,13 @@ namespace Urbalis888 {
         }
 
         public static SpeedLimit CBTCEndpoint() {
-            if (NextStation.Stationtype == 0)
+            if (TimeOfDay.IsAtOrAfter(Urbalis888Ats.time, NextStation.RouteOpenTime))
             {
-                if (TimeOfDay.IsAtOrAfter(Urbalis888Ats.time, NextStation.RouteOpenTime))
-                {
-                    return SpeedLimit.inf;
-                }
-                else
-                {
-                    return new SpeedLimit(0, NextStation.StopPosition + GetStationMotionEndpoint());
-                }
+                return SpeedLimit.inf;
             }
             else
             {
-                if (NextStation.Stationtype == 2) return new SpeedLimit(0, NextStation.StopPosition + GetStationMotionEndpoint());
-                else return SpeedLimit.inf;
+                return new SpeedLimit(0, NextStation.StopPosition + GetStationMotionEndpoint());
             }
         }
 

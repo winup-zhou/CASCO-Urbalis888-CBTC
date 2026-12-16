@@ -286,7 +286,6 @@ namespace Urbalis888.Map
         public int WaysideStationRouteOpenTime { get; private set; }
         public int WaysideStationDepartureTime { get; private set; }
         public int WaysideStationCloseRequestTime { get; private set; }
-        public int WaysideStationType { get; private set; }
         public double WaysideStationPlatformLength { get; private set; }
         public bool WaysideStationAutoTurnback { get; private set; }
         public bool WaysideStationHasPlatformDoors { get; private set; }
@@ -439,7 +438,6 @@ namespace Urbalis888.Map
                 WaysideStationRouteOpenTime = 0;
                 WaysideStationDepartureTime = 0;
                 WaysideStationCloseRequestTime = 0;
-                WaysideStationType = 0;
                 WaysideStationPlatformLength = 0;
                 WaysideStationAutoTurnback = false;
                 WaysideStationHasPlatformDoors = false;
@@ -1049,7 +1047,6 @@ namespace Urbalis888.Map
                 WaysideStationRouteOpenTime = station.RouteOpenTime;
                 WaysideStationDepartureTime = station.DepartureTime;
                 WaysideStationCloseRequestTime = station.CloseRequestTime;
-                WaysideStationType = station.StationType;
                 WaysideStationPlatformLength = station.PlatformLength;
                 WaysideStationAutoTurnback = station.AutoTurnback;
                 WaysideStationHasPlatformDoors = station.HasPlatformDoors && !station.Virtual;

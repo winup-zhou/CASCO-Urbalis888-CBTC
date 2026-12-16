@@ -53,7 +53,6 @@
       "routeOpenTime": "09:54:00",
       "departureTime": "09:55:00",
       "closeRequestTime": "09:54:50",
-      "stationType": 0,
       "platformLength": 140,
       "autoTurnback": false,
       "hasPlatformDoors": true,
@@ -119,11 +118,11 @@
     BM（无论是否有通信）和 IXL 都按正常停车站处理，BM 仍由 ATO 自动停车。
     生效的跳车站不显示停车窗、不扣车、不强制扣车信号红、不启动 TDT。
     不读取 BVE `Stations.csv` 的原始车站数据，缺失 JSON 车站数据时不使用原始 CSV 兜底。
-  - `stationType`：0 正线 / 1 进库转换轨 / 2 出库转换轨 / 3 折返/存车（原 96827）
   - `platformLength`：站台区域长度；0 时按列车长度兜底
   - `autoTurnback`：是否可自动折返（ATB）
   - `hasPlatformDoors`：是否有站台门
-  - `virtual`：虚拟车站；为 `true` 时不提供车门使能、不输出 PSD 状态，仅作为 ATB 目标停车点
+  - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能、
+    不输出 PSD 状态，仅作为 ATB 目标停车点
     ATB 场景下将当前车站的 `nextStationId` 指向下一座 `virtual=true` 的虚拟车站；虚拟车站的
     `nextStationId` 通常为 `0`，表示没有后续车站。
   - `psdOpenDelay`：车门打开后延迟多少毫秒打开 PSD（站台门）

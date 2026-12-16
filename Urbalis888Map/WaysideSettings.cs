@@ -21,7 +21,6 @@ namespace Urbalis888.Map
         public int DepartureTime;
         /// <summary>请求关门时间 [ms]（绝对时间；0 表示未配置，退回车辆侧逻辑）。</summary>
         public int CloseRequestTime;
-        public int StationType;
         public double PlatformLength;
         public bool AutoTurnback;
         public bool HasPlatformDoors;
@@ -292,7 +291,6 @@ namespace Urbalis888.Map
                             RouteOpenTime = routeOpen,
                             DepartureTime = departure,
                             CloseRequestTime = closeRequest,
-                            StationType = item.StationType ?? 0,
                             PlatformLength = item.PlatformLength ?? 0,
                             AutoTurnback = item.AutoTurnback ?? false,
                             HasPlatformDoors = item.HasPlatformDoors ?? false,
@@ -554,7 +552,6 @@ namespace Urbalis888.Map
             public string RouteOpenTime { get; set; }
             public string DepartureTime { get; set; }
             public string CloseRequestTime { get; set; }
-            public int? StationType { get; set; }
             public double? PlatformLength { get; set; }
         public bool? AutoTurnback { get; set; }
         public bool? HasPlatformDoors { get; set; }

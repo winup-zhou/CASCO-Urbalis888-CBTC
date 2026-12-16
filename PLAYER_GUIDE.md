@@ -257,7 +257,8 @@ BVE 跳站时，若初始换向器为 N 且制动手柄在紧急制动位，则�
 - ATB 仅在 **CBTC** 等级有效。
 - 列车位于支持 ATB 的车站（`autoTurnback`）站台区域、车头未越过该站出站信号机，
   且当前站进路已开放、未处于扣车时，DMI M3 图标绿色闪烁；此时 ATB 视为有效。
-- 驾驶室退激活后，如果 ATB 有效，ATB 按钮灯点亮（车辆激活时该灯不亮）。
+- 驾驶室退激活且车门/站台门全部关闭后，如果 ATB 有效，ATB 按钮灯点亮（车辆激活或车门未关闭时该灯不亮）。
+- ATB 不能在车门/站台门关闭前建立；关门并退激活后按压 ATB 按钮才会进入 ATB。
 - 按下 ATB 按钮进入 ATB：DMI 点亮，驾驶模式进入 AM，M3 图标黄色常亮，ATB 按钮灯熄灭。
 - ATB 刚激活的 1 秒内短暂显示红框、红针、红手，同时 EB 干预速度为 0；ATB 到达虚拟站台后的
   EB 只显示红手，不显示红针和红方块；两者均不触发 EB 音效，ATB 建立不受影响。
@@ -622,7 +623,6 @@ file = UrbalisWayside.json
       "routeOpenTime": "09:54:00",
       "departureTime": "09:55:00",
       "closeRequestTime": "09:54:50",
-      "stationType": 0,
       "platformLength": 140,
       "autoTurnback": false,
       "hasPlatformDoors": true,
@@ -641,7 +641,6 @@ file = UrbalisWayside.json
       "routeOpenTime": "09:57:00",
       "departureTime": "09:57:30",
       "closeRequestTime": "09:57:20",
-      "stationType": 0,
       "platformLength": 140,
       "autoTurnback": false,
       "hasPlatformDoors": true,
@@ -681,7 +680,7 @@ file = UrbalisWayside.json
 - `stations`：每站一项，支持完整字段：
   - `id`、`name`、`location`、`stopPosition`；
   - `pass`：跳停标记，仅在 CBTC 等级生效；
-  - `nextStationId`、`doorSide`、`stationType`；
+  - `nextStationId`、`doorSide`；
   - `routeOpenTime`：进路开放时间，存在该值的车站按扣车站处理；
   - `departureTime`：计划发车时间；
   - `closeRequestTime`：请求关门时间；未配置时按 `departureTime` 兜底，都未配置时不显示。
@@ -690,7 +689,8 @@ file = UrbalisWayside.json
   - `autoTurnback`：是否支持 ATB/自动折返；
   - `hasPlatformDoors`：是否设置站台门；
   - `psdOpenDelay` / `psdCloseDelay` / `psdRandomRange`：站台门动作模拟参数，单位为毫秒。
-  - `virtual`：虚拟车站标记；设为 `true` 时不提供车门使能和 PSD 状态，仅作为 ATB 目标车站。
+  - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能和
+    PSD 状态，仅作为 ATB 目标车站。
     使用 ATB 时，把出发站的 `nextStationId` 指向下一座虚拟车站；虚拟车站通常设 `nextStationId: 0`。
 
 JSON 中所有时间使用 `HH:mm:ss`；留空字符串表示未配置。MAP 插件只校验 JSON 输入，

@@ -979,7 +979,8 @@ namespace Urbalis888
             {
                 "下一站: " + NextStationName(),
                 "停车点: " + Fmt(st.StopPosition) + "m   距离: " + Fmt(st.StopPosition - Urbalis888Ats.location) + "m",
-                "类型: " + StationTypeText(st.Stationtype) + "   跳停: " + (st.Pass ? "是" : "否"),
+                "类型: " + (st.Virtual ? "虚拟站台" : "实体站台")
+                + "   跳停: " + (st.Pass ? "是" : "否"),
                 "开门方向: " + DoorSideText(st) + "   到站: " + (StationManager.Arrived ? "是" : "否") + "  停稳: " + (StationManager.Stopped ? "是" : "否"),
                 "计划发车: " + TimeText(st.DepartureTime) + "   进路开放: " + TimeText(st.RouteOpenTime),
                 "ATB站: " + (st.AutoTurnback ? "是" : "否")
@@ -1263,17 +1264,6 @@ namespace Urbalis888
         {
             if (!UrbalisState.AtbActive) return "未激活";
             return Urbalis888Ats.atbCompletedStandby ? "到达完成" : "激活运行";
-        }
-
-        private static string StationTypeText(int type)
-        {
-            switch (type)
-            {
-                case 1: return "进库转换轨";
-                case 2: return "出库转换轨";
-                case 3: return "折返/存车";
-                default: return "正线车站";
-            }
         }
 
         private static string DoorSideText(StationManager.Station station)
