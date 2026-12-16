@@ -34,6 +34,7 @@ namespace Urbalis888.VehicleExample
         private ConductorPatch conductorPatch;
         private bool conductorSyncedOnce;
         private int lastBveStationIndex = int.MinValue;
+        private int firstChanceIndexExceptionCount;
 
         private bool keySwitchOn;
         private bool bypassOn;
@@ -114,9 +115,10 @@ namespace Urbalis888.VehicleExample
         conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor, Log);
         conductorPatch = conductorPatchFactory.Patch(conductor, DeclarationPriority.Sequentially);
         conductor.Sync();
-        conductorSyncedOnce = false;
-        lastBveStationIndex = int.MinValue;
-        LogBveStations(e.Scenario);
+            conductorSyncedOnce = false;
+            lastBveStationIndex = int.MinValue;
+            firstChanceIndexExceptionCount = 0;
+            LogBveStations(e.Scenario);
         Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
         }
 
@@ -520,7 +522,10 @@ namespace Urbalis888.VehicleExample
             if (exception == null) return;
             if (!(exception is ArgumentOutOfRangeException)
                 && !(exception is IndexOutOfRangeException)) return;
-            Log("FirstChance: " + exception);
+            if (firstChanceIndexExceptionCount++ >= 20) return;
+            Log("FirstChance: " + exception
+                + Environment.NewLine + "FirstChanceStack: "
+                + new System.Diagnostics.StackTrace(1, true));
         }
     }
 }

@@ -534,7 +534,7 @@ namespace Urbalis888 {
             if (localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
                 && hasValidMovementAuthority)
             {
-                if (Messages[Messages.Count - 1].Item3 > 0)
+                if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
                 {
                     Messages.Add(new Tuple<int, int, int>(
                         Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
