@@ -71,6 +71,7 @@ max_open_speed_kmh = 0.5
 ```
 
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
+- 默认 `initial_on = false`，进入场景后先按 `K` 打开钥匙，否则手柄被联锁在中立/紧急制动侧。
 - 钥匙关闭时：
   - 牵引手柄强制回零；
   - 换向手柄强制中立位；
@@ -85,7 +86,7 @@ max_open_speed_kmh = 0.5
 ## 车掌与重开门
 
 本插件使用 BveEx `ConductorPatch` 接管车掌的开关门（参考 BveEx ConductorPatch 示例和
-CityOneman）。BVE 原车掌会在最后一扇门完全关闭后把车站索引推进到下一站；
+[CityOneman](https://github.com/automatic9045/BveEx.Plugins.CityOneman)）。BVE 原车掌会在最后一扇门完全关闭后把车站索引推进到下一站；
 如果列车仍停在原站，驾驶员再次按开门键，插件会判断当前位置仍属于上一站，
 把车站索引退回后再开门，避免继续跳到下一站。
 
