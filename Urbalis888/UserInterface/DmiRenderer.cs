@@ -654,7 +654,7 @@ namespace Urbalis888.Display
             var offModeInfoAvailable = UrbalisState.OffMode
                                        && UrbalisState.CabActive
                                        && UrbalisState.LocalisedMovementAuthorityValid;
-            // IXL 按 BM 规则处理：下一站/终点站保持 ---，发车时间保持空白。
+            // IXL 按 BM 规则处理：下一站保持 ---，终点站/目的地保持 --，发车时间保持空白。
             // 只有 CBTC 且识别完成后才显示轨旁站点计划信息。
             var stationInfoAvailable = identityAvailable
                                        && UrbalisState.Level == OperationLevel.CBTC;
@@ -667,7 +667,9 @@ namespace Urbalis888.Display
                                       && !StationManager.Arrived;
             DrawStationNameCentered(dc,
                 stationInfoAvailable && !cbtcStopPlaceholder ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
-            DrawStationNameCentered(dc, stationInfoAvailable ? Urbalis888Ats.destination : 0, topCol2, 39);
+            DrawTextCenter(dc,
+                stationInfoAvailable ? FormatDestination(Urbalis888Ats.destination) : "--",
+                topCol2, 39, 20, White);
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
             {
                 var depTop = TimeSpan.FromMilliseconds(StationManager.NextStation.DepartureTime);
@@ -681,7 +683,9 @@ namespace Urbalis888.Display
             }
             if (!RightDialogOpen)
             {
-                var rightDestination = vehicleInfoAvailable ? GetStationName(Urbalis888Ats.destination) : "---";
+                var rightDestination = vehicleInfoAvailable
+                    ? FormatDestination(Urbalis888Ats.destination)
+                    : "--";
                 DrawTextCentered(dc, rightDestination, DmiLayout.TopDestinationCenter, 20, 20, White);
             }
 
@@ -1295,6 +1299,13 @@ namespace Urbalis888.Display
             var name = Urbalis888Ats.mapPlugin?.GetStationName(index);
             if (!string.IsNullOrEmpty(name)) return name;
             return index <= 0 ? "---" : index + "号站";
+        }
+
+        private static string FormatDestination(int index)
+        {
+            if (index <= 0) return "--";
+            var name = Urbalis888Ats.mapPlugin?.GetStationName(index);
+            return string.IsNullOrEmpty(name) ? "--" : name;
         }
 
         private static string GetMessageText(int id)
