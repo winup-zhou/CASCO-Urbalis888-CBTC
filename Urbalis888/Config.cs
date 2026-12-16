@@ -53,7 +53,6 @@ namespace Urbalis888 {
         /// <summary>玩家列车长度 [m]；不使用 BVE 车辆长度，0 时按 160m 兜底。</summary>
         public static double TrainLength = 160;
 
-        public static double DepartRequestTime = 10;
 
 
         // ───────────────────────────── 屏幕渲染 ─────────────────────────────
@@ -74,10 +73,11 @@ namespace Urbalis888 {
         /// <summary>RM 按钮点亮：距移动授权终点小于该值（米）。</summary>
         public static double RMButtonDistance = 200;
 
-        /// <summary>车辆面板指示灯索引：RM 按钮灯 / ATO 启动灯 / CBTC 指示灯；-1 表示不输出。</summary>
+        /// <summary>车辆面板指示灯索引：RM 按钮灯 / ATO 启动灯 / CBTC 指示灯 / ATB 按钮灯；-1 表示不输出。</summary>
         public static int PanelRM = 29;
         public static int PanelATO = 40;
         public static int PanelCBTC = 28;
+        public static int PanelATB = 30;
 
         /// <summary>速度表量程（km/h）可选值。</summary>
         public static readonly int[] DialSpeedMaxOptions = { 100, 120, 140, 160, 180 };
@@ -99,6 +99,8 @@ namespace Urbalis888 {
         public static AtsKeyName BmKey = AtsKeyName.B2;
         /// <summary>ATS 按键绑定：车门模式循环切换。</summary>
         public static AtsKeyName DoorModeKey = AtsKeyName.C1;
+        /// <summary>ATS 按键绑定：ATB 按钮。</summary>
+        public static AtsKeyName AtbKey = AtsKeyName.C2;
 
         /// <summary>BVE ATS 原版声音数组索引：按钮按下 / 抬起共用；-1 表示不输出。</summary>
         public static int SoundButtonPress = 4;
@@ -205,7 +207,6 @@ namespace Urbalis888 {
             dict.Cfg("safety.stationstartdistance", ref StationStartDistance);
             dict.Cfg("safety.stationenddistance", ref StationEndDistance);
             dict.Cfg("safety.passdisplaydistance", ref PassDisplayDistance);
-            dict.Cfg("safety.departrequesttime", ref DepartRequestTime);
             dict.Cfg("safety.targetspeedshowdistance", ref TargetSpeedShowDistance);
 
             dict.Cfg("safety.trainlength", ref TrainLength);
@@ -238,6 +239,7 @@ namespace Urbalis888 {
             dict.Cfg("panel.rm", ref PanelRM);
             dict.Cfg("panel.ato", ref PanelATO);
             dict.Cfg("panel.cbtc", ref PanelCBTC);
+            dict.Cfg("panel.atb", ref PanelATB);
             AtoKey1 = dict.CfgAtsKey("keys.ato1", AtsKeyName.A1);
             AtoKey2 = dict.CfgAtsKey("keys.ato2", AtsKeyName.B1);
             var atoMode = "dual";
@@ -248,6 +250,7 @@ namespace Urbalis888 {
             RmKey = dict.CfgAtsKey("keys.rm", AtsKeyName.A2);
             BmKey = dict.CfgAtsKey("keys.bm", AtsKeyName.B2);
             DoorModeKey = dict.CfgAtsKey("keys.doormode", AtsKeyName.C1);
+            AtbKey = dict.CfgAtsKey("keys.atb", AtsKeyName.C2);
             dict.Cfg("sounds.buttonpress", ref SoundButtonPress);
             dict.Cfg("sounds.buttonrelease", ref SoundButtonRelease);
             dict.Cfg("sounds.doormodetoggle", ref SoundDoorModeToggle);

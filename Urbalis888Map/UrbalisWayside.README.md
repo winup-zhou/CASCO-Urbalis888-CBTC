@@ -7,6 +7,7 @@
 
 ```json
 {
+  "date": "2026-12-16",
   "vehicle": {
     "deviceCapability": 2,
     "destination": 1,
@@ -65,6 +66,9 @@
 
 ## 字段说明
 
+- `date`：场景日期（`yyyy-MM-dd`，也支持 `yyyy/MM/dd`）；用于 DMI 页眉日期。
+  未配置或格式非法时不读取本地系统时间，DMI 日期显示 `--/--/----`；
+  BVE 时刻跨 0 点时日期自动递增。
 - `vehicle`
   - `deviceCapability`：0 无设备 / 1 仅点式 BM / 2 完整 CBTC（原 96811）
 - 车门模式已不再由 JSON 设置，改由车辆插件的 ATS 键切换：
@@ -103,10 +107,8 @@
   - `pass`：是否跳停
   - `doorSide`：1 左 / 2 右 / 3 两侧（原 96821）
   - `routeOpenTime` / `departureTime`：进路开放时间 / 计划发车时间（原 96822/96823）
-  - `closeRequestTime`：请求关门显示时间（绝对时间 `HH:mm:ss`）；门打开且到达该时间后显示
-    请求关门，车门关闭后立即隐藏
-  - `closeRequestBeforeDeparture`：可选，发车前提前多少秒作为请求关门时间；
-    与 `closeRequestTime` 二选一，均未配置时退回车辆侧原逻辑
+  - `closeRequestTime`：请求关门显示时间（绝对时间 `HH:mm:ss`）；未配置时按 `departureTime` 一致兜底，
+    两者都未配置时不显示；门打开且到达该时间后显示请求关门，车门关闭后立即隐藏
   - 不再单独配置扣车：只要填写了 `routeOpenTime`（进路开放时间），该站即按扣车站处理；
     扣车持续到进路开放时间
   - `pass`：JSON 跳站标记；仅在 CBTC 等级、已定位且无线可用时生效。
@@ -117,21 +119,26 @@
   - `platformLength`：站台区域长度；0 时按列车长度兜底
   - `autoTurnback`：是否可自动折返（ATB）
   - `hasPlatformDoors`：是否有站台门
+  - `virtual`：虚拟车站；为 `true` 时不提供车门使能、不输出 PSD 状态，仅作为 ATB 目标停车点
+    ATB 场景下将当前车站的 `nextStationId` 指向下一座 `virtual=true` 的虚拟车站；虚拟车站的
+    `nextStationId` 通常为 `0`，表示没有后续车站。
   - `psdOpenDelay`：车门打开后延迟多少毫秒打开 PSD（站台门）
   - `psdCloseDelay`：车门关闭后延迟多少毫秒关闭 PSD
   - `psdRandomRange`：PSD 开/关门动作的随机波动范围（±毫秒）
 
 ## 时间输入校验与兜底
 
-MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeRequestTime`
-（`closeRequestBeforeDeparture` 也会换算后校验），不读取 BVE 原始车站 CSV：
+MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeRequestTime`，
+不读取 BVE 原始车站 CSV：
 
 - 时间格式非法、超出当天范围时记录日志并按可用字段兜底：
   - 非法 `routeOpenTime`：用当日 `departureTime` 兜底；没有发车时间则为 0；
   - 非法 `departureTime`：用 `routeOpenTime` 兜底；都没有则为 0；
-  - `routeOpenTime` 晚于 `departureTime`：将 `routeOpenTime` 限制为 `departureTime`；
-  - `closeRequestTime` 非法或不在 `[routeOpenTime, departureTime]` 内：按发车前 10 秒兜底，
-    且不早于进路开放时间；没有发车时间时用进路开放时间。
+  - `routeOpenTime` 晚于 `departureTime`（且不是跨 0 点的合法顺序）：将 `routeOpenTime` 限制为 `departureTime`；
+  - `closeRequestTime` 未配置或非法：按 `departureTime` 一致兜底；没有发车时间时为 0，车辆不显示请求关门。
+
+车站时刻按当天的 `HH:mm:ss` 解析，跨 0 点的顺序（例如 `routeOpenTime=23:58:00`、
+`departureTime=00:05:00`）按周期性时刻处理；车辆比较也使用跨 0 点安全的周期时间。
 
 ## 车辆插件 INI
 

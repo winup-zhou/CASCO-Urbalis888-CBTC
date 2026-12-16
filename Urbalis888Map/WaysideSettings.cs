@@ -25,6 +25,8 @@ namespace Urbalis888.Map
         public double PlatformLength;
         public bool AutoTurnback;
         public bool HasPlatformDoors;
+        /// <summary>虚拟车站：仅作为 ATB 停车点，不提供车门使能和 PSD 状态。</summary>
+        public bool Virtual;
         /// <summary>车门打开后，延迟多少秒打开站台门。</summary>
         public double PsdOpenDelay;
         /// <summary>车门关闭后，延迟多少秒关闭站台门。</summary>
@@ -64,7 +66,7 @@ namespace Urbalis888.Map
 
         public bool IsActiveAt(int timeMilliseconds)
         {
-            return OpenTime <= 0 || timeMilliseconds < OpenTime;
+            return OpenTime <= 0 || TimeOfDay.RemainingMs(timeMilliseconds, OpenTime) > 0;
         }
     }
 
@@ -120,6 +122,8 @@ namespace Urbalis888.Map
         public static readonly List<MapConfig.Range> RadioZones = new List<MapConfig.Range>();
         /// <summary>常点灯区段（原 INI [alwayslit]）。</summary>
         public static readonly List<MapConfig.Range> AlwaysLitZones = new List<MapConfig.Range>();
+        /// <summary>场景日期（仅日期）；未在 JSON 配置时为 MinValue。</summary>
+        public static DateTime ScenarioDate = DateTime.MinValue;
 
         public static void Load(string path)
         {
@@ -128,6 +132,7 @@ namespace Urbalis888.Map
             ProtectionPoints.Clear();
             RadioZones.Clear();
             AlwaysLitZones.Clear();
+            ScenarioDate = DateTime.MinValue;
             SignalCancelIndex = 255;
             SignalScheme = SignalLightingScheme.Dark;
             SignalSpecialIndex = 3;
@@ -152,6 +157,22 @@ namespace Urbalis888.Map
                 var json = File.ReadAllText(path);
                 var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 var document = serializer.Deserialize<WaysideDocument>(json) ?? new WaysideDocument();
+
+                if (!string.IsNullOrWhiteSpace(document.Date))
+                {
+                    if (DateTime.TryParseExact(document.Date.Trim(),
+                            new[] { "yyyy-MM-dd", "yyyy/MM/dd", "yyyyMMdd" },
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.None,
+                            out var scenarioDate))
+                    {
+                        ScenarioDate = scenarioDate.Date;
+                    }
+                    else
+                    {
+                        MapLog.Write($"Wayside: date 格式非法 '{document.Date}'，应为 yyyy-MM-dd；DMI 日期不显示");
+                    }
+                }
 
                 if (document.Vehicle != null)
                 {
@@ -229,10 +250,6 @@ namespace Urbalis888.Map
                         index++;
                         if (item == null) continue;
                         var stationId = item.Id ?? index;
-                        var routeProvided = !string.IsNullOrWhiteSpace(item.RouteOpenTime);
-                        var departureProvided = !string.IsNullOrWhiteSpace(item.DepartureTime);
-                        var closeProvided = !string.IsNullOrWhiteSpace(item.CloseRequestTime)
-                                            || item.CloseRequestBeforeDeparture.HasValue;
                         var routeOpen = ParseStationTime(item.RouteOpenTime, "routeOpenTime", stationId, out var routeValid);
                         var departure = ParseStationTime(item.DepartureTime, "departureTime", stationId, out var departureValid);
                         var closeRequest = ParseStationTime(item.CloseRequestTime, "closeRequestTime", stationId, out var closeValid);
@@ -264,54 +281,59 @@ namespace Urbalis888.Map
                             PlatformLength = item.PlatformLength ?? 0,
                             AutoTurnback = item.AutoTurnback ?? false,
                             HasPlatformDoors = item.HasPlatformDoors ?? false,
+                            Virtual = item.Virtual ?? false,
                             PsdOpenDelay = item.PsdOpenDelay ?? 0,
                             PsdCloseDelay = item.PsdCloseDelay ?? 0,
                             PsdRandomRange = item.PsdRandomRange ?? 0,
                         };
-                        if ((!closeValid || station.CloseRequestTime <= 0)
-                            && item.CloseRequestBeforeDeparture.HasValue
-                            && station.DepartureTime > 0)
-                        {
-                            var seconds = item.CloseRequestBeforeDeparture.Value;
-                            if (!double.IsNaN(seconds) && !double.IsInfinity(seconds) && seconds > 0)
-                            {
-                                station.CloseRequestTime = station.DepartureTime
-                                    - (int)Math.Round(seconds * 1000);
-                            }
-                            else
-                            {
-                                MapLog.Write($"Wayside: 车站 {station.Id} closeRequestBeforeDeparture 非法（{seconds}），将使用兜底");
-                            }
-                        }
-
-                        // 进路开放时间不得晚于发车时间
+                        // 进路开放时间不得晚于发车时间；允许 time-of-day 跨 0 点的顺序。
                         if (station.RouteOpenTime > 0 && station.DepartureTime > 0
-                            && station.RouteOpenTime > station.DepartureTime)
+                            && TimeOfDay.ForwardDelta(station.RouteOpenTime, station.DepartureTime)
+                                > TimeOfDay.HalfDayMs)
                         {
                             MapLog.Write($"Wayside: 车站 {station.Id} routeOpenTime 晚于 departureTime，兜底为 departureTime");
                             station.RouteOpenTime = station.DepartureTime;
                         }
 
-                        // 请求关门时间必须位于进路开放之后、发车之前；非法时按发车前 10 秒兜底
+                        // 请求关门时间未配置时按发车时间兜底。
+                        if ((!closeValid || station.CloseRequestTime <= 0)
+                            && station.DepartureTime > 0)
+                        {
+                            station.CloseRequestTime = station.DepartureTime;
+                            MapLog.Write($"Wayside: 车站 {station.Id} closeRequestTime 未配置，按 departureTime 兜底为 {station.CloseRequestTime}ms");
+                        }
+
+                        // 请求关门时间必须位于进路开放之后、发车之前；非法时按发车时间兜底。
                         if (station.CloseRequestTime > 0)
                         {
-                            var invalid = (station.DepartureTime > 0 && station.CloseRequestTime > station.DepartureTime)
-                                          || (station.RouteOpenTime > 0 && station.CloseRequestTime < station.RouteOpenTime)
-                                          || (station.DepartureTime <= 0 && station.RouteOpenTime <= 0);
+                            bool invalid;
+                            if (station.RouteOpenTime > 0 && station.DepartureTime > 0)
+                            {
+                                int window = TimeOfDay.ForwardDelta(
+                                    station.RouteOpenTime, station.DepartureTime);
+                                int offset = TimeOfDay.ForwardDelta(
+                                    station.RouteOpenTime, station.CloseRequestTime);
+                                invalid = offset > window;
+                            }
+                            else if (station.DepartureTime > 0)
+                            {
+                                invalid = TimeOfDay.ForwardDelta(
+                                    station.CloseRequestTime, station.DepartureTime) > TimeOfDay.HalfDayMs;
+                            }
+                            else if (station.RouteOpenTime > 0)
+                            {
+                                invalid = TimeOfDay.ForwardDelta(
+                                    station.RouteOpenTime, station.CloseRequestTime) > TimeOfDay.HalfDayMs;
+                            }
+                            else
+                            {
+                                invalid = true;
+                            }
                             if (invalid)
                             {
-                                var fallback = DefaultCloseRequestTime(station.RouteOpenTime, station.DepartureTime);
-                                MapLog.Write($"Wayside: 车站 {station.Id} closeRequestTime 越界/非法，兜底为 {fallback}ms");
-                                station.CloseRequestTime = fallback;
-                            }
-                        }
-                        else if (closeProvided && (routeProvided || departureProvided))
-                        {
-                            var fallback = DefaultCloseRequestTime(station.RouteOpenTime, station.DepartureTime);
-                            if (fallback > 0)
-                            {
-                                MapLog.Write($"Wayside: 车站 {station.Id} closeRequestTime 缺失/非法，兜底为 {fallback}ms");
-                                station.CloseRequestTime = fallback;
+                                station.CloseRequestTime = station.DepartureTime > 0
+                                    ? station.DepartureTime : 0;
+                                MapLog.Write($"Wayside: 车站 {station.Id} closeRequestTime 越界/非法，兜底为 {station.CloseRequestTime}ms");
                             }
                         }
                         Stations.Add(station);
@@ -395,8 +417,6 @@ namespace Urbalis888.Map
             return 0;
         }
 
-        private const int DefaultCloseRequestLeadMs = 10000;
-
         private static bool TryParseStationTime(string text, out int value)
         {
             value = 0;
@@ -422,18 +442,6 @@ namespace Urbalis888.Map
             valid = false;
             MapLog.Write($"Wayside: 车站 {stationId} {fieldName} 格式非法: '{text}'");
             return 0;
-        }
-
-        private static int DefaultCloseRequestTime(int routeOpenTime, int departureTime)
-        {
-            if (departureTime > 0)
-            {
-                var fallback = departureTime - DefaultCloseRequestLeadMs;
-                if (routeOpenTime > 0 && fallback < routeOpenTime) fallback = routeOpenTime;
-                if (fallback > departureTime) fallback = departureTime;
-                return Math.Max(0, fallback);
-            }
-            return routeOpenTime > 0 ? routeOpenTime : 0;
         }
 
         private static SignalLightingScheme ParseSignalScheme(string text)
@@ -467,6 +475,7 @@ namespace Urbalis888.Map
 
         private sealed class WaysideDocument
         {
+            public string Date { get; set; }
             public VehicleJson Vehicle { get; set; }
             public List<SpeedLimitJson> PermanentSpeedLimits { get; set; }
             public List<SpeedLimitJson> TemporarySpeedLimits { get; set; }
@@ -529,11 +538,11 @@ namespace Urbalis888.Map
             public string RouteOpenTime { get; set; }
             public string DepartureTime { get; set; }
             public string CloseRequestTime { get; set; }
-            public double? CloseRequestBeforeDeparture { get; set; }
             public int? StationType { get; set; }
             public double? PlatformLength { get; set; }
-            public bool? AutoTurnback { get; set; }
-            public bool? HasPlatformDoors { get; set; }
+        public bool? AutoTurnback { get; set; }
+        public bool? HasPlatformDoors { get; set; }
+        public bool? Virtual { get; set; }
             public double? PsdOpenDelay { get; set; }
             public double? PsdCloseDelay { get; set; }
             public double? PsdRandomRange { get; set; }

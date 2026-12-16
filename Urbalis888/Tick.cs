@@ -49,7 +49,7 @@ namespace Urbalis888 {
 
             var atsPlugin = AtsPlugin;
             var state = nativeState;
-            var stateTime = (int)state.Time.TotalMilliseconds;
+            var stateTime = TimeOfDay.Normalize((int)state.Time.TotalMilliseconds);
 
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
@@ -62,13 +62,24 @@ namespace Urbalis888 {
 
             location = state.Location;
             time = stateTime;
-            // BVE 跳站时可能回退时间；避免高优先级/低优先级提示的 5 秒计时被卡住。
-            if (MsglastShowTime > stateTime) MsglastShowTime = stateTime;
+            if (!scenarioDateInitialized && mapPlugin != null)
+            {
+                scenarioDate = mapPlugin.ScenarioDate;
+                scenarioDateInitialized = true;
+            }
+            // BVE 的时刻跨 0 点会回绕；记录已过天数用于 DMI 日期显示。
+            if (scenarioDate != DateTime.MinValue
+                && lastTimeOfDayForDate >= 0
+                && TimeOfDay.Normalize(lastTimeOfDayForDate) - stateTime > TimeOfDay.HalfDayMs)
+            {
+                scenarioDate = scenarioDate.AddDays(1);
+            }
+            lastTimeOfDayForDate = stateTime;
             UpdateCbtcLocalization(state.Location, GetTrainLength());
 
             // 实时估算列车纵向加速度（km/h/s），用于牵引工况下的 EB 曲线小幅度下浮
             {
-                var accelDt = stateTime - ebAccelLastTime;
+                var accelDt = TimeOfDay.ElapsedMs(ebAccelLastTime, stateTime);
                 if (ebAccelLastTime > 0 && accelDt > 0 && accelDt < 1000)
                 {
                     var instantAccel = (state.Speed - ebAccelLastSpeed) * 1000.0 / accelDt;
@@ -85,7 +96,7 @@ namespace Urbalis888 {
 
             // BM 选择框超时自动关闭，不改变预选状态
             if (BMsel && Config.BMSelectTimeout > 0
-                && time - BMselStartTime >= Config.BMSelectTimeout * 1000)
+                && TimeOfDay.ElapsedMs(BMselStartTime, time) >= Config.BMSelectTimeout * 1000)
             {
                 BMsel = false;
             }
@@ -125,13 +136,35 @@ namespace Urbalis888 {
             if (rmrNow && !UrbalisState.RMRMode) reverseStartLocation = location;
             else if (!rmrNow) reverseStartLocation = Config.LessInf;
             UrbalisState.RMRMode = rmrNow;
-            UrbalisState.OffMode = (int)handles.ReverserPosition == 0;
+            if (UrbalisState.AtbActive && VehicleInterface.KeySwitchOn)
+            {
+                // 激活车辆即退出 ATB。
+                DeactivateAtb();
+            }
+            if (UrbalisState.AtbActive
+                && (signalMode != OperationLevel.CBTC || !localised
+                    || deviceCapability == DeviceCapability.None))
+            {
+                DeactivateAtb();
+            }
+            if (UrbalisState.AtbActive)
+            {
+                driveMode = DrivingMode.AM;
+            }
+            UrbalisState.OffMode = (int)handles.ReverserPosition == 0 && !UrbalisState.AtbActive;
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
             if (UrbalisState.CabActive)
             {
-                cabOffScreenWakeUntil = 0;
+                cabOffScreenWakeStart = -1;
             }
-            if (!UrbalisState.OffMode && !atoInitTestTriggered)
+            else
+            {
+                // 退激活后清除测试记录；再次激活并首次离开 OFF 时会重新触发。
+                atoInitTestTriggered = false;
+                atoInitSuccessShown = false;
+                atoInitTestStartTime = 0;
+            }
+            if (UrbalisState.CabActive && !UrbalisState.OffMode && !atoInitTestTriggered)
             {
                 Messages.Clear();
                 AddInfoMessage(stateTime, 12);
@@ -143,7 +176,7 @@ namespace Urbalis888 {
             {
                 int delayMs = (int)Math.Round(Config.AtcInitSeconds * 1000);
                 if (delayMs < 0) delayMs = 0;
-                if (time - atoInitTestStartTime >= delayMs)
+                if (TimeOfDay.ElapsedMs(atoInitTestStartTime, time) >= delayMs)
                 {
                     AddInfoMessage(stateTime, 13);
                     atoInitSuccessShown = true;
@@ -216,7 +249,8 @@ namespace Urbalis888 {
                         mapPlugin.WaysideStationType,
                         mapPlugin.WaysideStationPlatformLength,
                         mapPlugin.WaysideStationAutoTurnback,
-                        mapPlugin.WaysideStationHasPlatformDoors);
+                        mapPlugin.WaysideStationHasPlatformDoors,
+                        mapPlugin.WaysideStationVirtual);
                 }
             }
             trackLimit.Update(location);
@@ -563,8 +597,7 @@ namespace Urbalis888 {
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
                                  && !StationManager.NextStation.Pass;
             var closeRequestActive = StationManager.NextStation.CloseRequestTime > 0
-                ? time >= StationManager.NextStation.CloseRequestTime
-                : closeRequest;
+                && TimeOfDay.IsAtOrAfter(time, StationManager.NextStation.CloseRequestTime);
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
             // BM 模式下没有扣车概念。
             var holdIndication = signalMode == OperationLevel.CBTC && mapPlugin?.TrainHold == true;
@@ -577,7 +610,8 @@ namespace Urbalis888 {
                         UrbalisState.DepartureIndication = doorMode == DoorMode.AA
                             ? DepartureIndicationState.None
                             : DepartureIndicationState.CloseRequest;
-                    } else if (time > StationManager.NextStation.DepartureTime - Config.DepartRequestTime * 1000
+                    } else if (StationManager.NextStation.DepartureTime > 0
+                               && TimeOfDay.IsAtOrAfter(time, StationManager.NextStation.DepartureTime)
                                && !doorOpen && !UrbalisState.PlatformDoorOpen && StationManager.Arrived
                                && !holdIndication) {
                         UrbalisState.DepartureIndication = DepartureIndicationState.Allowed;
@@ -598,13 +632,13 @@ namespace Urbalis888 {
             }
             if (signalMode >= OperationLevel.CBTC && state.Speed == 0) {
                 if (doorOpen) {
-                    if (time - doorOpenTime >= 1000) {
+                    if (TimeOfDay.ElapsedMs(doorOpenTime, time) >= 1000) {
                         UrbalisState.EbState = 2;
                     } else {
                         UrbalisState.EbState = 4;
                     }
                 } else {
-                    if (time - doorCloseTime >= 1000) {
+                    if (TimeOfDay.ElapsedMs(doorCloseTime, time) >= 1000) {
                         UrbalisState.EbState = 4;
                     } else {
                         UrbalisState.EbState = 2;
@@ -614,14 +648,16 @@ namespace Urbalis888 {
 
             // ATO
             ATO.UpdateAccel(state.Speed, recommendSpeed);
-            if (!VehicleInterface.KeySwitchOn)
+            if (!VehicleInterface.KeySwitchOn && !UrbalisState.AtbActive)
             {
                 atoEngaged = false;
                 atoWasMoving = false;
                 if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             }
             if (signalMode > OperationLevel.IXL) {
-                if (handles.PowerNotch != 0 || handles.BrakeNotch != 0 || (int)handles.ReverserPosition != 1) {
+                if (!UrbalisState.AtbActive
+                    && (handles.PowerNotch != 0 || handles.BrakeNotch != 0
+                        || (int)handles.ReverserPosition != 1)) {
                     driveMode = DrivingMode.CM;
                     atoEngaged = false;
                     atoWasMoving = false;
@@ -669,6 +705,11 @@ namespace Urbalis888 {
             } else {
                 atoEngaged = false;
                 atoWasMoving = false;
+            }
+            if (UrbalisState.AtbActive && StationManager.NextStation.Virtual
+                && (StationManager.Stopped || StationManager.Arrived))
+            {
+                CompleteAtbArrival();
             }
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
             bool atoControlling = UrbalisState.ATOActive && ebState == EbState.None;
@@ -927,8 +968,20 @@ namespace Urbalis888 {
                             : platformOccupied ? StopWindowState.Pass : StopWindowState.None;
                     }
 
-                    // 停准后才给出车门使能；开门前对应方向闪烁，开门后定显
-                    if (!StationManager.Departed && accurateStop) {
+                    // 停准后才给出车门使能；开门前对应方向闪烁，开门后定显。
+                    // 虚拟车站只用于 ATB 停车点，不提供任何车门使能/自动开关门。
+                    if (nextStation.Virtual)
+                    {
+                        UrbalisState.DoorRelease = doorOpen
+                            ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                        VehicleInterface.DoorEnableLeft = false;
+                        VehicleInterface.DoorEnableRight = false;
+                        VehicleInterface.AutomaticDoorOpenLeft = false;
+                        VehicleInterface.AutomaticDoorOpenRight = false;
+                        VehicleInterface.AutomaticDoorCloseLeft = false;
+                        VehicleInterface.AutomaticDoorCloseRight = false;
+                    }
+                    else if (!StationManager.Departed && accurateStop) {
                         var side = DoorReleaseState.Closed;
                         if (nextStation.OpenLeftDoors && nextStation.OpenRightDoors)
                             side = DoorReleaseState.Both;
@@ -966,10 +1019,13 @@ namespace Urbalis888 {
                     }
 
                     UrbalisState.AutoTurnbackAvailable = localised
-                        && signalMode > OperationLevel.IXL
+                        && signalMode == OperationLevel.CBTC
+                        && UrbalisState.IdentityAvailable
                         && !StationManager.Departed
-                        && hasStop && !nextStation.Pass
+                        && hasStop && !nextStation.Pass && !nextStation.Virtual
                         && platformOccupied
+                        && (mapPlugin == null
+                            || location < mapPlugin.WaysideStationDepartureSignalLocation)
                         && StationManager.NextStationSupportsAutoTurnback();
 
                     if (signalMode == OperationLevel.IXL && doorOpen && localised)
@@ -1163,7 +1219,7 @@ namespace Urbalis888 {
                         UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
                     }
                     UrbalisState.NewMessageFlag = 1;
-                    if (stateTime - MsglastShowTime > 5000)
+                if (TimeOfDay.ElapsedMs(MsglastShowTime, stateTime) > 5000)
                     {
                         Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
                         Messages.RemoveAt(Messages.Count - 2);
@@ -1181,7 +1237,7 @@ namespace Urbalis888 {
                     UrbalisState.MessageIndex2 = 0;
                     UrbalisState.MessageIndex1 = Messages[Messages.Count - 1].Item2;
                     UrbalisState.MessageIndex0 = 0;
-                    if (stateTime - MsglastShowTime > 5000)
+                if (TimeOfDay.ElapsedMs(MsglastShowTime, stateTime) > 5000)
                     {
                         Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
                         Messages.RemoveAt(Messages.Count - 2);
@@ -1237,11 +1293,12 @@ namespace Urbalis888 {
             // 只有当前最新消息仍为高优先级时才闪烁；消息被低优先级替换或已超时后必须熄灭。
             UrbalisState.AckBlink = Messages.Count > 0 && Messages[Messages.Count - 1].Item3 == 2;
 
-            if (stateTime - lastJudgeTime > 100)
+            var judgeElapsedMs = TimeOfDay.ElapsedMs((int)lastJudgeTime, stateTime);
+            if (judgeElapsedMs > 100)
             {
                 var nowAcc = (state.Speed * state.Speed - lastSpeed * lastSpeed) / state.Location - lastlocation / 2;
                 var wheelSpeed = (state.Speed + lastSpeed) / 2;
-                var normalSpeed = ((state.Location - lastlocation) / ((stateTime - lastJudgeTime) / 1000)) * 3.6;
+                var normalSpeed = ((state.Location - lastlocation) / (judgeElapsedMs / 1000.0)) * 3.6;
                 if (ebState == EbState.None && lastAcc != 0 && lastlocation != 0 && lastJudgeTime != 0)
                 {
                     if (Math.Abs(wheelSpeed - normalSpeed) > 3 && Math.Abs(wheelSpeed - normalSpeed) <= 6)
@@ -1324,8 +1381,8 @@ namespace Urbalis888 {
             SoundManager.Update(driverEmergencyBrake);
 
             // 刷新 DMI / TDT，刷新间隔由 renderinterval 配置（默认 200ms）
-            if (lastDrawTime > stateTime) lastDrawTime = 0;
-            if (stateTime - lastDrawTime >= Config.RenderInterval) {
+            if (lastDrawTime == 0
+                || TimeOfDay.ElapsedMs(lastDrawTime, stateTime) >= Config.RenderInterval) {
                 lastDrawTime = stateTime;
                 UrbalisState.Heartbeat += 1;
                 UrbalisState.Heartbeat %= 6;
@@ -1346,16 +1403,20 @@ namespace Urbalis888 {
                 }
             }
             // Urbalis 按钮灯（RM / BM / ATB / ATO启动）
-            // 只保留三个真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
+            // 只保留真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
             // ATO 启动按钮：不可用熄灭，可用但未接通闪烁，已接通常亮
             var atoAvailable = !UrbalisState.OffMode && ATO.IsAvailable();
             var atoBlinking = atoAvailable && !UrbalisState.ATOActive && time % 1000 < 500;
             PanelRMOutput = UrbalisState.RMButtonLit ? 1 : 0;
             PanelATOOutput = !UrbalisState.OffMode && (UrbalisState.ATOActive || atoBlinking) ? 1 : 0;
             PanelCBTCOutput = UrbalisState.Level == OperationLevel.CBTC ? 1 : 0;
+            // ATB 按钮：车辆激活时熄灭；退激活后在 ATB 有效范围内点亮，进入 ATB 后熄灭。
+            PanelATBOutput = !UrbalisState.CabActive && !UrbalisState.AtbActive
+                             && UrbalisState.AutoTurnbackAvailable ? 1 : 0;
             WritePanel(panel, Config.PanelRM, PanelRMOutput);
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
             WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);
+            WritePanel(panel, Config.PanelATB, PanelATBOutput);
 
             SetEnabled(ButtonIds.Up, upbuttonClickable);
             SetEnabled(ButtonIds.Down, downbuttonClickable);
@@ -1376,6 +1437,10 @@ namespace Urbalis888 {
             if (doorOpen)
             {
                 handles.ReverserPosition = ReverserPosition.N;
+            }
+            if (UrbalisState.AtbActive && !doorOpen)
+            {
+                handles.ReverserPosition = ReverserPosition.F;
             }
             tractionAppliedLastTick = handles.PowerNotch > 0 && (int)handles.ReverserPosition != 0;
 

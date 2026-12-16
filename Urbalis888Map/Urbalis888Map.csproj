@@ -65,6 +65,7 @@
     <Compile Remove="bin\**;obj\**" />
     <EmbeddedResource Remove="bin\**;obj\**" />
     <None Remove="bin\**;obj\**" />
+    <Compile Include="..\Urbalis888\TimeOfDay.cs" Link="TimeOfDay.cs" />
   </ItemGroup>
 
 </Project>

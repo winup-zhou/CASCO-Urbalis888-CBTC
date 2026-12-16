@@ -24,6 +24,8 @@ namespace Urbalis888 {
             public bool AutoTurnback = false;
             /// <summary>该站是否设置站台门；由轨旁设定列表下发。</summary>
             public bool HasPlatformDoors = false;
+            /// <summary>虚拟车站：仅 ATB 停车点，无车门使能、无 PSD 状态。</summary>
+            public bool Virtual = false;
             public bool OpenLeftDoors { get { return DoorOpenType == 1 || DoorOpenType == 3; } }
             public bool OpenRightDoors { get { return DoorOpenType == 2 || DoorOpenType == 3; } }
         }
@@ -61,7 +63,7 @@ namespace Urbalis888 {
         /// <summary>从轨旁设定列表同步下一站数据。</summary>
         public static void SetWaysideStation(int stopPosition, bool pass, int doorSide,
             int routeOpenTime, int departureTime, int closeRequestTime, int nextStationId, int stationType,
-            double platformLength, bool autoTurnback, bool hasPlatformDoors)
+            double platformLength, bool autoTurnback, bool hasPlatformDoors, bool virtualStation = false)
         {
             if (NextStation.StopPosition > -Config.LessInf && NextStation.StopPosition < Config.LessInf
                 && Math.Abs(NextStation.StopPosition - stopPosition) > 1)
@@ -84,6 +86,7 @@ namespace Urbalis888 {
             NextStation.PlatformLength = platformLength;
             NextStation.AutoTurnback = autoTurnback;
             NextStation.HasPlatformDoors = hasPlatformDoors;
+            NextStation.Virtual = virtualStation;
         }
 
         private static void RememberCurrentStation()
@@ -124,9 +127,10 @@ namespace Urbalis888 {
         /// <summary>下一站是否具备自动折返条件（轨旁设定列表或既有 ATB/站型信息）。</summary>
         public static bool NextStationSupportsAutoTurnback()
         {
-            return NextStation.AutoTurnback
+            return !NextStation.Virtual
+                   && (NextStation.AutoTurnback
                    || NextStation.ATBtype > 0
-                   || NextStation.Stationtype == 3;
+                   || NextStation.Stationtype == 3);
         }
 
         public static void Update(VehicleState state, bool doorState) {
@@ -218,7 +222,7 @@ namespace Urbalis888 {
         public static SpeedLimit CBTCEndpoint() {
             if (NextStation.Stationtype == 0)
             {
-                if (Urbalis888Ats.time > NextStation.RouteOpenTime)
+                if (TimeOfDay.IsAtOrAfter(Urbalis888Ats.time, NextStation.RouteOpenTime))
                 {
                     return SpeedLimit.inf;
                 }

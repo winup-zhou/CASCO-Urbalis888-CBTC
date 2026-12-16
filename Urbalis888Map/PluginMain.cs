@@ -138,6 +138,8 @@ namespace Urbalis888.Map
             return string.Empty;
         }
         public IReadOnlyList<WaysideSpeedLimit> WaysideSpeedLimits => WaysideSettings.SpeedLimits;
+        /// <summary>JSON 中配置的场景日期；未配置时为 MinValue。</summary>
+        public DateTime ScenarioDate => WaysideSettings.ScenarioDate;
         public bool HasWaysideStation { get; private set; }
         public int WaysideStationId { get; private set; }
         public int WaysideStationNextId { get; private set; }
@@ -150,6 +152,8 @@ namespace Urbalis888.Map
         public double WaysideStationPlatformLength { get; private set; }
         public bool WaysideStationAutoTurnback { get; private set; }
         public bool WaysideStationHasPlatformDoors { get; private set; }
+        public bool WaysideStationVirtual { get; private set; }
+        public double WaysideStationDepartureSignalLocation { get; private set; }
         public bool PsdOpen { get; private set; }
         /// <summary>PSD 状态未知：仅在本车处于站台区域且被追踪前车尚未出清站台时显示。</summary>
         public bool PsdStatusUnknown { get; private set; }
@@ -172,7 +176,8 @@ namespace Urbalis888.Map
         private readonly Random psdRandom = new Random();
         private bool psdTargetOpen;
         private bool lastDoorOpen;
-        private double psdActionTime = -1;
+    private double psdActionTime = -1;
+    private double psdActionDelay;
         private double psdStationStopPosition = MapConfig.LessInf;
         private bool psdStateKnown;
         private WaysideStation tdtStation;
@@ -298,6 +303,8 @@ namespace Urbalis888.Map
                 WaysideStationPlatformLength = 0;
                 WaysideStationAutoTurnback = false;
                 WaysideStationHasPlatformDoors = false;
+                WaysideStationVirtual = false;
+                WaysideStationDepartureSignalLocation = 0;
                 MapLog.Write($"Signal patches: {signalPatches.Count}");
             }
             catch (Exception ex)
@@ -351,13 +358,13 @@ namespace Urbalis888.Map
                 UpdateTdt();
 
                 // CC 与 ZC 通信周期：ZC 侧输出（筛选/移动授权/站台扣车）按通信周期刷新
-                var now = CurrentTime.TotalMilliseconds;
-                if (lastCommunicationTime >= 0
-                    && now >= lastCommunicationTime
-                    && now - lastCommunicationTime < MapConfig.CommunicationCycle)
-                {
-                    return;
-                }
+            var now = CurrentTime.TotalMilliseconds;
+            if (lastCommunicationTime >= 0
+                && TimeOfDay.ElapsedMs((int)lastCommunicationTime, (int)now)
+                    < MapConfig.CommunicationCycle)
+            {
+                return;
+            }
                 lastCommunicationTime = now;
 
                 UpdateSectionsAndUpgrade();
@@ -647,7 +654,7 @@ namespace Urbalis888.Map
             {
                 if (IsStationPass(station)) continue;
                 if (station.RouteOpenTime <= 0) continue;
-                if (current >= station.RouteOpenTime) continue;
+                if (TimeOfDay.RemainingMs((int)current, station.RouteOpenTime) <= 0) continue;
                 var holdSignal = FindFirstSignalSectionAfter(station.StopPosition);
                 if (holdSignal != null
                     && Math.Abs(holdSignal.Location - section.Location) < 0.01)
@@ -720,7 +727,7 @@ namespace Urbalis888.Map
             }
             else if (tdtStation.DepartureTime > 0)
             {
-                var remain = (tdtStation.DepartureTime - now) / 1000.0;
+                var remain = TimeOfDay.RemainingMs((int)now, tdtStation.DepartureTime) / 1000.0;
                 // 发车时间前倒计时；超过发车时间后改为正计时（与 DMI 不同）
                 // 倒计时向上取整，避免归零前最后一秒和归零后的第一秒都显示 000。
                 TdtText = remain > 0
@@ -812,7 +819,7 @@ namespace Urbalis888.Map
         private void UpdatePlatformDoorSimulation(double now)
         {
             var station = currentWaysideStation;
-            if (station == null || !station.HasPlatformDoors)
+            if (station == null || !station.HasPlatformDoors || station.Virtual)
             {
                 PsdOpen = false;
                 PsdStatusUnknown = false;
@@ -842,7 +849,8 @@ namespace Urbalis888.Map
                 var jitter = range > 0 ? (psdRandom.NextDouble() * 2 - 1) * range : 0;
                 var delay = Math.Max(0, baseDelay + jitter);
                 psdTargetOpen = DoorOpen;
-                psdActionTime = now + delay;
+                psdActionTime = now;
+                psdActionDelay = delay;
                 psdStateKnown = true;
             }
 
@@ -857,7 +865,9 @@ namespace Urbalis888.Map
             }
             PsdStatusUnknown = false;
 
-            if (psdActionTime >= 0 && now >= psdActionTime)
+            if (psdActionTime >= 0
+                && TimeOfDay.ElapsedMs((int)Math.Round(psdActionTime), (int)Math.Round(now))
+                    >= psdActionDelay)
             {
                 PsdOpen = psdTargetOpen;
                 psdActionTime = -1;
@@ -920,7 +930,12 @@ namespace Urbalis888.Map
                 WaysideStationType = station.StationType;
                 WaysideStationPlatformLength = station.PlatformLength;
                 WaysideStationAutoTurnback = station.AutoTurnback;
-                WaysideStationHasPlatformDoors = station.HasPlatformDoors;
+                WaysideStationHasPlatformDoors = station.HasPlatformDoors && !station.Virtual;
+                WaysideStationVirtual = station.Virtual;
+                var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
+                WaysideStationDepartureSignalLocation = departureSignal != null
+                    ? departureSignal.Location
+                    : station.StopPosition + Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
 
                 NextStaPass = IsStationPass(station);
                 StationLocation = station.StopPosition;
@@ -950,7 +965,7 @@ namespace Urbalis888.Map
         {
             // 有进路开放时间的车站即扣车站，扣车持续到进路开放时间
             if (station.RouteOpenTime <= 0) return false;
-            return currentMilliseconds < station.RouteOpenTime;
+            return TimeOfDay.RemainingMs((int)currentMilliseconds, station.RouteOpenTime) > 0;
         }
 
         private void UpdateMovementAuthority()

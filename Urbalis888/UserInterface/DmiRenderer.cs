@@ -59,8 +59,9 @@ namespace Urbalis888.Display
                 {
                     int now = Urbalis888Ats.time;
                     int moveIntervalMs = (int)Math.Round(Math.Max(0, Config.SoftwareVersionMoveSeconds) * 1000);
-                    if (!standbyPositionSet || now < standbyPositionTime
-                        || (moveIntervalMs > 0 && now - standbyPositionTime >= moveIntervalMs))
+                    if (!standbyPositionSet
+                        || (moveIntervalMs > 0
+                            && TimeOfDay.ElapsedMs(standbyPositionTime, now) >= moveIntervalMs))
                     {
                         standbyX = standbyRandom.Next(40, 560);
                         standbyY = standbyRandom.Next(40, 550);
@@ -705,9 +706,11 @@ namespace Urbalis888.Display
                 {
                     if (UrbalisState.Driving != DrivingMode.RM)
                     {
-                        // M3：自动折返可用时在可自动折返车站绿色闪烁，其他车站不显示
-                        if (UrbalisState.AutoTurnbackAvailable
-                            && Urbalis888Ats.time % 1000 < 500)
+                        // M3：ATB 有效范围内绿色闪烁；ATB 激活后黄色常亮。
+                        if (UrbalisState.AtbActive)
+                            DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
+                        else if (UrbalisState.AutoTurnbackAvailable
+                                 && Urbalis888Ats.time % 1000 < 500)
                             DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
                     }
                     DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
@@ -850,7 +853,10 @@ namespace Urbalis888.Display
             }
 
             var t = TimeSpan.FromMilliseconds(Urbalis888Ats.time);
-            DrawText(dc, DateTime.Now.ToString("MM/dd/yyyy") + "    " +
+            var scenarioDateText = Urbalis888Ats.scenarioDate == DateTime.MinValue
+                ? "--/--/----"
+                : Urbalis888Ats.scenarioDate.ToString("MM/dd/yyyy");
+            DrawText(dc, scenarioDateText + "    " +
                          string.Format("{0:D2}:{1:D2}:{2:D2}", (int)t.TotalHours % 24, t.Minutes, t.Seconds),
                 93, 565, 20, GreyText);
 
@@ -867,7 +873,8 @@ namespace Urbalis888.Display
             // 离站倒计时：停准、通信正常、门关闭且存在发车时间
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
             {
-                var remain = (StationManager.NextStation.DepartureTime - Urbalis888Ats.time) / 1000;
+            var remain = TimeOfDay.RemainingMs(Urbalis888Ats.time,
+                StationManager.NextStation.DepartureTime) / 1000;
                 var text = remain > 99
                     ? (Urbalis888Ats.time % 1000 < 500 ? "99" : "  ")
                     : Math.Max(0, remain).ToString();

@@ -8,7 +8,7 @@ namespace Urbalis888
 {
     public static partial class Urbalis888Ats
     {
-        private static bool a1Down, b1Down, rmKeyDown, bmKeyDown, doorModeKeyDown;
+        private static bool a1Down, b1Down, rmKeyDown, bmKeyDown, doorModeKeyDown, atbKeyDown;
 
         public static int time;
         public static int doorOpenTime, doorCloseTime;
@@ -21,6 +21,20 @@ namespace Urbalis888
         /// </summary>
         internal static void KeyDown(AtsKeyName key)
         {
+            // ATB 按钮在驾驶室退激活（OFF）时仍可操作，用于无人折返。
+            if (key == Config.AtbKey)
+            {
+                if (!atbKeyDown)
+                {
+                    atbKeyDown = true;
+                    QueueAtsSound(Config.SoundButtonPress);
+                    if (!UrbalisState.AtbActive && UrbalisState.AutoTurnbackAvailable)
+                    {
+                        ActivateAtb();
+                    }
+                }
+            }
+
             // OFF（方向手柄零位）时只屏蔽 ATS 物理按键；DMI 触摸屏按钮仍可用。
             if (UrbalisState.OffMode)
             {
@@ -124,6 +138,11 @@ namespace Urbalis888
                 QueueAtsSound(Config.SoundButtonRelease);
             }
             if (key == Config.DoorModeKey) doorModeKeyDown = false;
+            if (key == Config.AtbKey && atbKeyDown)
+            {
+                atbKeyDown = false;
+                QueueAtsSound(Config.SoundButtonRelease);
+            }
         }
 
         // ───────────────────────────── 地上子 ─────────────────────────────

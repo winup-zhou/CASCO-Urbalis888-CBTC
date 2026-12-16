@@ -104,9 +104,10 @@ hmiquad = 320,180;1120,180;1120,780;320,780
 rm = 29
 ato = 40
 cbtc = 28
+atb = 30
 ```
 
-分别对应 RM 按钮灯、ATO 启动按钮灯和 CBTC 指示灯。请按车辆实际面板调整。
+分别对应 RM 按钮灯、ATO 启动按钮灯、CBTC 指示灯和 ATB 按钮灯。请按车辆实际面板调整。
 
 ---
 
@@ -118,6 +119,7 @@ cbtc = 28
 | 默认 `A2` | RM 模式按钮；RM 指示灯亮起（速度低于 RM 限速且接近移动授权终点）时才可进入 RM |
 | 默认 `B2` | BM 选择；列车停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
 | 默认 `C1` | 循环切换车门模式：MM → AM → AA → MM |
+| 默认 `C2` | ATB 按钮；驾驶室退激活后，ATB 有效时点亮，按下进入 ATB |
 | 鼠标左键点击 DMI | 操作 DMI 按钮：司机号、菜单、亮度/音量、确认等 |
 | BVE 自带功能 | 快速快进、手动跳站等 BVE 原有操作仍可使用 |
 
@@ -132,6 +134,7 @@ ato2 = B1
 rm = A2
 bm = B2
 doormode = C1
+atb = C2
 ```
 
 `UrbalisConfig.ini` 的 `[sounds]` 段可配置 BVE ATS 原版声音数组索引（对应车辆 `Sound.cfg` 的 `[Ats]`）：
@@ -151,7 +154,7 @@ doormodetoggle = 0
 `ato_mode = dual` 时需同时按下 `ato1` + `ato2`；设为 `single` 时只按 `ato1` 即可触发 ATO，
 不使用 `ato2`（适合单按键车辆）。
 `doormode` 用于循环切换车门模式：`MM`（手动开门）→`AM`（自动开门）→`AA`（自动开/关门）→`MM`。
-修改后需重新载入场景；五个绑定不要互相冲突。
+修改后需重新载入场景；各绑定不要互相冲突。
 
 车辆侧插件接口示例和 `Urbalis888.VehicleInterface` 说明见
 [Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)。
@@ -163,7 +166,8 @@ doormodetoggle = 0
   点按 DMI 后显示正常 OFF 页面 `caboffwakeseconds` 秒，随后恢复只显示版本。
 - C5 司机室激活图标上三角表示当前司机室、下三角表示尾端；白色为未激活、绿色为激活、
   红色为 ATC 旁路。当前只使用“均未激活”（白/白）和“本端激活”（绿/白）两种状态。
-- ATC 初始化测试只在首次离开 OFF 模式（换向手柄离开中立位）时触发一次。
+- ATC 初始化测试在驾驶室激活后首次离开 OFF 模式时触发；退激活再激活会重新触发，
+  同一激活周期内跳站不会重复触发；激活车辆即退出 ATB。
 - 车门模式为 AA 时，到请求关门时间后不再显示 M6 请求关门图标，而是直接请求车辆侧关门；
   门使能旁路打开时开门，M5 显示“无 ATC 授权开门”。
 
@@ -196,6 +200,19 @@ doormodetoggle = 0
 - **IXL**：联锁级，不具备完整 CBTC 授权，按 RM 方式监控。
 - **BM**：点式后备模式。
 - **CBTC**：连续式移动闭塞模式。
+
+### ATB（自动折返）
+
+- ATB 仅在 **CBTC** 等级有效。
+- 列车位于支持 ATB 的车站（`autoTurnback`）站台区域，且车头未越过该站出站信号机时，
+  DMI M3 图标绿色闪烁；此时 ATB 视为有效。
+- 驾驶室退激活后，如果 ATB 有效，ATB 按钮灯点亮（车辆激活时该灯不亮）。
+- 按下 ATB 按钮进入 ATB：DMI 点亮，驾驶模式进入 AM，M3 图标黄色常亮，ATB 按钮灯熄灭。
+- 按下 ATO 启动按钮后，列车向下一个 `virtual=true` 的虚拟车站运行；到达虚拟车站停稳后，
+  DMI 恢复到橙色版本文字随机移动的屏保状态。
+- 激活车辆即可退出 ATB。
+- 没有下一站时 ATO 不可用，不会进入 ATO 控制。
+- 虚拟车站只作为 ATB 停车点，不提供任何车门使能，也不输出任何 PSD 状态。
 
 ### BM 与 CBTC
 
@@ -316,7 +333,7 @@ trainlength = 120
 
 - `routeOpenTime`：进路开放时间，也是扣车结束时间；
 - `departureTime`：计划发车时间；
-- `closeRequestTime`：请求关门时间，也可以使用 `closeRequestBeforeDeparture`。
+- `closeRequestTime`：请求关门时间；未配置时按 `departureTime` 兜底，两者都未配置时不显示请求关门。
 
 时间格式支持 `HH:mm:ss`。MAP 插件会对 JSON 中的时间进行合法性检查并记录日志，非法时会自动兜底，不会读取 BVE 原始 `Stations.csv` 作为回退。
 
@@ -362,6 +379,7 @@ ato2 = B1
 rm = A2
 bm = B2
 doormode = C1
+atb = C2
 
 [sounds]
 buttonpress = 4
@@ -391,7 +409,6 @@ stationenddistance = 5
 passdisplaydistance = 300
 doorenablewindow = 1
 targetspeedshowdistance = 1000
-departrequesttime = 10
 trainlength = 120
 rmbuttondistance = 200
 
@@ -417,6 +434,7 @@ defaultvolume = 40
 rm = 29
 ato = 40
 cbtc = 28
+atb = 30
 
 ```
 
@@ -463,6 +481,7 @@ file = UrbalisWayside.json
 
 ```json
 {
+  "date": "2026-12-16",
   "vehicle": {
     "deviceCapability": 2,
     "destination": 1,
@@ -573,19 +592,22 @@ file = UrbalisWayside.json
   - `nextStationId`、`doorSide`、`stationType`；
   - `routeOpenTime`：进路开放时间，存在该值的车站按扣车站处理；
   - `departureTime`：计划发车时间；
-  - `closeRequestTime`：请求关门时间；也可以改用秒数：
-
-    ```json
-    "closeRequestBeforeDeparture": 10
-    ```
+  - `closeRequestTime`：请求关门时间；未配置时按 `departureTime` 兜底，都未配置时不显示。
 
   - `platformLength`：站台长度；
-  - `autoTurnback`：自动折返；
+  - `autoTurnback`：是否支持 ATB/自动折返；
   - `hasPlatformDoors`：是否设置站台门；
   - `psdOpenDelay` / `psdCloseDelay` / `psdRandomRange`：站台门动作模拟参数，单位为毫秒。
+  - `virtual`：虚拟车站标记；设为 `true` 时不提供车门使能和 PSD 状态，仅作为 ATB 目标车站。
+    使用 ATB 时，把出发站的 `nextStationId` 指向下一座虚拟车站；虚拟车站通常设 `nextStationId: 0`。
 
 JSON 中所有时间使用 `HH:mm:ss`；留空字符串表示未配置。MAP 插件只校验 JSON 输入，
 不会回退读取 BVE 原始 `Stations.csv`。跳站车站还需要在 BVE 的 `Stations.csv` 中把到达时间写为 `p`。
+车站时刻支持跨 0 点配置（例如 `routeOpenTime=23:58:00`、`departureTime=00:05:00`），
+车辆按周期性时刻比较；DMI 日期来自 JSON 的 `date` 字段（不读取本地系统时间），
+并会随 BVE 时刻跨 0 点递增；未配置或非法时显示 `--/--/----`。
+未配置 `closeRequestTime` 时按 `departureTime` 兜底；允许发车指示在计划发车时间到达后显示，
+未配置 `departureTime` 时不显示。
 
 更完整的字段说明见 [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)。
 

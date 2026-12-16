@@ -133,7 +133,10 @@ namespace Urbalis888
             {
                 g.DrawString("Urbalis 888 ATS 监控工作站", fontTitle, b, 10, 4);
                 g.DrawString("中央/现地工作站 · 调试视图", fontText, b, 260, 7);
-                var time = DateTime.Now.ToString("yyyy/MM/dd HH:mm:ss");
+                    var time = (Urbalis888Ats.scenarioDate == DateTime.MinValue
+                                   ? "----/--/--"
+                                   : Urbalis888Ats.scenarioDate.ToString("yyyy/MM/dd"))
+                               + " " + TimeSpan.FromMilliseconds(Urbalis888Ats.time).ToString(@"hh\:mm\:ss");
                 var sz = g.MeasureString(time, fontText);
                 g.DrawString(time, fontText, b, w - sz.Width - 10, 7);
             }

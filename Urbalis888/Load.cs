@@ -67,8 +67,6 @@ namespace Urbalis888
         public static bool upbuttonClickable = false;
         public static bool downbuttonClickable = false;
 
-        public static bool closeRequest = false;
-
         public static EbState ebState = EbState.None;
 
         public static bool RMstatus = false;
@@ -80,6 +78,7 @@ namespace Urbalis888
         public static int PanelRMOutput = 0;
         public static int PanelATOOutput = 0;
         public static int PanelCBTCOutput = 0;
+        public static int PanelATBOutput = 0;
 
         /// <summary>是否选择了强制 BM（强制=红色 AM-BM，非强制=闪烁）。</summary>
         public static bool BMforced = false;
@@ -99,7 +98,11 @@ namespace Urbalis888
         public static TrackLimit trackLimit = new TrackLimit();
 
         public static Form debugWindow;
-        public static int cabOffScreenWakeUntil = 0;
+        public static int cabOffScreenWakeStart = -1;
+        public static DateTime scenarioDate = DateTime.MinValue;
+        private static bool scenarioDateInitialized;
+        private static int lastTimeOfDayForDate = -1;
+        internal static bool atbCompletedStandby;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
@@ -311,13 +314,6 @@ namespace Urbalis888
             // Native.Opened 可能在插件 Load 之前已经触发过，这里再订阅一次确保 ATS 按键可用
             SubscribeKeys();
 
-            if (Scenario?.Vehicle?.Conductor != null)
-            {
-                // 站跳等情况下开始事件可能重复触发，先退订避免重复挂钩
-                Scenario.Vehicle.Conductor.DepartureRequested -= Conductor_Check;
-                Scenario.Vehicle.Conductor.DepartureRequested += Conductor_Check;
-            }
-
             // 每节车厢的车门关闭请求（原 TR.BVEConductorChecker 的替代）
             ScreenHost?.OnScenarioStarted();
         }
@@ -326,10 +322,6 @@ namespace Urbalis888
         {
             UnsubscribeKeys();
 
-            if (Scenario?.Vehicle?.Conductor != null)
-            {
-                Scenario.Vehicle.Conductor.DepartureRequested -= Conductor_Check;
-            }
         }
 
         private static void OnDoorOpened(object sender, EventArgs e)
@@ -342,7 +334,6 @@ namespace Urbalis888
         {
             doorOpen = false;
             doorCloseTime = time;
-            closeRequest = false;
         }
 
         private static void OnHornBlown(object sender, HornBlownEventArgs e)
@@ -375,6 +366,13 @@ namespace Urbalis888
             Scenario = e.Scenario;
             localised = false;
             modeAvailableMessageShown = false;
+            scenarioDate = DateTime.MinValue;
+            scenarioDateInitialized = false;
+            lastTimeOfDayForDate = -1;
+            atoInitTestTriggered = false;
+            atoInitSuccessShown = false;
+            atoInitTestStartTime = 0;
+            atbCompletedStandby = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
 
@@ -409,7 +407,7 @@ namespace Urbalis888
 
         private static void ResetState()
         {
-            a1Down = b1Down = false;
+            a1Down = b1Down = atbKeyDown = false;
             time = 0;
             doorOpenTime = 0;
             doorCloseTime = 0;
@@ -432,6 +430,7 @@ namespace Urbalis888
             PanelRMOutput = 0;
             PanelATOOutput = 0;
             PanelCBTCOutput = 0;
+            PanelATBOutput = 0;
             Touch = false;
             destination = 0;
             trainNumber = 0;
@@ -460,7 +459,6 @@ namespace Urbalis888
 
             ebState = EbState.None;
             localised = false;
-            closeRequest = false;
             wheelslip = false;
             BMStopPoint = -1;
             BMProtectionPoint = -1;
@@ -487,11 +485,9 @@ namespace Urbalis888
             BMforced = false;
             tractionInterlock = false;
             waysideInitialLevelApplied = false;
-            atoInitTestTriggered = false;
-            atoInitSuccessShown = false;
-            atoInitTestStartTime = 0;
-            cabOffScreenWakeUntil = 0;
+            cabOffScreenWakeStart = -1;
             reverseOverrunLatched = false;
+            atbCompletedStandby = false;
             lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
@@ -539,13 +535,6 @@ namespace Urbalis888
             }
 
             OnScreenClick(x, y);
-        }
-
-        private static void Conductor_Check(object sender, EventArgs e)
-        {
-            // 原来的 TR.BVEConductorChecker 监听乘务员响铃，响铃即认为请求关门
-            if (nowSpeed > 0 || !doorOpen) closeRequest = false;
-            if (doorOpen) closeRequest = true;
         }
 
         /// <summary>
@@ -840,13 +829,17 @@ namespace Urbalis888
         /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 只显示软件版本。</summary>
         public static bool IsCabScreenStandby()
         {
-            return !UrbalisState.CabActive && time >= cabOffScreenWakeUntil;
+            if (UrbalisState.AtbActive && !atbCompletedStandby) return false;
+            if (UrbalisState.CabActive && !atbCompletedStandby) return false;
+            if (cabOffScreenWakeStart < 0) return true;
+            int duration = Math.Max(0, Config.CabOffWakeSeconds) * 1000;
+            return TimeOfDay.ElapsedMs(cabOffScreenWakeStart, time) >= duration;
         }
 
         /// <summary>驾驶室未激活时点按 DMI，显示正常的 OFF 页面一段时间。</summary>
         public static void WakeCabOffScreen()
         {
-            cabOffScreenWakeUntil = time + Math.Max(0, Config.CabOffWakeSeconds) * 1000;
+            cabOffScreenWakeStart = time;
         }
 
         private static void HandleOverlayClick(int x, int y)
@@ -990,6 +983,40 @@ namespace Urbalis888
             if (BMstatus && BMforced && signalMode > OperationLevel.BM) signalMode = OperationLevel.BM;           // 强制 BM 不自动升级
             if (signalMode > OperationLevel.IXL && driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;         // 有信号就至少 CM
             // IXL 不再自动切入 RM；进入 RM 必须由司机手动按 RM 按钮。
+        }
+
+        private static void ActivateAtb()
+        {
+            if (UrbalisState.AtbActive) return;
+            if (UrbalisState.CabActive || VehicleInterface.KeySwitchOn) return;
+            if (!UrbalisState.AutoTurnbackAvailable || signalMode != OperationLevel.CBTC) return;
+            if (!localised) return;
+            UrbalisState.AtbActive = true;
+            atbCompletedStandby = false;
+            atoEngaged = false;
+            atoWasMoving = false;
+            driveMode = DrivingMode.AM;
+            Log("ATB 已激活");
+        }
+
+        private static void DeactivateAtb()
+        {
+            if (!UrbalisState.AtbActive) return;
+            UrbalisState.AtbActive = false;
+            atoEngaged = false;
+            atoWasMoving = false;
+            atbCompletedStandby = false;
+            if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
+            Log("ATB 已退出");
+        }
+
+        private static void CompleteAtbArrival()
+        {
+            if (!UrbalisState.AtbActive || atbCompletedStandby) return;
+            atoEngaged = false;
+            atoWasMoving = false;
+            atbCompletedStandby = true;
+            Log("ATB 已到达虚拟站台，DMI 返回屏保");
         }
 
         // ───────────────────────────── 工具 ─────────────────────────────

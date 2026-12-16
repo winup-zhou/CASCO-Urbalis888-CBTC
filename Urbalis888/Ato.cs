@@ -7,19 +7,22 @@ namespace Urbalis888 {
 
     static class ATO {
 
-        public static double lastRecSpeed, lastRecTime, recAccel;
+        public static double lastRecSpeed, recAccel;
 
         public static int outputNotch, lastOutputTime;
+        public static int lastRecTime;
 
         public static void ResetCache() {
-            lastRecSpeed = lastRecTime = recAccel = outputNotch = lastOutputTime = 0;
+            lastRecSpeed = recAccel = 0;
+            lastRecTime = outputNotch = lastOutputTime = 0;
         }
 
         public static void UpdateAccel(double speed, double recSpeed) {
-            if (Urbalis888Ats.time - lastRecTime > 100) {
-                recAccel = (recSpeed - lastRecSpeed) / (Urbalis888Ats.time / 1000d - lastRecTime);
+            var elapsedMs = TimeOfDay.ElapsedMs(lastRecTime, Urbalis888Ats.time);
+            if (elapsedMs > 100) {
+                recAccel = (recSpeed - lastRecSpeed) / (elapsedMs / 1000d);
                 lastRecSpeed = recSpeed;
-                lastRecTime = Urbalis888Ats.time / 1000d;
+                lastRecTime = Urbalis888Ats.time;
             }
         }
 
@@ -67,7 +70,7 @@ namespace Urbalis888 {
             var decel = GetCmdDecel(speed, recSpeed, ebSpeed);
             if (decel > 0) {
                 // 限制更改制动指令的时间，以免过于频繁地反复横跳
-                if (Urbalis888Ats.time - lastOutputTime > 250) {
+                if (TimeOfDay.ElapsedMs(lastOutputTime, Urbalis888Ats.time) > 250) {
                     outputNotch = -(int)Math.Round(Math.Min(decel / -Config.MaxServiceDeceleration, 1)
                         * Urbalis888Ats.vehicleSpec.BrakeNotches);
                     if (outputNotch > 0) outputNotch = 0;
@@ -76,7 +79,7 @@ namespace Urbalis888 {
             } else {
                 const double targetTime = 4;
                 var targetAccel = (recSpeed - speed) / targetTime + recAccel;
-                if (Urbalis888Ats.time - lastOutputTime > 250) {
+                if (TimeOfDay.ElapsedMs(lastOutputTime, Urbalis888Ats.time) > 250) {
                     outputNotch = (int)Math.Round(Math.Max(0, Math.Min(1, targetAccel / GetMaxAccelAt(speed)))
                         * Urbalis888Ats.vehicleSpec.PowerNotches);
                     lastOutputTime = Urbalis888Ats.time;
@@ -106,15 +109,26 @@ namespace Urbalis888 {
 
         /// <summary>返回无法接通 AM 的具体原因，便于日志排查。</summary>
         public static string GetUnavailableReason() {
-            if (!VehicleInterface.KeySwitchOn) return "钥匙开关未打开";
             var handles = Urbalis888Ats.AtsPlugin?.Handles;
-            if (handles == null) return "无车辆手柄";
-            if (handles.PowerNotch != 0) return "牵引手柄未回零";
-            if (handles.BrakeNotch != 0) return "制动手柄未回零";
-            if ((int)handles.ReverserPosition != 1) return "方向手柄不在前进位";
+            if (!UrbalisState.AtbActive)
+            {
+                if (!VehicleInterface.KeySwitchOn) return "钥匙开关未打开";
+                if (handles == null) return "无车辆手柄";
+                if (handles.PowerNotch != 0) return "牵引手柄未回零";
+                if (handles.BrakeNotch != 0) return "制动手柄未回零";
+                if ((int)handles.ReverserPosition != 1) return "方向手柄不在前进位";
+            }
+            else if (handles == null)
+            {
+                return "无车辆手柄";
+            }
             if (Urbalis888Ats.doorOpen) return "车门未关闭";
+            if (UrbalisState.AtbActive && Urbalis888Ats.atbCompletedStandby)
+                return "ATB 已到达虚拟站台";
             if (Urbalis888Ats.driveMode != DrivingMode.CM && Urbalis888Ats.driveMode != DrivingMode.AM)
                 return "当前驾驶模式为 " + Urbalis888Ats.driveMode + "，不是 CM/AM";
+            if (StationManager.NextStation.NextstationNumber <= 0)
+                return "没有下一站";
             if (Urbalis888Ats.signalMode <= OperationLevel.IXL)
                 return "当前控制级别为 " + Urbalis888Ats.signalMode + "，没有移动授权";
             if (Urbalis888Ats.ebState != EbState.None) return "紧急制动未缓解";
