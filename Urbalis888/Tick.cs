@@ -361,10 +361,15 @@ namespace Urbalis888 {
                         }
                         communicationBmAuthority = true;
                     }
+                    // 点式 BM 在已定位并收到主/填充应答器时即可使用其授权；
+                    // 头尾筛选只约束 CBTC 升级，不应清掉已经由应答器建立的 BM 授权。
+                    var hasBmBeaconAuthority = BMMainValid || BMFillValid;
                     if (!communicationBmAuthority
-                        && (!localised || (mapPlugin != null && !mapPlugin.TrainScreeningDone)))
+                        && (!localised
+                            || (mapPlugin != null && !mapPlugin.TrainScreeningDone
+                                && !hasBmBeaconAuthority)))
                     {
-                        // 未定位或未筛选时，即使强制 BM 也没有移动授权。
+                        // 未定位，或未筛选且没有有效 BM 应答器授权时，没有移动授权。
                         movementEndpoint = new SpeedLimit(0, location);
                         stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                     }
@@ -1462,6 +1467,10 @@ namespace Urbalis888 {
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
             WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);
             WritePanel(panel, Config.PanelATB, PanelATBOutput);
+            // 门模式开关 / 钥匙 / 门使能旁路开关：预留原版输出，默认索引 -1 不输出。
+            WritePanel(panel, Config.PanelDoorMode, doorMode == DoorMode.MM ? 0 : 1);
+            WritePanel(panel, Config.PanelKeySwitch, VehicleInterface.KeySwitchOn ? 1 : 0);
+            WritePanel(panel, Config.PanelDoorBypass, VehicleInterface.DoorEnableBypass ? 1 : 0);
 
             SetEnabled(ButtonIds.Up, upbuttonClickable);
             SetEnabled(ButtonIds.Down, downbuttonClickable);

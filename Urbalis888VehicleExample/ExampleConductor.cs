@@ -42,25 +42,48 @@ namespace Urbalis888.VehicleExample
         {
         }
 
+        /// <summary>
+        /// 按当前实际车门状态同步门开关，与 CityOneman 的 Sync 一致。
+        /// 场景开始时或钥匙状态变化后调用，避免门已打开但车掌不知道而无法关门/推进车站。
+        /// </summary>
+        public void Sync()
+        {
+            foreach (DoorSide side in DoorSides)
+            {
+                if (Original.Doors.GetSide(side).IsOpen)
+                {
+                    OpenDoors(side);
+                }
+                else
+                {
+                    CloseDoors(side);
+                }
+            }
+        }
+
         protected override MethodOverrideMode OnJumped(int stationIndex, bool isDoorClosed)
         {
             hasStopPositionChecked = false;
-            foreach (var doorSwitch in doorSwitches)
-            {
-                doorSwitch.IsSwitchOn = false;
-                doorSwitch.IsOpened = false;
-            }
 
-            Original.Stations.GoToByIndex(stationIndex - 1);
+            GoToStationIndex(stationIndex - 1);
             Original.Doors.SetState(DoorState.Close, DoorState.Close);
 
-            Station currentStation = Original.Stations.Count <= stationIndex
+            CloseDoors(DoorSide.Left);
+            CloseDoors(DoorSide.Right);
+            doorSwitches[(int)DoorSide.Left].IsOpened = false;
+            doorSwitches[(int)DoorSide.Right].IsOpened = false;
+
+            Station currentStation = stationIndex < 0 || Original.Stations.Count <= stationIndex
                 ? null
                 : Original.Stations[stationIndex] as Station;
-            int doorSide = currentStation is null || currentStation.Pass || isDoorClosed
-                ? 0
-                : currentStation.DoorSideNumber;
-            if (doorSide == 0) Original.Stations.GoToByIndex(stationIndex);
+            bool hasDoorSide = currentStation != null
+                && !currentStation.Pass
+                && !isDoorClosed
+                && currentStation.DoorSideNumber != 0;
+            if (!hasDoorSide)
+            {
+                GoToStationIndex(stationIndex);
+            }
 
             return MethodOverrideMode.SkipOriginal;
         }
@@ -70,7 +93,7 @@ namespace Urbalis888.VehicleExample
             if (Original.Doors.AreAllClosed && hasStopPositionChecked)
             {
                 hasStopPositionChecked = false;
-                Original.Stations.GoToByIndex(Original.Stations.CurrentIndex + 1);
+                GoToStationIndex(Original.Stations.CurrentIndex + 1);
                 DoorClosed?.Invoke(this, EventArgs.Empty);
             }
 
@@ -86,7 +109,7 @@ namespace Urbalis888.VehicleExample
                 if ((Math.Abs(Original.Location.Speed) < 0.01f && location >= nextStation.MinStopPosition)
                     || location >= nextStation.MaxStopPosition)
                 {
-                    Original.Stations.GoToByIndex(Original.Stations.CurrentIndex + 1);
+                    GoToStationIndex(Original.Stations.CurrentIndex + 1);
                 }
             }
 
@@ -115,13 +138,12 @@ namespace Urbalis888.VehicleExample
                                 && IsNearestStation(currentIndex)
                                 && currentStation.DoorSideNumber == sideNumber)
                             {
-                                Original.Stations.GoToByIndex(currentIndex - 1);
+                                GoToStationIndex(currentIndex - 1);
                                 OpenAt(currentStation, side, false);
                             }
                             else
                             {
                                 sideDoors.OpenDoors();
-                                DoorOpening?.Invoke(this, EventArgs.Empty);
                             }
                         }
 
@@ -200,6 +222,15 @@ namespace Urbalis888.VehicleExample
                 : station.MaxStopPosition + (nextStation.MinStopPosition - station.MaxStopPosition) / 2;
             double location = Original.Location.Location;
             return min <= location && location <= max;
+        }
+
+        /// <summary>
+        /// BVE 允许 CurrentIndex = -1（第一站之前）。越界时不再抛异常，避免跳站直接终止场景。
+        /// </summary>
+        private void GoToStationIndex(int index)
+        {
+            if (index < -1 || index >= Original.Stations.Count) return;
+            Original.Stations.GoToByIndex(index);
         }
 
         private static int ToDoorSideNumber(DoorSide side) => (int)side * 2 - 1;

@@ -31,6 +31,7 @@ namespace Urbalis888.VehicleExample
 
         private ExampleConductor conductor;
         private ConductorPatch conductorPatch;
+        private bool conductorSyncedOnce;
 
         private bool keySwitchOn;
         private bool bypassOn;
@@ -106,15 +107,18 @@ namespace Urbalis888.VehicleExample
             lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             SyncInterfaceInputs();
 
-            conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor);
-            conductorPatch = conductorPatchFactory.Patch(conductor, DeclarationPriority.Sequentially);
-            Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
+        conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor);
+        conductorPatch = conductorPatchFactory.Patch(conductor, DeclarationPriority.Sequentially);
+        conductor.Sync();
+        conductorSyncedOnce = false;
+        Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
         }
 
         private void OnScenarioClosed(EventArgs e)
         {
             UnpatchConductor();
-            conductor = null;
+        conductor = null;
+        conductorSyncedOnce = false;
             previousAutoLeft = false;
             previousAutoRight = false;
             previousAutoCloseLeft = false;
@@ -144,6 +148,7 @@ namespace Urbalis888.VehicleExample
                 }
                 keySwitchOn = !keySwitchOn;
                 SyncInterfaceInputs();
+                conductor?.Sync();
                 QueueAtsSound(keySwitchOn ? config.SoundKeyOn : config.SoundKeyOff);
                 Log("钥匙开关: " + (keySwitchOn ? "ON" : "OFF"));
             }
@@ -221,6 +226,12 @@ namespace Urbalis888.VehicleExample
         public override void Tick(TimeSpan elapsed)
         {
             if (BveHacker.Scenario == null) return;
+
+            if (!conductorSyncedOnce)
+            {
+                conductorSyncedOnce = true;
+                conductor?.Sync();
+            }
 
             ApplyKeyInterlock();
             HandleAutomaticDoors();
