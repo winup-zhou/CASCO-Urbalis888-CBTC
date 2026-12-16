@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
+using BveEx.PluginHost.Input;
 using Urbalis888.Display;
 
 namespace Urbalis888 {
@@ -46,6 +47,7 @@ namespace Urbalis888 {
         /// <summary>跳停（PassStation）图标在距停车点多远内显示 [m]。</summary>
         public static double PassDisplayDistance = 300;
         public static double CBTCSafetyDistance = 30;
+        /// <summary>目标速度/距离条按距离显示的最大距离 [m]。</summary>
         public static double TargetSpeedShowDistance = 1000;
         /// <summary>玩家列车长度 [m]；不使用 BVE 车辆长度，0 时按 160m 兜底。</summary>
         public static double TrainLength = 160;
@@ -71,7 +73,7 @@ namespace Urbalis888 {
         /// <summary>RM 按钮点亮：距移动授权终点小于该值（米）。</summary>
         public static double RMButtonDistance = 200;
 
-        /// <summary>CM 下目标信息提前显示的秒数（以当前速度计算）。</summary>
+        /// <summary>已停用：旧的目标信息按时间预览参数，保留读取兼容。</summary>
         public static double TargetPreviewSeconds = 10;
 
         /// <summary>车辆面板指示灯索引：RM 按钮灯 / ATO 启动灯 / CBTC 指示灯；-1 表示不输出。</summary>
@@ -79,11 +81,22 @@ namespace Urbalis888 {
         public static int PanelATO = 40;
         public static int PanelCBTC = 28;
 
-        /// <summary>速度表量程（km/h），实物为 0~180。</summary>
+        /// <summary>速度表量程（km/h）可选值。</summary>
+        public static readonly int[] DialSpeedMaxOptions = { 100, 120, 140, 160, 180 };
+        /// <summary>速度表量程（km/h），仅支持 100/120/140/160/180。</summary>
         public static int DialSpeedMax = 100;
 
         /// <summary>速度表是否显示 km/h（默认不显示，可按需打开）。</summary>
         public static bool ShowKmh = false;
+
+        /// <summary>ATS 按键绑定：ATO 组合键中的第一个键。</summary>
+        public static AtsKeyName AtoKey1 = AtsKeyName.A1;
+        /// <summary>ATS 按键绑定：ATO 组合键中的第二个键。</summary>
+        public static AtsKeyName AtoKey2 = AtsKeyName.B1;
+        /// <summary>ATS 按键绑定：RM 按钮。</summary>
+        public static AtsKeyName RmKey = AtsKeyName.A2;
+        /// <summary>ATS 按键绑定：BM 选择按钮。</summary>
+        public static AtsKeyName BmKey = AtsKeyName.B2;
 
         /// <summary>是否启用游戏内画面点击（触控）。</summary>
         public static bool TouchEnabled = true;
@@ -197,6 +210,10 @@ namespace Urbalis888 {
             if (HmiWidth < 16) HmiWidth = 1024;
             HmiHeight = Math.Max(1, (int)Math.Round(HmiWidth * 3.0 / 4.0));
             dict.Cfg("display.dialspeedmax", ref DialSpeedMax);
+            if (!IsValidDialSpeedMax(DialSpeedMax))
+            {
+                DialSpeedMax = NormalizeDialSpeedMax(DialSpeedMax);
+            }
             dict.Cfg("display.showkmh", ref ShowKmh);
             dict.Cfg("safety.rmbuttondistance", ref RMButtonDistance);
             dict.Cfg("safety.targetpreviewseconds", ref TargetPreviewSeconds);
@@ -211,6 +228,10 @@ namespace Urbalis888 {
             dict.Cfg("panel.rm", ref PanelRM);
             dict.Cfg("panel.ato", ref PanelATO);
             dict.Cfg("panel.cbtc", ref PanelCBTC);
+            AtoKey1 = dict.CfgAtsKey("keys.ato1", AtsKeyName.A1);
+            AtoKey2 = dict.CfgAtsKey("keys.ato2", AtsKeyName.B1);
+            RmKey = dict.CfgAtsKey("keys.rm", AtsKeyName.A2);
+            BmKey = dict.CfgAtsKey("keys.bm", AtsKeyName.B2);
             if (RenderInterval < 16) RenderInterval = 16;
             if (DefaultBrightness < 10) DefaultBrightness = 10;
             if (DefaultBrightness > 100) DefaultBrightness = 100;
@@ -278,6 +299,38 @@ namespace Urbalis888 {
             if (configDict.ContainsKey(key) && int.TryParse(configDict[key], out var value)) {
                 param = value;
             }
+        }
+
+        public static bool IsValidDialSpeedMax(int value)
+        {
+            return Array.IndexOf(DialSpeedMaxOptions, value) >= 0;
+        }
+
+        private static int NormalizeDialSpeedMax(int value)
+        {
+            var best = DialSpeedMaxOptions[0];
+            var bestDiff = Math.Abs(value - best);
+            for (var i = 1; i < DialSpeedMaxOptions.Length; i++)
+            {
+                var diff = Math.Abs(value - DialSpeedMaxOptions[i]);
+                if (diff >= bestDiff) continue;
+                best = DialSpeedMaxOptions[i];
+                bestDiff = diff;
+            }
+            return best;
+        }
+
+        private static AtsKeyName CfgAtsKey(this Dictionary<string, string> configDict,
+            string key, AtsKeyName fallback)
+        {
+            if (!configDict.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
+                return fallback;
+            if (Enum.TryParse(raw.Trim(), true, out AtsKeyName result)
+                && Enum.IsDefined(typeof(AtsKeyName), result))
+            {
+                return result;
+            }
+            return fallback;
         }
     }
 }

@@ -114,11 +114,25 @@ cbtc = 28
 
 | 按键 | 作用 |
 | --- | --- |
-| `Insert` + `Home` | 满足条件时接通 ATO / AM |
-| `Insert` | RM 模式按钮；RM 指示灯亮起（速度低于 RM 限速且接近移动授权终点）时才可进入 RM |
-| `Home` | BM 选择；列车停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
+| 默认 `A1` + `B1` | 满足条件时接通 ATO / AM（两个键同时按下） |
+| 默认 `A2` | RM 模式按钮；RM 指示灯亮起（速度低于 RM 限速且接近移动授权终点）时才可进入 RM |
+| 默认 `B2` | BM 选择；列车停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
 | 鼠标左键点击 DMI | 操作 DMI 按钮：司机号、菜单、亮度/音量、确认等 |
 | BVE 自带功能 | 快速快进、手动跳站等 BVE 原有操作仍可使用 |
+
+上述 A1/A2/B1/B2 是 BVE 的 ATS 键位名称，不是键盘上的普通字母键。
+可在 `UrbalisConfig.ini` 的 `[keys]` 中改绑为任意 BVE ATS 键：
+
+```ini
+[keys]
+ato1 = A1
+ato2 = B1
+rm = A2
+bm = B2
+```
+
+可用键名：`S`、`A1`、`A2`、`B1`、`B2`、`C1`、`C2`、`D`、`E`、`F`、`G`、`H`、`I`、`J`、`K`、`L`。
+修改后需重新载入场景；四个绑定不要互相冲突。
 
 驾驶台上的 ATO 启动按钮灯：
 
@@ -251,6 +265,14 @@ trainlength = 120
 
 请按实际车辆编组长度修改。`trainlength <= 0` 时按 160m 兜底。
 
+### 速度表与目标速度提示
+
+- `dialspeedmax` 可选五种表盘量程：`100`、`120`、`140`、`160`、`180`；
+  填其他数值时会归一到最接近的可选量程。
+- `targetspeedshowdistance` 是目标速度/距离条的最大显示距离（默认 1000m）。
+  目标距离超过该值时不显示；当前车速低于目标速度时也不显示。
+  旧的 `targetpreviewseconds` 时间预览参数已停用，仅保留兼容读取。
+
 ### 车站时间
 
 每个车站可以配置：
@@ -296,6 +318,12 @@ TDT 模型使用 `TDT.png` 贴图，所有站台实例共享同一张动态贴�
 debug = false
 logfile = false
 
+[keys]
+ato1 = A1
+ato2 = B1
+rm = A2
+bm = B2
+
 [operation]
 maxspeed = 80
 recommendspeedoffset = -5
@@ -322,14 +350,14 @@ targetspeedshowdistance = 1000
 departrequesttime = 10
 trainlength = 120
 rmbuttondistance = 200
-targetpreviewseconds = 10
+; 旧目标速度时间预览参数已停用；目标速度提示按 targetspeedshowdistance 距离显示
 
 [display]
 hmiwidth = 1024
 hmiheight = 768
 dmifont = SimHei
 dminumericfont = Arial
-dialspeedmax = 100
+dialspeedmax = 100   ; 可选 100 / 120 / 140 / 160 / 180
 showkmh = false
 hmiquad = 320,180;1120,180;1120,780;320,780
 touch = true
@@ -597,9 +625,9 @@ Urbalis888 插件目录/urbalis888-plugin.log
 
 - 设备能力是否为 2；
 - 无线是否可用；
-- 是否已定位；
+- 是否已定位并完成筛选；
 - 是否处于 CBTC 区域；
-- 是否刚刚手动选择了 RM；
+- 是否手动进入 RM 且没有预选 BM；
 - 是否被信号机前升级保护阻止。
 
 **TDT 不显示**

@@ -310,12 +310,15 @@ namespace Urbalis888
         public static bool CanUpgradeToCBTC =>
             BMActive && RadioAvailable && TrainScreeningDone && Localised;
 
-        /// <summary>目标速度/距离条是否应显示（仅 CM，且 N 秒内会掉限速）。</summary>
-        public static bool ShouldShowTargetInfo(double targetDistance, double speedKmh)
+        /// <summary>
+        /// 目标速度/距离条是否应显示：仅 CM，目标在配置的距离内，
+        /// 且当前速度不低于目标速度。
+        /// </summary>
+        public static bool ShouldShowTargetInfo(double targetDistance, double targetSpeedKmh, double speedKmh)
         {
             if (Driving != DrivingMode.CM || RMRMode || targetDistance <= 0) return false;
-            var secondsToLimit = targetDistance / Math.Max(1.0, speedKmh / 3.6);
-            return secondsToLimit <= Config.TargetPreviewSeconds;
+            if (targetDistance > Config.TargetSpeedShowDistance) return false;
+            return speedKmh >= targetSpeedKmh;
         }
 
         /// <summary>把本帧的枚举状态同步到显示模型。</summary>

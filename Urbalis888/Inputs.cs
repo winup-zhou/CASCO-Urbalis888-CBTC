@@ -28,11 +28,11 @@ namespace Urbalis888
                 b1Down = false;
                 return;
             }
-            if (key == AtsKeyName.A1 || key == AtsKeyName.B1)
+            if (key == Config.AtoKey1 || key == Config.AtoKey2)
             {
-                // Insert + Home 同时按下时启动 ATO
-                if (key == AtsKeyName.A1) a1Down = true;
-                if (key == AtsKeyName.B1) b1Down = true;
+                // 同时按下配置的 ATO 两个按键时启动 ATO
+                if (key == Config.AtoKey1) a1Down = true;
+                if (key == Config.AtoKey2) b1Down = true;
                 if (a1Down && b1Down && ATO.IsAvailable())
                 {
                     driveMode = DrivingMode.AM;
@@ -43,7 +43,7 @@ namespace Urbalis888
                     Log("无法进入 AM: " + ATO.GetUnavailableReason());
                 }
             }
-            else if (key == AtsKeyName.A2)
+            else if (key == Config.RmKey)
             {
                 // RM 模式按钮：RM 指示灯点亮（速度低于 RM 限速且接近移动授权终点）时才可进入 RM
                 if (UrbalisState.RMButtonLit)
@@ -58,7 +58,7 @@ namespace Urbalis888
                     FixIncompatibleModes();
                 }
             }
-            else if (key == AtsKeyName.B2)
+            else if (key == Config.BmKey)
             {
                 // Home：模式预选
                 // 选择框显示期间不能再次按 BM 取消/重触发，必须完成强制/非强制选择
@@ -74,8 +74,8 @@ namespace Urbalis888
 
         internal static void KeyUp(AtsKeyName key)
         {
-            if (key == AtsKeyName.A1) a1Down = false;
-            if (key == AtsKeyName.B1) b1Down = false;
+            if (key == Config.AtoKey1) a1Down = false;
+            if (key == Config.AtoKey2) b1Down = false;
         }
 
         // ───────────────────────────── 地上子 ─────────────────────────────

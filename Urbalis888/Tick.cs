@@ -506,8 +506,8 @@ namespace Urbalis888 {
                 targetSpeed = -10;
             }
             UrbalisState.TargetDistanceBar = distanceToPixel(targetDistance);
-            // Urbalis：目标速度/距离条只在 CM 下、且以当前速度运行 N 秒后限速开始下降时才提前显示
-            if (UrbalisState.ShouldShowTargetInfo(targetDistance, state.Speed))
+            // 目标速度/距离条按距离显示：目标在配置距离内，且当前速度不低于目标速度。
+            if (UrbalisState.ShouldShowTargetInfo(targetDistance, targetSpeed, state.Speed))
             {
                 UrbalisState.ShowTargetInfo = true;
             }
