@@ -116,6 +116,15 @@ namespace Urbalis888.Map
             var signal = FindNextSignalSection();
             return signal != null ? signal.Location : double.NaN;
         }
+        /// <summary>跳站/重新初始化时清除上次激活瞬态和识别状态。</summary>
+        public void ResetTransientState()
+        {
+            activationTransientStartTime = -1;
+            activationTransientSignalLocation = double.NaN;
+            movementAuthorityBase = MapConfig.LessInf;
+            HeadIdentified = false;
+            TrainIdentified = false;
+        }
         private bool IsActivationTransientActive =>
             activationTransientStartTime >= 0
             && !double.IsNaN(activationTransientSignalLocation)

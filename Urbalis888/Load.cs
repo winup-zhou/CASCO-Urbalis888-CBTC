@@ -106,6 +106,8 @@ namespace Urbalis888
         private static int lastTimeOfDayForDate = -1;
         internal static bool atbCompletedStandby;
         internal static bool atbArrivalEmergencyBrake;
+        internal static int atbActivationEbFlashStartTime = -1;
+        private static bool suppressNextCabActivationTransient;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
@@ -408,9 +410,12 @@ namespace Urbalis888
             jumpInitDirectSuccessPending = false;
             autoDoorOpenStopPosition = double.NaN;
             autoDoorOpenHandled = false;
+            autoDoorOpenZeroSpeedSince = -1;
             lastAutoTurnbackAvailable = false;
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
+            atbActivationEbFlashStartTime = -1;
+            suppressNextCabActivationTransient = VehicleInterface.KeySwitchOn;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
 
@@ -536,8 +541,11 @@ namespace Urbalis888
             reverseOverrunLatched = false;
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
+            atbActivationEbFlashStartTime = -1;
+            suppressNextCabActivationTransient = VehicleInterface.KeySwitchOn;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
+        autoDoorOpenZeroSpeedSince = -1;
         lastAutoTurnbackAvailable = false;
         communicationBmLossFallback = false;
         bmHeadIdentificationPending = false;
@@ -555,6 +563,7 @@ namespace Urbalis888
             debugMessages.Clear();
 
             UrbalisState.Reset();
+            mapPlugin?.ResetTransientState();
             StationManager.ResetScenarioState();
             SoundManager.ResetScenarioState();
             ATO.ResetCache();
@@ -1076,6 +1085,7 @@ namespace Urbalis888
             atoEngaged = false;
             atoWasMoving = false;
             driveMode = DrivingMode.AM;
+            atbActivationEbFlashStartTime = time;
             Log("ATB 已激活");
             PluginLog.Write("ATB 已激活");
         }
@@ -1088,6 +1098,7 @@ namespace Urbalis888
             atoEngaged = false;
             atoWasMoving = false;
             atbCompletedStandby = false;
+            atbActivationEbFlashStartTime = -1;
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");
             PluginLog.Write("ATB 已退出");

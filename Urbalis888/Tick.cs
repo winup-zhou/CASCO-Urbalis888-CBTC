@@ -34,6 +34,7 @@ namespace Urbalis888 {
         static int atoInitTestStartTime;
         static double autoDoorOpenStopPosition = double.NaN;
         static bool autoDoorOpenHandled;
+        static int autoDoorOpenZeroSpeedSince = -1;
         static bool lastAutoTurnbackAvailable;
         /// <summary>通信 BM 丢失无线后，保留既有 BM 授权并转入点式 BM 的降级标志。</summary>
         static bool communicationBmLossFallback;
@@ -61,6 +62,8 @@ namespace Urbalis888 {
             var previousSignalMode = UrbalisState.Level;
             var wasCabActive = UrbalisState.CabActive;
             var wasAtbActive = UrbalisState.AtbActive;
+            var suppressCabActivationTransient = suppressNextCabActivationTransient;
+            suppressNextCabActivationTransient = false;
 
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
@@ -310,10 +313,9 @@ namespace Urbalis888 {
                 mapPlugin.CurrentTime = TimeSpan.FromMilliseconds(stateTime);
                 mapPlugin.RadioEquipped = deviceCapability == DeviceCapability.Full;
                 mapPlugin.Localised = localised;
-                if (wasCabActive != UrbalisState.CabActive)
-                {
-                    if (UrbalisState.CabActive) mapPlugin.NotifyCabActivated(stateTime);
-                }
+                if (!suppressCabActivationTransient
+                    && !wasCabActive && UrbalisState.CabActive)
+                    mapPlugin.NotifyCabActivated(stateTime);
             mapPlugin.AtStation = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.StationStartDistance;
             mapPlugin.StopAtPos = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow;
                 mapPlugin.DoorOpen = doorOpen;
@@ -858,9 +860,13 @@ namespace Urbalis888 {
                 // 驾驶员接管并离开紧急制动位后，才解除 ATB 到达后的紧急制动原因。
                 atbArrivalEmergencyBrake = false;
             }
-            if (atbArrivalEmergencyBrake)
+            var atbActivationEbFlash = UrbalisState.AtbActive
+                && atbActivationEbFlashStartTime >= 0
+                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime) < 500;
+            if (atbArrivalEmergencyBrake || atbActivationEbFlash)
             {
-                // ATB 到达虚拟站台完成折返后，保持紧急制动状态直到驾驶员接管。
+                // ATB 到达虚拟站台后保持紧急制动直到驾驶员接管；ATB 刚激活的
+                // 0.5 秒内短暂显示红框/红针/红手并将 EB 干预速度设为 0。
                 ebState = EbState.Automatic;
                 ebCauseActive = true;
                 ebSpeed = 0;
@@ -1087,6 +1093,7 @@ namespace Urbalis888 {
                 var accurateStop = hasStop && !nextStation.Pass
                                    && Math.Abs(stopPosition - location) < Config.DoorEnableWindow
                                    && state.Speed == 0;
+                if (!accurateStop) autoDoorOpenZeroSpeedSince = -1;
                 if (accurateStop)
                 {
                     platformOccupied = true;
@@ -1159,16 +1166,31 @@ namespace Urbalis888 {
                         {
                             autoDoorOpenStopPosition = stopPosition;
                             autoDoorOpenHandled = false;
+                            autoDoorOpenZeroSpeedSince = -1;
                         }
                         if (!autoDoorOpenHandled)
                         {
-                            autoDoorOpenHandled = true;
-                            if (keyOn && !VehicleInterface.DoorEnableBypass
+                            var autoDoorOpenEligible = keyOn && !VehicleInterface.DoorEnableBypass
                                 && cbtcDoorControl
-                                && (doorMode == DoorMode.AM || doorMode == DoorMode.AA))
+                                && (doorMode == DoorMode.AM || doorMode == DoorMode.AA);
+                            if (!autoDoorOpenEligible)
                             {
-                                VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
-                                VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
+                                // 保持原有语义：本次停站不能自动开门时直接记为已处理。
+                                autoDoorOpenHandled = true;
+                                autoDoorOpenZeroSpeedSince = -1;
+                            }
+                            else
+                            {
+                                if (autoDoorOpenZeroSpeedSince < 0)
+                                    autoDoorOpenZeroSpeedSince = stateTime;
+                                if (TimeOfDay.ElapsedMs(autoDoorOpenZeroSpeedSince, stateTime)
+                                    >= Config.AutoDoorOpenDelayMs)
+                                {
+                                    autoDoorOpenHandled = true;
+                                    autoDoorOpenZeroSpeedSince = -1;
+                                    VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
+                                    VehicleInterface.AutomaticDoorOpenRight = VehicleInterface.DoorEnableRight;
+                                }
                             }
                         }
                         if (keyOn && automaticDoorCloseMode && doorOpen
