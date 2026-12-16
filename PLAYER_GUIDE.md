@@ -188,6 +188,10 @@ AM/AA 自动门控只在 **CBTC** 等级执行；在 BM 等级下车门模式仍
 - 停车窗、车门使能和 AM/AA 自动开门均要求车辆严格零速；每个停站自动开门只触发一次，
   原地切换 BM/CBTC 或切换门模式不会再次触发自动开门。
 - 推荐速度指针始终不会大于紧急制动干预速度指针。
+- 实际速度超过紧急制动干预速度指针（按 DMI 显示值）即触发紧急制动；
+  加速时的速度增量按 openETCS `A_est1` 使用实测正加速度计算，不再仅在当前有牵引输出时计入。
+- 警告与 EB 干预之间的速度裕量采用 openETCS/ETCS 固定速度裕量：低速度取最小值、
+  高速度线性增大到最大值；警告始终位于 EB 干预指针之前。DMI 原有的指针和警告表示方式不变。
 
 驾驶台上的 ATO 启动按钮灯：
 
@@ -414,6 +418,15 @@ ebpatterndeceleration = -3
 tractioncutofftime = 1200
 reactiontime = 2000
 csmwarningoffset = 2.5
+; openETCS / ETCS 固定速度裕量（警告 / EB 干预）
+vwarningmin = 110
+vwarningmax = 210
+dvwarningmin = 4
+dvwarningmax = 5
+vebimin = 110
+vebimax = 210
+dvebimin = 7.5
+dvebimax = 15
 rmspeed = 25
 rmrspeed = 5
 reversestepdistance = 5

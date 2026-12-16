@@ -24,7 +24,6 @@ namespace Urbalis888 {
         static bool atoEngaged;
         static bool atoWasMoving;
         static bool tractionCutoff;
-        static bool tractionAppliedLastTick;
         static bool reverseOverrunLatched;
         static double ebAccelLastSpeed;
         static int ebAccelLastTime;
@@ -189,11 +188,10 @@ namespace Urbalis888 {
 
             double ebSpeed = 0, recommendSpeed = 0, targetSpeed = 0, targetDistance = 0;
             double warningSpeed = -1;
-            // 施加牵引时，按实测加速度与当前速度对应的牵引特性上限，计算切除牵引到 EB 建立期间的加速度下浮量
-            var tractionApplied = tractionAppliedLastTick
-                || (driverInTraction && !tractionInterlock && !tractionCutoff && !doorOpen);
+            // openETCS A_est1：按当前实测加速度（只取正加速度）计算 T_traction 内的
+            // 速度增量 V_delta1。该速度增量作用于 EBI 曲线，而不只限于当前有牵引输出时。
             var tractionEbOffset = 0.0;
-            if (tractionApplied && Config.TractionCutoffTime > 0 && Config.Acceleration.Count > 0)
+            if (Config.TractionCutoffTime > 0 && Config.Acceleration.Count > 0)
             {
                 var characteristicAccel = Math.Max(0, ATO.GetMaxAccelAt(Math.Abs(state.Speed)));
                 var measuredAccel = Math.Min(Math.Max(0, ebMeasuredAccel), characteristicAccel);
@@ -456,8 +454,14 @@ namespace Urbalis888 {
                     Math.Max(0, recommendCurve.CurrentTarget));
                 recommendSpeed_on_dmi = Math.Min(ebSpeed + Config.RecommendSpeedOffset,
                     Math.Max(0, dmiRecommendCurve.CurrentTarget));
+                // openETCS 风格：当前顶棚限速由 CSM 处理，目标制动曲线只使用当前位置之后的限速点。
+                var targetTrackLimit = trackLimit.FutureOnly(location);
+                var targetOnlyCurve = CalculatedLimit.Calculate(location,
+                    Config.EbPatternDeceleration, Config.RecommendSpeedOffset,
+                    movementEndpoint, targetTrackLimit);
+                var targetOnlySpeed = Math.Max(0, targetOnlyCurve.CurrentTarget - tractionEbOffset);
                 // TSM 警告曲线：由 EB 触发曲线和司机反应距离推导，用于指针变黄/告警
-                var tsmWarningSpeed = ebSpeed;
+                var tsmWarningSpeed = Math.Min(ebSpeed, targetOnlySpeed);
                 if (Config.ReactionTime > 0)
                 {
                     for (var i = 0; i < 3; i++)
@@ -466,22 +470,19 @@ namespace Urbalis888 {
                             * (Config.ReactionTime / 1000.0);
                         var shiftedCurve = CalculatedLimit.Calculate(location + reactionDistance,
                             Config.EbPatternDeceleration, Config.RecommendSpeedOffset,
-                            movementEndpoint, trackLimit);
+                            movementEndpoint, trackLimit.FutureOnly(location + reactionDistance));
                         var shiftedEb = Math.Max(0,
                             Math.Min(Config.MaxSpeed, shiftedCurve.CurrentTarget) - tractionEbOffset);
                         tsmWarningSpeed = Math.Min(tsmWarningSpeed, shiftedEb);
                     }
                 }
-                // CSM 警告曲线：从 EB 干预限值向下取警告裕量。
-                // 以最大常用制动限速曲线判断是否进入 TSM 区：低于顶棚速度时使用 TSM 警告曲线。
-                var csmWarningSpeed = Math.Max(0, ebSpeed - Config.CsmWarningOffset);
-                var serviceCurve = CalculatedLimit.Calculate(location, Config.MaxServiceDeceleration, 0,
-                    movementEndpoint, trackLimit);
+                // CSM 警告曲线：使用 openETCS 的 dV_ebi / dV_warning 速度相关裕量。
+                var warningMargin = Math.Max(0, DvEbiForV(ebSpeed) - DvWarningForV(ebSpeed));
+                var csmWarningSpeed = Math.Max(0, ebSpeed - warningMargin);
                 var activeLimit = trackLimit.GetActiveLimit(location);
                 var ceilingSpeed = Math.Min(Config.MaxSpeed,
                     activeLimit >= Config.LessInf ? Config.MaxSpeed : activeLimit);
-                var serviceSpeed = Math.Min(Config.MaxSpeed, Math.Max(0, serviceCurve.CurrentTarget));
-                var inTsm = serviceSpeed < ceilingSpeed - 1e-6;
+                var inTsm = targetOnlySpeed < ceilingSpeed - 1e-6;
                 warningSpeed = inTsm ? tsmWarningSpeed : csmWarningSpeed;
                 nextLimit = targetCurve.NextLimit;
                 targetDistance = targetCurve.NextLimit.Location - location;
@@ -813,7 +814,7 @@ namespace Urbalis888 {
                         // 警示回落到警告曲线以下立即退出
                         UpdateWarningLevel(false, stateTime, driveMode);
                     }
-                } else if (state.Speed > (driveMode == DrivingMode.RM ? ebSpeed : ebSpeed + 1)) {
+                } else if (state.Speed > (driveMode == DrivingMode.RM ? ebSpeed : Math.Floor(ebSpeed))) {
                     // 超出制动干预速度
                     if (ebState == EbState.None)
                     {
@@ -1506,7 +1507,6 @@ namespace Urbalis888 {
             {
                 handles.ReverserPosition = ReverserPosition.F;
             }
-            tractionAppliedLastTick = handles.PowerNotch > 0 && (int)handles.ReverserPosition != 0;
 
             // C1 优先级（从上到下）：牵引 > 制动 > 惰行 > 无信息；换向器中立时牵引无效
             if (handles.PowerNotch > 0 && (int)handles.ReverserPosition != 0)
@@ -1566,6 +1566,32 @@ namespace Urbalis888 {
         }
 
         /// <summary>ETCS 警示状态：速度高于警告曲线进入，回落到曲线以下立即退出。</summary>
+        /// <summary>
+        /// openETCS / ETCS 固定速度裕量函数：
+        /// 低速度使用最小值，高速度线性增长到最大值。
+        /// </summary>
+        private static double EtcsSpeedMargin(double speed,
+            double vMin, double vMax, double dvMin, double dvMax)
+        {
+            if (speed <= vMin || vMax <= vMin) return dvMin;
+            if (speed >= vMax) return dvMax;
+            return dvMin + (dvMax - dvMin) * (speed - vMin) / (vMax - vMin);
+        }
+
+        private static double DvWarningForV(double speed)
+        {
+            return EtcsSpeedMargin(speed,
+                Config.VWarningMin, Config.VWarningMax,
+                Config.DvWarningMin, Config.DvWarningMax);
+        }
+
+        private static double DvEbiForV(double speed)
+        {
+            return EtcsSpeedMargin(speed,
+                Config.VEbiMin, Config.VEbiMax,
+                Config.DvEbiMin, Config.DvEbiMax);
+        }
+
         private static void UpdateWarningLevel(bool aboveWarning, int stateTime, DrivingMode driveMode)
         {
             // AM 由 ATO 控制，不再向司机触发警告曲线/黄色指针/警告音

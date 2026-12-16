@@ -25,8 +25,17 @@ namespace Urbalis888 {
         public static double TractionCutoffTime = 1200;
         /// <summary>PM 模式下司机反应时间（毫秒），用于从 EB 触发曲线推导警告曲线。</summary>
         public static double ReactionTime = 2000;
-        /// <summary>CSM 警告限值相对 EB 干预限值的下调量（km/h）。</summary>
+        /// <summary>RM / RMR 警告限值相对 EB 干预限值的下调量（km/h）。</summary>
         public static double CsmWarningOffset = 2.5;
+        /// <summary>openETCS / ETCS 固定速度裕量参数：警告与紧急制动干预。</summary>
+        public static double VWarningMin = 110;
+        public static double VWarningMax = 210;
+        public static double DvWarningMin = 4;
+        public static double DvWarningMax = 5;
+        public static double VEbiMin = 110;
+        public static double VEbiMax = 210;
+        public static double DvEbiMin = 7.5;
+        public static double DvEbiMax = 15;
         public static double MaxServiceDeceleration = -4;
         public static List<KeyValuePair<int, double>> Acceleration = new List<KeyValuePair<int, double>>();
 
@@ -198,6 +207,14 @@ namespace Urbalis888 {
             dict.Cfg("operation.tractioncutofftime", ref TractionCutoffTime);
             dict.Cfg("operation.reactiontime", ref ReactionTime);
             dict.Cfg("operation.csmwarningoffset", ref CsmWarningOffset);
+            dict.Cfg("operation.vwarningmin", ref VWarningMin);
+            dict.Cfg("operation.vwarningmax", ref VWarningMax);
+            dict.Cfg("operation.dvwarningmin", ref DvWarningMin);
+            dict.Cfg("operation.dvwarningmax", ref DvWarningMax);
+            dict.Cfg("operation.vebimin", ref VEbiMin);
+            dict.Cfg("operation.vebimax", ref VEbiMax);
+            dict.Cfg("operation.dvebimin", ref DvEbiMin);
+            dict.Cfg("operation.dvebimax", ref DvEbiMax);
 
             dict.Cfg("operation.reversestepdistance", ref ReverseStepDistance);
             dict.Cfg("operation.rmrspeed", ref RMRSpeed);

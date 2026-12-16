@@ -71,6 +71,21 @@ namespace Urbalis888 {
             Copy(next);
         }
 
+        /// <summary>
+        /// 只保留当前位置之后的速度限制点，供 openETCS 风格的 CSM/TSM 分离使用。
+        /// 当前生效的顶棚限速不包含在内，由 CSM 单独处理。
+        /// </summary>
+        public TrackLimit FutureOnly(double location)
+        {
+            var result = new TrackLimit();
+            foreach (var limit in trackLimits)
+            {
+                if (limit == null || limit.Location <= location + 0.001) continue;
+                result.trackLimits.Add(new SpeedLimit(limit.Limit, limit.Location));
+            }
+            return result;
+        }
+
         // 取得当前位置前方真正会造成限速下降的限速点（跳过限速解除点）
         public IEnumerable<SpeedLimit> GetRestrictionPoints(double location)
         {
