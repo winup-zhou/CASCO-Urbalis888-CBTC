@@ -65,6 +65,7 @@ right_close = I
 [key_switch]
 initial_on = false
 off_brake = EB
+reverser_brake = EB
 
 [doors]
 initial_bypass = false
@@ -86,6 +87,13 @@ bypass_toggle = 20
 
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
 - 默认 `initial_on = false`，进入场景后先按 `K` 打开钥匙，否则手柄被联锁在中立/紧急制动侧。
+- 换向器切换联锁：
+  - 制动手柄必须处于 `reverser_brake` 指定的位置（默认 `EB`，留空则沿用 `off_brake`）才允许改变换向器；
+    其他位置尝试切换时会被恢复为上一次允许的换向器位置，并写入日志；
+  - BVE 跳站后，若初始换向器不在 N、制动手柄不在 `off_brake`（默认 EB）位置，则直接视为驾驶室已激活；
+    这里的 `N + EB` 仅指换向器 N + 制动手柄 EB，不要求牵引手柄位置；
+  - 跳站不会自动把已激活的驾驶室退激活；需要退激活时仍须将手柄放到 `N + off_brake` 后按钥匙键。
+  - ATB 激活期间由 Urbalis 控制手柄，车辆插件的钥匙退激活联锁会让位；此时按钥匙键可直接退出 ATB。
 - 钥匙开关操作时：
   - 只有在指定手柄位置才允许插入/拔出钥匙（打开/关闭钥匙条件一致）：牵引手柄 N、换向手柄 N、
     制动手柄与 `off_brake` 一致（`EB` 对应紧急制动位，`N` 对应制动零位）；

@@ -56,6 +56,9 @@ namespace Urbalis888
         /// <summary>ATO 当前输出制动级位（0 表示无制动）。</summary>
         public static int ATOBrakeNotch { get; internal set; }
 
+        /// <summary>ATB 当前已激活；车辆侧在此期间不应再用钥匙退激活联锁覆盖 ATB 的手柄输出。</summary>
+        public static bool AtbActive { get; internal set; }
+
         internal static void ResetOutputs()
         {
             DoorEnableLeft = false;
@@ -67,6 +70,7 @@ namespace Urbalis888
             ATOValid = false;
             ATOPowerNotch = 0;
             ATOBrakeNotch = 0;
+            AtbActive = false;
         }
     }
 }

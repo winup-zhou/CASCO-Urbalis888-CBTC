@@ -35,6 +35,10 @@ namespace Urbalis888.VehicleExample
         private bool conductorSyncedOnce;
         private int lastBveStationIndex = int.MinValue;
         private int firstChanceIndexExceptionCount;
+        private double lastObservedLocation = double.NaN;
+        private bool reverserInitialized;
+        private ReverserPosition lastReverserPosition;
+        private int lastReverserRejectLogMs = -1000;
 
         private bool keySwitchOn;
         private bool bypassOn;
@@ -118,6 +122,8 @@ namespace Urbalis888.VehicleExample
             conductorSyncedOnce = false;
             lastBveStationIndex = int.MinValue;
             firstChanceIndexExceptionCount = 0;
+            lastObservedLocation = double.NaN;
+            reverserInitialized = false;
             LogBveStations(e.Scenario);
         Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
         }
@@ -128,6 +134,8 @@ namespace Urbalis888.VehicleExample
         conductor = null;
         conductorSyncedOnce = false;
         lastBveStationIndex = int.MinValue;
+            lastObservedLocation = double.NaN;
+            reverserInitialized = false;
             previousAutoLeft = false;
             previousAutoRight = false;
             previousAutoCloseLeft = false;
@@ -150,7 +158,8 @@ namespace Urbalis888.VehicleExample
             {
                 if (keySwitchKeyHeld) return;
                 keySwitchKeyHeld = true;
-                if (!IsKeySwitchHandlePositionAllowed())
+                // ATB 激活时允许直接打开钥匙退出 ATB，不受 N/EB 手柄联锁限制。
+                if (!VehicleInterface.AtbActive && !IsKeySwitchHandlePositionAllowed())
                 {
                     Log("无法操作钥匙：手柄不在指定的 off_brake 位置");
                     return;
@@ -239,6 +248,15 @@ namespace Urbalis888.VehicleExample
             {
                 if (BveHacker.Scenario == null) return;
 
+                var currentLocation = BveHacker.Scenario.VehicleLocation?.Location ?? double.NaN;
+                if (!double.IsNaN(lastObservedLocation)
+                    && !double.IsNaN(currentLocation)
+                    && Math.Abs(currentLocation - lastObservedLocation) > 100)
+                {
+                    HandleStationJump();
+                }
+                lastObservedLocation = currentLocation;
+
                 if (!conductorSyncedOnce)
                 {
                     conductorSyncedOnce = true;
@@ -254,6 +272,7 @@ namespace Urbalis888.VehicleExample
                 }
 
                 ApplyKeyInterlock();
+                ApplyReverserInterlock();
                 HandleAutomaticDoors();
                 UpdatePanelOutputs();
                 UpdateLeverText();
@@ -394,9 +413,32 @@ namespace Urbalis888.VehicleExample
             return text;
         }
 
+        /// <summary>
+        /// BVE 跳站后：初始手柄不是 off 位置（默认 N+EB）时，直接认定驾驶室仍处于激活状态。
+        /// </summary>
+        private void HandleStationJump()
+        {
+            reverserInitialized = false;
+            if (keySwitchOn) return;
+            var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
+            if (handles == null || handles.NotchInfo == null) return;
+            // 这里的 N/EB 指换向器 N + 制动手柄 EB（off_brake），不要求牵引手柄位置。
+            var offBrake = ResolveOffBrakeNotch(handles.NotchInfo);
+            if (handles.ReverserPosition == ReverserPosition.N
+                && handles.BrakeNotch == offBrake) return;
+
+            keySwitchOn = true;
+            SyncInterfaceInputs();
+            conductor?.Sync();
+            Log($"跳站: 初始换向器不是 N、制动手柄不是 EB/off_brake 位置 (换向={handles.ReverserPosition}, 制动={handles.BrakeNotch}, 目标={offBrake})，驾驶室视为已激活");
+            LogDoorState("跳站激活后车门");
+        }
+
         private void ApplyKeyInterlock()
         {
             if (VehicleInterface.KeySwitchOn) return;
+            // ATB 激活期间由 ATB 控制手柄；钥匙退激活联锁不得覆盖 ATB 输出。
+            if (VehicleInterface.AtbActive) return;
 
             var handles = BveHacker.Scenario.Vehicle.Instruments.Cab?.Handles;
             if (handles == null) return;
@@ -408,6 +450,58 @@ namespace Urbalis888.VehicleExample
             if (notchInfo == null) return;
             var targetBrake = ResolveOffBrakeNotch(notchInfo);
             if (handles.BrakeNotch != targetBrake) handles.BrakeNotch = targetBrake;
+        }
+
+        private void ApplyReverserInterlock()
+        {
+            var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
+            if (handles == null) return;
+
+            var current = handles.ReverserPosition;
+            if (VehicleInterface.AtbActive)
+            {
+                lastReverserPosition = current;
+                reverserInitialized = true;
+                return;
+            }
+            if (!reverserInitialized)
+            {
+                lastReverserPosition = current;
+                reverserInitialized = true;
+                return;
+            }
+            if (current == lastReverserPosition) return;
+
+            if (!VehicleInterface.KeySwitchOn)
+            {
+                lastReverserPosition = current;
+                return;
+            }
+
+            var notchInfo = handles.NotchInfo;
+            if (notchInfo == null)
+            {
+                lastReverserPosition = current;
+                return;
+            }
+
+            var targetBrake = ResolveReverserBrakeNotch(notchInfo);
+            if (handles.BrakeNotch != targetBrake)
+            {
+                handles.ReverserPosition = lastReverserPosition;
+                var now = BveHacker.Scenario?.TimeManager?.TimeMilliseconds ?? Environment.TickCount;
+                if (now - lastReverserRejectLogMs >= 1000)
+                {
+                    lastReverserRejectLogMs = now;
+                    Log("拒绝切换换向器：制动手柄不在指定位置 ("
+                        + (string.IsNullOrWhiteSpace(config.ReverserBrake) ? config.OffBrake : config.ReverserBrake)
+                        + ")");
+                }
+                return;
+            }
+
+            Log($"换向器切换: {lastReverserPosition} -> {current} (制动手柄={handles.BrakeNotch})");
+            lastReverserPosition = current;
         }
 
         private bool IsKeySwitchHandlePositionAllowed()
@@ -424,7 +518,18 @@ namespace Urbalis888.VehicleExample
 
         private int ResolveOffBrakeNotch(NotchInfo notchInfo)
         {
-            var text = (config.OffBrake ?? string.Empty).Trim().ToLowerInvariant();
+            return ResolveBrakeNotch(notchInfo, config.OffBrake);
+        }
+
+        private int ResolveReverserBrakeNotch(NotchInfo notchInfo)
+        {
+            return ResolveBrakeNotch(notchInfo,
+                string.IsNullOrWhiteSpace(config.ReverserBrake) ? config.OffBrake : config.ReverserBrake);
+        }
+
+        private static int ResolveBrakeNotch(NotchInfo notchInfo, string setting)
+        {
+            var text = (setting ?? string.Empty).Trim().ToLowerInvariant();
             if (text == "n" || text == "neutral" || text == "coast" || text == "release" || text == "0")
                 return 0;
             if (text == "eb" || text == "emergency" || text == "emergencybrake")

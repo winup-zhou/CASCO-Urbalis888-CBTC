@@ -925,6 +925,9 @@ namespace Urbalis888
                 "RM[" + Config.PanelRM + "]=" + Urbalis888Ats.PanelRMOutput
                 + "   ATO[" + Config.PanelATO + "]=" + Urbalis888Ats.PanelATOOutput
                 + "   CBTC[" + Config.PanelCBTC + "]=" + Urbalis888Ats.PanelCBTCOutput,
+                "ATB[" + Config.PanelATB + "]=" + Urbalis888Ats.PanelATBOutput
+                + "   ATB有效=" + (UrbalisState.AutoTurnbackAvailable ? "是" : "否")
+                + "   ATB激活=" + (UrbalisState.AtbActive ? "是" : "否"),
             };
             y = DrawInfoPanel(g, x, y, width, "原版 panel 输出", panelLines, 60f);
             if (y >= top + height - 30) return;

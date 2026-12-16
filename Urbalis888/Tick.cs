@@ -171,6 +171,8 @@ namespace Urbalis888 {
             {
                 Messages.Clear();
                 AddInfoMessage(stateTime, 12);
+                Log("ATC 初始化测试开始");
+                PluginLog.Write("ATC 初始化测试开始");
                 atoInitTestStartTime = stateTime;
                 atoInitSuccessShown = false;
                 atoInitTestTriggered = true;
@@ -182,6 +184,8 @@ namespace Urbalis888 {
                 if (TimeOfDay.ElapsedMs(atoInitTestStartTime, time) >= delayMs)
                 {
                     AddInfoMessage(stateTime, 13);
+                    Log("ATC 初始化测试完成");
+                    PluginLog.Write("ATC 初始化测试完成");
                     atoInitSuccessShown = true;
                 }
             }
@@ -724,6 +728,7 @@ namespace Urbalis888 {
             }
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
             bool atoControlling = UrbalisState.ATOActive && ebState == EbState.None;
+            VehicleInterface.AtbActive = UrbalisState.AtbActive;
             VehicleInterface.ATOValid = atoControlling;
             if (atoControlling)
             {
@@ -1056,10 +1061,13 @@ namespace Urbalis888 {
                     if (UrbalisState.AutoTurnbackAvailable != lastAutoTurnbackAvailable)
                     {
                         lastAutoTurnbackAvailable = UrbalisState.AutoTurnbackAvailable;
-                        Log($"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
+                        var atbMessage = $"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
                             + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
                             + $"识别={UrbalisState.IdentityAvailable} 站台={platformOccupied} "
-                            + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1}");
+                            + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
+                            + $"驾驶={UrbalisState.Driving} 驾驶室激活={UrbalisState.CabActive} OFF={UrbalisState.OffMode}";
+                        Log(atbMessage);
+                        PluginLog.Write(atbMessage);
                     }
 
                     if (signalMode == OperationLevel.IXL && doorOpen && localised)

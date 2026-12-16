@@ -707,15 +707,12 @@ namespace Urbalis888.Display
                 }
                 else if (identityAvailable)
                 {
-                    if (UrbalisState.Driving != DrivingMode.RM)
-                    {
-                        // M3：ATB 有效范围内绿色闪烁；ATB 激活后黄色常亮。
-                        if (UrbalisState.AtbActive)
-                            DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
-                        else if (UrbalisState.AutoTurnbackAvailable
-                                 && Urbalis888Ats.time % 1000 < 500)
-                            DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
-                    }
+                    // M3：ATB 有效范围内绿色闪烁；ATB 激活后黄色常亮。
+                    if (UrbalisState.AtbActive)
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
+                    else if (UrbalisState.AutoTurnbackAvailable
+                             && Urbalis888Ats.time % 1000 < 500)
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
                     DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
                     DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
                     DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64, (int)UrbalisState.DepartureIndication);

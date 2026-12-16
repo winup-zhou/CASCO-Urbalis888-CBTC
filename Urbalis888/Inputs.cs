@@ -28,6 +28,11 @@ namespace Urbalis888
                 {
                     atbKeyDown = true;
                     QueueAtsSound(Config.SoundButtonPress);
+                    var atbLog = $"ATB按钮: 激活={UrbalisState.AtbActive} 有效={UrbalisState.AutoTurnbackAvailable} "
+                        + $"驾驶室激活={UrbalisState.CabActive} 钥匙={VehicleInterface.KeySwitchOn} "
+                        + $"级别={signalMode} 定位={localised} 站={mapPlugin?.WaysideStationId}";
+                    Log(atbLog);
+                    PluginLog.Write(atbLog);
                     if (!UrbalisState.AtbActive && UrbalisState.AutoTurnbackAvailable)
                     {
                         ActivateAtb();

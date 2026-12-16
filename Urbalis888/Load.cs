@@ -458,6 +458,11 @@ namespace Urbalis888
             movementEndpoint = SpeedLimit.inf;
             nextLimit = null;
             modeAvailableMessageShown = false;
+            // BVE 跳站会触发 Started（对应旧 ATS 的 Initialize）；重新允许显示
+            // ATC 初始化测试，避免跳站后消息列表为空、DMI 没有初始化显示。
+            atoInitTestTriggered = false;
+            atoInitSuccessShown = false;
+            atoInitTestStartTime = 0;
             reverseStartLocation = Config.LessInf;
 
             ebState = EbState.None;
@@ -996,26 +1001,48 @@ namespace Urbalis888
         private static void ActivateAtb()
         {
             if (UrbalisState.AtbActive) return;
-            if (UrbalisState.CabActive || VehicleInterface.KeySwitchOn) return;
-            if (!UrbalisState.AutoTurnbackAvailable || signalMode != OperationLevel.CBTC) return;
-            if (!localised) return;
+            if (UrbalisState.CabActive || VehicleInterface.KeySwitchOn)
+            {
+                const string message = "ATB 激活失败: 驾驶室未退激活";
+                Log(message);
+                PluginLog.Write(message);
+                return;
+            }
+            if (!UrbalisState.AutoTurnbackAvailable || signalMode != OperationLevel.CBTC)
+            {
+                var message = $"ATB 激活失败: 当前不在有效 ATB 范围 (有效={UrbalisState.AutoTurnbackAvailable}, 级别={signalMode})";
+                Log(message);
+                PluginLog.Write(message);
+                return;
+            }
+            if (!localised)
+            {
+                const string message = "ATB 激活失败: 尚未定位";
+                Log(message);
+                PluginLog.Write(message);
+                return;
+            }
             UrbalisState.AtbActive = true;
+            VehicleInterface.AtbActive = true;
             atbCompletedStandby = false;
             atoEngaged = false;
             atoWasMoving = false;
             driveMode = DrivingMode.AM;
             Log("ATB 已激活");
+            PluginLog.Write("ATB 已激活");
         }
 
         private static void DeactivateAtb()
         {
             if (!UrbalisState.AtbActive) return;
             UrbalisState.AtbActive = false;
+            VehicleInterface.AtbActive = false;
             atoEngaged = false;
             atoWasMoving = false;
             atbCompletedStandby = false;
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");
+            PluginLog.Write("ATB 已退出");
         }
 
         private static void CompleteAtbArrival()

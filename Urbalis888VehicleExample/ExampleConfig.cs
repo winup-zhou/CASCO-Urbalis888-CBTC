@@ -21,6 +21,8 @@ namespace Urbalis888.VehicleExample
         public bool InitialKeyOn = false;
         public bool InitialBypass = false;
         public string OffBrake = "emergency";
+        /// <summary>换向器切换时制动手柄必须所在的位置；留空沿用 OffBrake。</summary>
+        public string ReverserBrake = "";
         public double MaxDoorOpenSpeedKmh = 0.5;
         public int DoorOpenCompleteMs = 3000;
 
@@ -87,6 +89,10 @@ namespace Urbalis888.VehicleExample
             if (values.TryGetValue("key_switch.off_brake", out var offBrake))
             {
                 config.OffBrake = offBrake.Trim();
+            }
+            if (values.TryGetValue("key_switch.reverser_brake", out var reverserBrake))
+            {
+                config.ReverserBrake = reverserBrake.Trim();
             }
             return config;
         }
