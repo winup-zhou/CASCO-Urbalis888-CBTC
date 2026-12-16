@@ -693,7 +693,7 @@ namespace Urbalis888.Display
                     // OFF：只保留速度表；除未授权开门、紧急制动、无线电无效和定位显示外不显示控车图标。
                     if (UrbalisState.AutoTurnbackAvailable
                         && Urbalis888Ats.time % 1000 < 500)
-                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
                     if (UrbalisState.DoorRelease == DoorReleaseState.Released)
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.EbState == 0)
@@ -709,10 +709,10 @@ namespace Urbalis888.Display
                 {
                     // M3：ATB 有效范围内绿色闪烁；ATB 激活后黄色常亮。
                     if (UrbalisState.AtbActive)
-                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 2);
                     else if (UrbalisState.AutoTurnbackAvailable
                              && Urbalis888Ats.time % 1000 < 500)
-                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 0);
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
                     DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
                     DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
                     DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64, (int)UrbalisState.DepartureIndication);
@@ -726,7 +726,7 @@ namespace Urbalis888.Display
                 {
                     // 未完成识别/定位时，M 区只允许未授权开门、无线电无效和定位显示。
                     if (UrbalisState.AtbActive)
-                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 2);
                     if (UrbalisState.DoorRelease == DoorReleaseState.Released)
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)

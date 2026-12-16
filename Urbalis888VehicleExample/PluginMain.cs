@@ -158,6 +158,12 @@ namespace Urbalis888.VehicleExample
             {
                 if (keySwitchKeyHeld) return;
                 keySwitchKeyHeld = true;
+                var speed = native?.VehicleState?.Speed ?? 0f;
+                if (Math.Abs(speed) > 0.01f)
+                {
+                    Log("无法操作钥匙：列车运行中");
+                    return;
+                }
                 // ATB 激活时允许直接打开钥匙退出 ATB，不受 N/EB 手柄联锁限制。
                 if (!VehicleInterface.AtbActive && !IsKeySwitchHandlePositionAllowed())
                 {

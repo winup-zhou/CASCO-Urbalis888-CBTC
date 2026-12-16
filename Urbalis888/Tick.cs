@@ -104,7 +104,9 @@ namespace Urbalis888 {
                 BMsel = false;
             }
 
-            var inputHandles = atsPlugin?.Handles;
+            // 驾驶室未激活或 ATB 运行时，屏蔽司机的换向/牵引/制动手柄输入。
+            bool maskManualHandles = !VehicleInterface.KeySwitchOn || UrbalisState.AtbActive;
+            var inputHandles = maskManualHandles ? null : atsPlugin?.Handles;
             var driverInTraction = (inputHandles?.PowerNotch ?? 0) > 0;
             var notchInfo = new NotchInfo
             {
@@ -157,23 +159,33 @@ namespace Urbalis888 {
             UrbalisState.OffMode = (int)handles.ReverserPosition == 0 && !UrbalisState.AtbActive;
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
             bool directJumpInitCompleted = jumpInitDirectCompleted;
+            bool directJumpInitActive = directJumpInitCompleted || jumpInitDirectSuccessPending;
             if (directJumpInitCompleted)
             {
                 jumpInitDirectCompleted = false;
                 Messages.Clear();
-                AddInfoMessage(stateTime, 13);
-                Log("跳站初始手柄不在换向 N + 紧急制动位，ATC 初始化测试直接完成");
-                PluginLog.Write("跳站初始手柄不在换向 N + 紧急制动位，ATC 初始化测试直接完成");
+                AddInfoMessage(stateTime, 12);
+                Log("ATC 初始化测试开始（跳站初始手柄不在换向 N + 紧急制动位）");
+                PluginLog.Write("ATC 初始化测试开始（跳站初始手柄不在换向 N + 紧急制动位）");
                 atoInitTestStartTime = stateTime;
-                atoInitSuccessShown = true;
+                atoInitSuccessShown = false;
                 atoInitTestTriggered = true;
+                jumpInitDirectSuccessPending = true;
                 modeAvailableMessageShown = false;
+            }
+            else if (jumpInitDirectSuccessPending)
+            {
+                jumpInitDirectSuccessPending = false;
+                AddInfoMessage(stateTime, 13);
+                Log("ATC 初始化测试完成（跳站直接完成）");
+                PluginLog.Write("ATC 初始化测试完成（跳站直接完成）");
+                atoInitSuccessShown = true;
             }
             if (UrbalisState.CabActive)
             {
                 if (!UrbalisState.OffMode) cabOffScreenWakeStart = -1;
             }
-            else if (!directJumpInitCompleted)
+            else if (!directJumpInitActive)
             {
                 // 退激活后清除测试记录；再次激活并首次离开 OFF 时会重新触发。
                 atoInitTestTriggered = false;
@@ -190,7 +202,7 @@ namespace Urbalis888 {
                 atoInitSuccessShown = false;
                 atoInitTestTriggered = true;
             }
-            if (atoInitTestTriggered && !atoInitSuccessShown)
+            if (atoInitTestTriggered && !atoInitSuccessShown && !jumpInitDirectSuccessPending)
             {
                 int delayMs = (int)Math.Round(Config.AtcInitSeconds * 1000);
                 if (delayMs < 0) delayMs = 0;
@@ -545,9 +557,10 @@ namespace Urbalis888 {
                             || (stoppingEndpoint != null
                                 && stoppingEndpoint.Location > location + 0.01
                                 && stoppingEndpoint.Location < Config.LessInf - 1))));
-            UrbalisState.CmAmAvailable = !UrbalisState.OffMode && !UrbalisState.RMRMode
-                                         && localised && deviceCapability != DeviceCapability.None
-                                         && hasValidMovementAuthority
+            var cmAmBaseAvailable = !UrbalisState.OffMode && !UrbalisState.RMRMode
+                                    && localised && deviceCapability != DeviceCapability.None
+                                    && hasValidMovementAuthority;
+            UrbalisState.CmAmAvailable = cmAmBaseAvailable
                                          && atoInitSuccessShown
                                          && !HasActiveMessage(13);
             if (atoInitSuccessShown && !HasActiveMessage(13)
@@ -908,10 +921,6 @@ namespace Urbalis888 {
                 handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
             }
 
-            // 防溜、车门零速保护
-            if (state.Speed < 0.5 && handles.PowerNotch < 1 && handles.BrakeNotch < 1) {
-                handles.BrakeNotch = 1;
-            }
             if (doorOpen) {
                 UrbalisState.RecommendSpeedKmh = -10 * speedMultiplier;
                 UrbalisState.EbPatternSpeedKmh = driveMode == DrivingMode.RM ? -10 : 0;
@@ -1198,13 +1207,13 @@ namespace Urbalis888 {
                 UrbalisState.EbPatternSpeedKmh = -1;
             }
 
-            // M10：定位显示在 CM/AM 可用前显示；CM/AM 可用后不再显示定位图标。
-            // 未定位时显示未定位帧，已定位但 CM/AM 不可用时显示定位帧。
+            // M10：定位图标只在尚未形成 CM/AM 基础条件时显示；
+            // 已定位且已经筛选、下发移动授权后，不因初始化测试/成功提示而重新显示。
             if (!localised || deviceCapability == DeviceCapability.None)
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
             }
-            else if (!UrbalisState.CmAmAvailable || driveMode == DrivingMode.RM)
+            else if (!cmAmBaseAvailable)
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmLocalised;
             }
@@ -1530,6 +1539,14 @@ namespace Urbalis888 {
             if (UrbalisState.AtbActive && !doorOpen)
             {
                 handles.ReverserPosition = ReverserPosition.F;
+            }
+            if (!VehicleInterface.KeySwitchOn && !UrbalisState.AtbActive)
+            {
+                // 驾驶室未激活且不在 ATB 时，忽略司机输入并保持 N + 紧急制动，
+                // 防止未激活状态下手柄输入或 AtsHandles 回流造成移动。
+                handles.PowerNotch = 0;
+                handles.ReverserPosition = ReverserPosition.N;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
             }
 
             // C1 优先级（从上到下）：牵引 > 制动 > 惰行 > 无信息；换向器中立时牵引无效

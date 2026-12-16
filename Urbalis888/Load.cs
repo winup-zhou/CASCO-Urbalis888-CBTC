@@ -108,6 +108,7 @@ namespace Urbalis888
         internal static bool modeAvailableMessageShown = false;
         private static bool scenarioReadyForJumpDetection;
         private static bool jumpInitDirectCompleted;
+        private static bool jumpInitDirectSuccessPending;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
 
@@ -401,6 +402,7 @@ namespace Urbalis888
             atoInitTestStartTime = 0;
             scenarioReadyForJumpDetection = true;
             jumpInitDirectCompleted = false;
+            jumpInitDirectSuccessPending = false;
             autoDoorOpenStopPosition = double.NaN;
             autoDoorOpenHandled = false;
             lastAutoTurnbackAvailable = false;
@@ -489,6 +491,7 @@ namespace Urbalis888
             nextLimit = null;
             modeAvailableMessageShown = false;
             jumpInitDirectCompleted = false;
+            jumpInitDirectSuccessPending = false;
             // BVE 跳站会触发 Started（对应旧 ATS 的 Initialize）；重新允许显示
             // ATC 初始化测试，避免跳站后消息列表为空、DMI 没有初始化显示。
             atoInitTestTriggered = false;
