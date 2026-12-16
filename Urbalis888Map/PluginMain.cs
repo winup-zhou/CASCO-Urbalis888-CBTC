@@ -460,8 +460,8 @@ namespace Urbalis888.Map
                 psdStationStopPosition = MapConfig.LessInf;
                 psdStateKnown = false;
                 lastCommunicationTime = -1;
-        lastHeadIdentified = false;
-        lastTrainIdentified = false;
+                lastHeadIdentified = false;
+                lastTrainIdentified = false;
                 lastRouteOpen = true;
 
                 // 清空上一场景遗留的车载输入与站台输出，等待第一帧 OBCU 重新写入
