@@ -1161,16 +1161,19 @@ namespace Urbalis888 {
                         && !StationManager.Departed
                         && hasStop && !nextStation.Pass && !nextStation.Virtual
                         && currentPlatformOccupied
-                        && (mapPlugin == null
-                            || location < mapPlugin.WaysideStationDepartureSignalLocation)
+                        && mapPlugin != null
+                        && mapPlugin.RouteOpen
+                        && !mapPlugin.TrainHold
+                        && location < mapPlugin.WaysideStationDepartureSignalLocation
                         && StationManager.NextStationSupportsAutoTurnback();
                     if (UrbalisState.AutoTurnbackAvailable != lastAutoTurnbackAvailable)
                     {
                         lastAutoTurnbackAvailable = UrbalisState.AutoTurnbackAvailable;
-                        var atbMessage = $"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
-                            + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
-                            + $"识别={UrbalisState.IdentityAvailable} 站台={currentPlatformOccupied} "
-                            + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
+                    var atbMessage = $"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
+                        + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
+                        + $"识别={UrbalisState.IdentityAvailable} 站台={currentPlatformOccupied} "
+                        + $"进路开放={mapPlugin?.RouteOpen} 扣车={mapPlugin?.TrainHold} "
+                        + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
                             + $"驾驶={UrbalisState.Driving} 驾驶室激活={UrbalisState.CabActive} OFF={UrbalisState.OffMode}";
                         Log(atbMessage);
                         PluginLog.Write(atbMessage);
