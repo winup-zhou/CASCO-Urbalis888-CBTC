@@ -419,13 +419,14 @@ namespace Urbalis888.VehicleExample
         private void HandleStationJump()
         {
             reverserInitialized = false;
-            if (keySwitchOn) return;
             var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
             if (handles == null || handles.NotchInfo == null) return;
             // 这里的 N/EB 指换向器 N + 制动手柄紧急制动位，不要求牵引手柄位置。
             var emergencyBrake = handles.NotchInfo.EmergencyBrakeNotch;
-            if (handles.ReverserPosition == ReverserPosition.N
-                && handles.BrakeNotch == emergencyBrake) return;
+            var initialAtOffPosition = handles.ReverserPosition == ReverserPosition.N
+                && handles.BrakeNotch == emergencyBrake;
+            if (initialAtOffPosition) return;
+            if (keySwitchOn) return;
 
             keySwitchOn = true;
             SyncInterfaceInputs();

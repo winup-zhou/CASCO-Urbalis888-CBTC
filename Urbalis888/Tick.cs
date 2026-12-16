@@ -156,11 +156,24 @@ namespace Urbalis888 {
             }
             UrbalisState.OffMode = (int)handles.ReverserPosition == 0 && !UrbalisState.AtbActive;
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
+            bool directJumpInitCompleted = jumpInitDirectCompleted;
+            if (directJumpInitCompleted)
+            {
+                jumpInitDirectCompleted = false;
+                Messages.Clear();
+                AddInfoMessage(stateTime, 13);
+                Log("跳站初始手柄不在换向 N + 紧急制动位，ATC 初始化测试直接完成");
+                PluginLog.Write("跳站初始手柄不在换向 N + 紧急制动位，ATC 初始化测试直接完成");
+                atoInitTestStartTime = stateTime;
+                atoInitSuccessShown = true;
+                atoInitTestTriggered = true;
+                modeAvailableMessageShown = false;
+            }
             if (UrbalisState.CabActive)
             {
                 if (!UrbalisState.OffMode) cabOffScreenWakeStart = -1;
             }
-            else
+            else if (!directJumpInitCompleted)
             {
                 // 退激活后清除测试记录；再次激活并首次离开 OFF 时会重新触发。
                 atoInitTestTriggered = false;
@@ -534,8 +547,11 @@ namespace Urbalis888 {
                                 && stoppingEndpoint.Location < Config.LessInf - 1))));
             UrbalisState.CmAmAvailable = !UrbalisState.OffMode && !UrbalisState.RMRMode
                                          && localised && deviceCapability != DeviceCapability.None
-                                         && hasValidMovementAuthority;
-            if (localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
+                                         && hasValidMovementAuthority
+                                         && atoInitSuccessShown
+                                         && !HasActiveMessage(13);
+            if (atoInitSuccessShown && !HasActiveMessage(13)
+                && localised && !modeAvailableMessageShown && deviceCapability != DeviceCapability.None
                 && hasValidMovementAuthority)
             {
                 if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
@@ -1571,6 +1587,15 @@ namespace Urbalis888 {
             }
             Messages.Add(new Tuple<int, int, int>(timestamp, id, 1));
             MsglastShowTime = timestamp;
+        }
+
+        private static bool HasActiveMessage(int id)
+        {
+            for (var i = 0; i < Messages.Count; i++)
+            {
+                if (Messages[i].Item2 == id && Messages[i].Item3 > 0) return true;
+            }
+            return false;
         }
 
         /// <summary>ETCS 警示状态：速度高于警告曲线进入，回落到曲线以下立即退出。</summary>

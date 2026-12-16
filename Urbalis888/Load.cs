@@ -106,6 +106,8 @@ namespace Urbalis888
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
+        private static bool scenarioReadyForJumpDetection;
+        private static bool jumpInitDirectCompleted;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
 
@@ -309,8 +311,33 @@ namespace Urbalis888
 
         private static void OnStarted(object sender, StartedEventArgs e)
         {
+            // 首次场景启动时 OnStarted 先于 ScenarioCreated；ScenarioCreated 之后
+            // 再次收到 Started 就是 BVE 跳站（或重新初始化）。
+            bool isJump = scenarioReadyForJumpDetection;
             // 对应旧 ATS 插件的 Initialize(int brake)
             ResetState();
+            if (isJump)
+            {
+                var handles = AtsPlugin?.Handles;
+                var notchInfo = handles?.NotchInfo;
+                if (handles != null && notchInfo != null)
+                {
+                    bool atOffPosition = handles.ReverserPosition == ReverserPosition.N
+                        && handles.BrakeNotch == notchInfo.EmergencyBrakeNotch;
+                    jumpInitDirectCompleted = !atOffPosition;
+                    PluginLog.Write($"BVE跳站: 初始手柄 换向={handles.ReverserPosition}, "
+                        + $"制动={handles.BrakeNotch}, 紧急制动位={notchInfo.EmergencyBrakeNotch}, "
+                        + $"ATC初始化直接完成={jumpInitDirectCompleted}");
+                }
+                else
+                {
+                    PluginLog.Write("BVE跳站: 初始手柄不可用，按正常 ATC 初始化测试处理");
+                }
+            }
+            else
+            {
+                PluginLog.Write("ATC初始化: 场景启动");
+            }
             // Native.Opened 可能在插件 Load 之前已经触发过，这里再订阅一次确保 ATS 按键可用
             SubscribeKeys();
 
@@ -372,6 +399,8 @@ namespace Urbalis888
             atoInitTestTriggered = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
+            scenarioReadyForJumpDetection = true;
+            jumpInitDirectCompleted = false;
             autoDoorOpenStopPosition = double.NaN;
             autoDoorOpenHandled = false;
             lastAutoTurnbackAvailable = false;
@@ -399,6 +428,7 @@ namespace Urbalis888
         {
             DisposeScreen();
             SoundManager.ResetScenarioState();
+            scenarioReadyForJumpDetection = false;
             Scenario = null;
         }
 
@@ -458,6 +488,7 @@ namespace Urbalis888
             movementEndpoint = SpeedLimit.inf;
             nextLimit = null;
             modeAvailableMessageShown = false;
+            jumpInitDirectCompleted = false;
             // BVE 跳站会触发 Started（对应旧 ATS 的 Initialize）；重新允许显示
             // ATC 初始化测试，避免跳站后消息列表为空、DMI 没有初始化显示。
             atoInitTestTriggered = false;
