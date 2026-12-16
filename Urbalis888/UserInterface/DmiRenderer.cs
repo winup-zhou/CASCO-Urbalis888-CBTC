@@ -650,10 +650,9 @@ namespace Urbalis888.Display
             var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
             var identityAvailable = identified && commHealthy;
             // 钥匙激活后的 OFF 模式在已定位且有有效移动授权时，仍按正常识别状态显示
-            // 停车窗、ATB、门使能等信息。
+            // 停车窗、门使能、ATB、无线状态等信息；非通信 BM 暂不要求筛选。
             var offModeInfoAvailable = UrbalisState.OffMode
                                        && UrbalisState.CabActive
-                                       && identityAvailable
                                        && UrbalisState.LocalisedMovementAuthorityValid;
             // IXL 按 BM 规则处理：下一站/终点站保持 ---，发车时间保持空白。
             // 只有 CBTC 且识别完成后才显示轨旁站点计划信息。
@@ -716,8 +715,6 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.EbState == 0)
                         DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
-                    if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)
-                        DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64, 0);
                     if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
                         || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
@@ -735,10 +732,27 @@ namespace Urbalis888.Display
                     DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
                     DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64, (int)UrbalisState.DepartureIndication);
                     DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, UrbalisState.EbState);
-                    DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
-                        UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
                     DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                         (int)UrbalisState.SpecialState);
+                }
+                else if (UrbalisState.Localised
+                         && UrbalisState.DeviceCapability != DeviceCapability.None)
+                {
+                    // 非通信 BM 等已定位但尚未完成筛选/通信的情况：
+                    // 暂时不要求筛选，停车窗、门使能和无线状态仍正常显示。
+                    if (UrbalisState.AtbActive)
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 2);
+                    else if (UrbalisState.AutoTurnbackAvailable
+                             && Urbalis888Ats.time % 1000 < 500)
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
+                    DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
+                    DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
+                    if (UrbalisState.EbState == 0)
+                        DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
+                    if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
+                        || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
+                        DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
+                            (int)UrbalisState.SpecialState);
                 }
                 else
                 {
@@ -747,8 +761,6 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 2);
                     if (UrbalisState.DoorRelease == DoorReleaseState.Released)
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
-                    if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)
-                        DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64, 0);
                     if (UrbalisState.EbState == 0)
                         DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
                     if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
@@ -756,6 +768,9 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                             (int)UrbalisState.SpecialState);
                 }
+                // 无线状态始终显示：0=无线不可用/故障，1=无线可用。
+                DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
+                    UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
                 // 门模式显示的是门模式开关位置；RM/OFF/EUM 不显示。
                 if (!UrbalisState.OffMode && UrbalisState.Driving != DrivingMode.RM
                     && UrbalisState.Driving != DrivingMode.EUM)
