@@ -58,8 +58,9 @@ namespace Urbalis888.Display
                 if (standby)
                 {
                     int now = Urbalis888Ats.time;
+                    int moveIntervalMs = (int)Math.Round(Math.Max(0, Config.SoftwareVersionMoveSeconds) * 1000);
                     if (!standbyPositionSet || now < standbyPositionTime
-                        || now - standbyPositionTime >= 5000)
+                        || (moveIntervalMs > 0 && now - standbyPositionTime >= moveIntervalMs))
                     {
                         standbyX = standbyRandom.Next(40, 560);
                         standbyY = standbyRandom.Next(40, 550);
@@ -93,12 +94,24 @@ namespace Urbalis888.Display
 
         private void DrawCabStandby(ID2D1DeviceContext dc)
         {
-            var version = typeof(DmiRenderer).Assembly.GetName().Version;
-            var versionText = string.IsNullOrWhiteSpace(Config.SoftwareVersion)
-                ? (version == null ? "0.0.0.0" : version.ToString())
-                : Config.SoftwareVersion;
+            var versionText = FormatSoftwareVersion();
             var text = "软件版本 " + versionText;
             DrawText(dc, text, standbyX, standbyY, 18, new Color4(1f, 0.5f, 0f, 1f));
+        }
+
+        private static string FormatSoftwareVersion()
+        {
+            var raw = (Config.SoftwareVersion ?? string.Empty).Trim();
+            if (int.TryParse(raw, out var number))
+            {
+                number = Math.Max(0, Math.Min(999, number));
+                return number.ToString("D3");
+            }
+
+            var version = typeof(DmiRenderer).Assembly.GetName().Version;
+            int fallback = version == null ? 0 : version.Major * 100 + version.Minor * 10 + version.Build;
+            fallback = Math.Max(0, Math.Min(999, fallback));
+            return fallback.ToString("D3");
         }
 
         /// <summary>调试准星：画出鼠标命中的纹理坐标，用于验证透视/命中是否准确。</summary>

@@ -112,8 +112,11 @@ namespace Urbalis888 {
         /// <summary>驾驶室未激活时，点按 DMI 后显示正常 OFF 页面的秒数。</summary>
         public static int CabOffWakeSeconds = 10;
 
-        /// <summary>驾驶室未激活待机画面显示的软件版本文字；留空时使用程序集版本。</summary>
-        public static string SoftwareVersion = "";
+        /// <summary>驾驶室未激活待机画面显示的三位软件版本号。</summary>
+        public static string SoftwareVersion = "716";
+
+        /// <summary>待机画面软件版本文字的随机移动间隔（秒，0 表示不移动）。</summary>
+        public static double SoftwareVersionMoveSeconds = 5;
 
         /// <summary>进入场景时的默认亮度/音量百分比（10~100）。</summary>
         public static int DefaultBrightness = 40;
@@ -219,6 +222,8 @@ namespace Urbalis888 {
             if (CabOffWakeSeconds < 0) CabOffWakeSeconds = 0;
             if (CabOffWakeSeconds > 3600) CabOffWakeSeconds = 3600;
             dict.Cfg("display.softwareversion", ref SoftwareVersion);
+            dict.Cfg("display.softwareversionmoveinterval", ref SoftwareVersionMoveSeconds);
+            if (SoftwareVersionMoveSeconds < 0) SoftwareVersionMoveSeconds = 0;
             dict.Cfg("display.defaultbrightness", ref DefaultBrightness);
             dict.Cfg("display.defaultvolume", ref DefaultVolume);
             dict.Cfg("display.autobrightnessmin", ref AutoBrightnessMin);
