@@ -422,15 +422,15 @@ namespace Urbalis888.VehicleExample
             if (keySwitchOn) return;
             var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
             if (handles == null || handles.NotchInfo == null) return;
-            // 这里的 N/EB 指换向器 N + 制动手柄 EB（off_brake），不要求牵引手柄位置。
-            var offBrake = ResolveOffBrakeNotch(handles.NotchInfo);
+            // 这里的 N/EB 指换向器 N + 制动手柄紧急制动位，不要求牵引手柄位置。
+            var emergencyBrake = handles.NotchInfo.EmergencyBrakeNotch;
             if (handles.ReverserPosition == ReverserPosition.N
-                && handles.BrakeNotch == offBrake) return;
+                && handles.BrakeNotch == emergencyBrake) return;
 
             keySwitchOn = true;
             SyncInterfaceInputs();
             conductor?.Sync();
-            Log($"跳站: 初始换向器不是 N、制动手柄不是 EB/off_brake 位置 (换向={handles.ReverserPosition}, 制动={handles.BrakeNotch}, 目标={offBrake})，驾驶室视为已激活");
+            Log($"跳站: 初始换向器不是 N、制动手柄不是紧急制动位 (换向={handles.ReverserPosition}, 制动={handles.BrakeNotch}, 目标={emergencyBrake})，驾驶室视为已激活");
             LogDoorState("跳站激活后车门");
         }
 
