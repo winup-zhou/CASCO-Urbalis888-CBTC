@@ -46,7 +46,6 @@ namespace Urbalis888 {
         public static double StationEndDistance = 5;
         /// <summary>跳停（PassStation）图标在距停车点多远内显示 [m]。</summary>
         public static double PassDisplayDistance = 300;
-        public static double CBTCSafetyDistance = 30;
         /// <summary>目标速度/距离条按距离显示的最大距离 [m]。</summary>
         public static double TargetSpeedShowDistance = 1000;
         /// <summary>玩家列车长度 [m]；不使用 BVE 车辆长度，0 时按 160m 兜底。</summary>
@@ -57,7 +56,7 @@ namespace Urbalis888 {
 
         // ───────────────────────────── 屏幕渲染 ─────────────────────────────
 
-        /// <summary>DMI 画面的逻辑分辨率。</summary>
+        /// <summary>DMI 画面的逻辑宽度；高度固定按 4:3 自动计算。</summary>
         public static int HmiWidth = 1024;
         public static int HmiHeight = 768;
 
@@ -72,9 +71,6 @@ namespace Urbalis888 {
 
         /// <summary>RM 按钮点亮：距移动授权终点小于该值（米）。</summary>
         public static double RMButtonDistance = 200;
-
-        /// <summary>已停用：旧的目标信息按时间预览参数，保留读取兼容。</summary>
-        public static double TargetPreviewSeconds = 10;
 
         /// <summary>车辆面板指示灯索引：RM 按钮灯 / ATO 启动灯 / CBTC 指示灯；-1 表示不输出。</summary>
         public static int PanelRM = 29;
@@ -182,8 +178,6 @@ namespace Urbalis888 {
             dict.Cfg("operation.reactiontime", ref ReactionTime);
             dict.Cfg("operation.csmwarningoffset", ref CsmWarningOffset);
 
-            dict.Cfg("safety.cbtcsafetydistance", ref CBTCSafetyDistance);
-            dict.Cfg("safety.ctcsafetydistance", ref CBTCSafetyDistance); // 旧名兼容
             dict.Cfg("operation.reversestepdistance", ref ReverseStepDistance);
             dict.Cfg("operation.rmrspeed", ref RMRSpeed);
             dict.Cfg("operation.bmselecttimeout", ref BMSelectTimeout);
@@ -200,13 +194,11 @@ namespace Urbalis888 {
             dict.Cfg("safety.trainlength", ref TrainLength);
 
             dict.Cfg("safety.bmsafetydistance", ref BMSafetyDistance);
-            dict.Cfg("safety.itcsafetydistance", ref BMSafetyDistance); // 旧名兼容
 
             dict.Cfg("display.hmiwidth", ref HmiWidth);
-            dict.Cfg("display.hmiheight", ref HmiHeight);
             dict.Cfg("display.dmifont", ref DmiFont);
             dict.Cfg("display.dminumericfont", ref DmiNumberFont);
-            // DMI 固定为 4:3：高度由宽度推算（hmiheight 仅为旧配置兼容保留）
+            // DMI 固定为 4:3：高度由宽度推算
             if (HmiWidth < 16) HmiWidth = 1024;
             HmiHeight = Math.Max(1, (int)Math.Round(HmiWidth * 3.0 / 4.0));
             dict.Cfg("display.dialspeedmax", ref DialSpeedMax);
@@ -216,7 +208,6 @@ namespace Urbalis888 {
             }
             dict.Cfg("display.showkmh", ref ShowKmh);
             dict.Cfg("safety.rmbuttondistance", ref RMButtonDistance);
-            dict.Cfg("safety.targetpreviewseconds", ref TargetPreviewSeconds);
             dict.Cfg("display.touch", ref TouchEnabled);
             dict.Cfg("display.touchcursor", ref ShowTouchCursor);
             dict.Cfg("display.renderinterval", ref RenderInterval);

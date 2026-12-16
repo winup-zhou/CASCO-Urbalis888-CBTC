@@ -271,7 +271,6 @@ trainlength = 120
   填其他数值时会归一到最接近的可选量程。
 - `targetspeedshowdistance` 是目标速度/距离条的最大显示距离（默认 1000m）。
   目标距离超过该值时不显示；当前车速低于目标速度时也不显示。
-  旧的 `targetpreviewseconds` 时间预览参数已停用，仅保留兼容读取。
 
 ### 车站时间
 
@@ -340,7 +339,6 @@ bmselecttimeout = 10
 acceleration = 0:3.3
 
 [safety]
-cbtcsafetydistance = 30
 bmsafetydistance = 20
 stationstartdistance = 100
 stationenddistance = 5
@@ -350,11 +348,9 @@ targetspeedshowdistance = 1000
 departrequesttime = 10
 trainlength = 120
 rmbuttondistance = 200
-; 旧目标速度时间预览参数已停用；目标速度提示按 targetspeedshowdistance 距离显示
 
 [display]
 hmiwidth = 1024
-hmiheight = 768
 dmifont = SimHei
 dminumericfont = Arial
 dialspeedmax = 100   ; 可选 100 / 120 / 140 / 160 / 180
@@ -393,7 +389,7 @@ cbtc = 28
 注意：
 
 - `hmiquad` 不填时 DMI 不会显示；
-- `hmiheight` 只为旧配置兼容保留，实际高度会由 `hmiwidth` 按 4:3 自动计算；
+- DMI 高度始终由 `hmiwidth` 按 4:3 自动计算，不需要配置高度；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
 - 站名从 `[stationname]` 的 `编号 = 文字` 读取，编号来自线路中的车站编号；
 - `[messagetext]` 可以覆盖内置提示文本。
