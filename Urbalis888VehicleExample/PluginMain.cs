@@ -32,6 +32,7 @@ namespace Urbalis888.VehicleExample
         private ExampleConductor conductor;
         private ConductorPatch conductorPatch;
         private bool conductorSyncedOnce;
+        private int lastBveStationIndex = int.MinValue;
 
         private bool keySwitchOn;
         private bool bypassOn;
@@ -111,6 +112,8 @@ namespace Urbalis888.VehicleExample
         conductorPatch = conductorPatchFactory.Patch(conductor, DeclarationPriority.Sequentially);
         conductor.Sync();
         conductorSyncedOnce = false;
+        lastBveStationIndex = int.MinValue;
+        LogBveStations(e.Scenario);
         Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
         }
 
@@ -119,6 +122,7 @@ namespace Urbalis888.VehicleExample
             UnpatchConductor();
         conductor = null;
         conductorSyncedOnce = false;
+        lastBveStationIndex = int.MinValue;
             previousAutoLeft = false;
             previousAutoRight = false;
             previousAutoCloseLeft = false;
@@ -149,6 +153,7 @@ namespace Urbalis888.VehicleExample
                 keySwitchOn = !keySwitchOn;
                 SyncInterfaceInputs();
                 conductor?.Sync();
+                LogDoorState("钥匙切换后车门");
                 QueueAtsSound(keySwitchOn ? config.SoundKeyOn : config.SoundKeyOff);
                 Log("钥匙开关: " + (keySwitchOn ? "ON" : "OFF"));
             }
@@ -231,6 +236,14 @@ namespace Urbalis888.VehicleExample
             {
                 conductorSyncedOnce = true;
                 conductor?.Sync();
+                LogDoorState("首帧同步后车门");
+            }
+
+            var stationIndex = BveHacker.Scenario.Vehicle.Conductor?.Stations.CurrentIndex;
+            if (stationIndex.HasValue && stationIndex.Value != lastBveStationIndex)
+            {
+                lastBveStationIndex = stationIndex.Value;
+                Log($"车掌车站索引: {stationIndex.Value}");
             }
 
             ApplyKeyInterlock();
@@ -239,6 +252,28 @@ namespace Urbalis888.VehicleExample
             UpdateLeverText();
             UpdateAssistantText();
             FlushAtsSounds();
+        }
+
+        private void LogBveStations(BveTypes.ClassWrappers.Scenario scenario)
+        {
+            var stations = scenario?.Map?.Stations;
+            if (stations != null)
+            {
+                for (int i = 0; i < stations.Count; i++)
+                {
+                    if (!(stations[i] is Station station)) continue;
+                    Log($"BVE车站 {i}: doorSide={station.DoorSideNumber}, pass={station.Pass}");
+                }
+            }
+
+            LogDoorState("初始车门");
+        }
+
+        private void LogDoorState(string label)
+        {
+            var doors = BveHacker.Scenario?.Vehicle?.Conductor?.Doors;
+            if (doors == null) return;
+            Log($"{label}: L={doors.GetSide(DoorSide.Left).IsOpen}, R={doors.GetSide(DoorSide.Right).IsOpen}");
         }
 
         private void QueueAtsSound(int index)
