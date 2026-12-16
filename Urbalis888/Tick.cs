@@ -156,7 +156,7 @@ namespace Urbalis888 {
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
             if (UrbalisState.CabActive)
             {
-                cabOffScreenWakeStart = -1;
+                if (!UrbalisState.OffMode) cabOffScreenWakeStart = -1;
             }
             else
             {

@@ -161,9 +161,9 @@ doormodetoggle = 0
 
 驾驶室与显示：
 
-- 车辆侧插件报告驾驶室未激活（钥匙关闭）时，DMI 只显示橙色 `软件版本 XXX`；
+- 车辆侧插件报告驾驶室未激活（钥匙关闭），或换向手柄在零位进入 OFF 模式时，DMI 只显示橙色 `软件版本 XXX`；
   字体大小与日志区一致，位置每 5 秒在屏幕内随机移动，底色与 DMI 原始底色相同并受亮度控制。
-  点按 DMI 后显示正常 OFF 页面 `caboffwakeseconds` 秒，随后恢复只显示版本。
+  点按 DMI 后显示既有正常页面（OFF 模式下即原有 OFF 页面）`caboffwakeseconds` 秒，随后恢复屏保。
 - C5 司机室激活图标上三角表示当前司机室、下三角表示尾端；白色为未激活、绿色为激活、
   红色为 ATC 旁路。当前只使用“均未激活”（白/白）和“本端激活”（绿/白）两种状态。
 - ATC 初始化测试在驾驶室激活后首次离开 OFF 模式时触发；退激活再激活会重新触发，
@@ -442,8 +442,8 @@ atb = 30
 
 - `hmiquad` 不填时 DMI 不会显示；
 - DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
-- `caboffwakeseconds` 是驾驶室未激活时点按 DMI 后显示正常 OFF 页面的秒数；
-- `softwareversion` 是驾驶室未激活时橙色“软件版本 XXX”中的三位数字版本号；
+- `caboffwakeseconds` 是屏保（驾驶室未激活或 OFF 模式）时点按 DMI 后显示正常页面的秒数；
+- `softwareversion` 是屏保时橙色“软件版本 XXX”中的三位数字版本号；
 - `softwareversionmoveinterval` 是版本文字随机移动间隔（秒，0 表示不移动）；
 - `atcinitseconds` 是 ATC 初始化测试从“进行中”到显示“成功”的最短等待秒数；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；

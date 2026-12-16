@@ -677,9 +677,9 @@ namespace Urbalis888
         }
         private static void OnScreenClick(int x, int y)
         {
-            if (!UrbalisState.CabActive)
+            var wasStandby = IsCabScreenStandby();
+            if (!UrbalisState.CabActive || wasStandby)
             {
-                var wasStandby = IsCabScreenStandby();
                 WakeCabOffScreen();
                 if (wasStandby) return;
             }
@@ -826,17 +826,20 @@ namespace Urbalis888
             }
         }
 
-        /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 只显示软件版本。</summary>
+        /// <summary>驾驶室未激活或处于 OFF 模式且未处于点按唤醒时段时，DMI 显示橙字屏保。</summary>
         public static bool IsCabScreenStandby()
         {
             if (UrbalisState.AtbActive && !atbCompletedStandby) return false;
-            if (UrbalisState.CabActive && !atbCompletedStandby) return false;
+            var baseStandby = !UrbalisState.CabActive
+                              || UrbalisState.OffMode
+                              || atbCompletedStandby;
+            if (!baseStandby) return false;
             if (cabOffScreenWakeStart < 0) return true;
             int duration = Math.Max(0, Config.CabOffWakeSeconds) * 1000;
             return TimeOfDay.ElapsedMs(cabOffScreenWakeStart, time) >= duration;
         }
 
-        /// <summary>驾驶室未激活时点按 DMI，显示正常的 OFF 页面一段时间。</summary>
+        /// <summary>屏保状态下点按 DMI，显示正常页面一段时间。</summary>
         public static void WakeCabOffScreen()
         {
             cabOffScreenWakeStart = time;
