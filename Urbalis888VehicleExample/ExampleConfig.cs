@@ -88,7 +88,6 @@ namespace Urbalis888.VehicleExample
             {
                 config.OffBrake = offBrake.Trim();
             }
-
             return config;
         }
 

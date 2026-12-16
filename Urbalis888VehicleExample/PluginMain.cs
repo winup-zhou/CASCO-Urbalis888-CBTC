@@ -137,6 +137,11 @@ namespace Urbalis888.VehicleExample
             {
                 if (keySwitchKeyHeld) return;
                 keySwitchKeyHeld = true;
+                if (keySwitchOn && !IsKeyRemovalHandlePositionAllowed())
+                {
+                    Log("无法关闭钥匙：手柄不在指定的 off_brake 位置");
+                    return;
+                }
                 keySwitchOn = !keySwitchOn;
                 SyncInterfaceInputs();
                 QueueAtsSound(keySwitchOn ? config.SoundKeyOn : config.SoundKeyOff);
@@ -345,6 +350,18 @@ namespace Urbalis888.VehicleExample
             if (notchInfo == null) return;
             var targetBrake = ResolveOffBrakeNotch(notchInfo);
             if (handles.BrakeNotch != targetBrake) handles.BrakeNotch = targetBrake;
+        }
+
+        private bool IsKeyRemovalHandlePositionAllowed()
+        {
+            var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
+            if (handles == null) return false;
+            var notchInfo = handles.NotchInfo;
+            if (notchInfo == null) return false;
+            var targetBrake = ResolveOffBrakeNotch(notchInfo);
+            return handles.PowerNotch == 0
+                   && handles.ReverserPosition == ReverserPosition.N
+                   && handles.BrakeNotch == targetBrake;
         }
 
         private int ResolveOffBrakeNotch(NotchInfo notchInfo)
