@@ -20,7 +20,7 @@ namespace Urbalis888.Map
         public static string PreTrainName = "ptrain";
         public static string PreTrainTrackKey = "";
 
-        /// <summary>列车头尾筛选/防前车保护使用的最小列车长度 [m]。</summary>
+        /// <summary>列车头尾识别/防前车保护使用的最小列车长度 [m]。</summary>
         public static double MinTrainLength = 160;
 
         /// <summary>前车保护长度 [m]（前车车头到车尾）。</summary>
@@ -35,7 +35,7 @@ namespace Urbalis888.Map
         /// <summary>车头越过停车点多少米后，轨旁选定下一站。</summary>
         public static double StationEndDistance = 5;
 
-        /// <summary>CC 与 ZC 的通信周期 [ms]（移动授权/列车筛选等 ZC 输出按此周期刷新）。</summary>
+        /// <summary>CC 与 ZC 的通信周期 [ms]（移动授权/列车识别等 ZC 输出按此周期刷新）。</summary>
         public static double CommunicationCycle = 600;
 
         /// <summary>附加固定防护点（绝对距离程）。</summary>

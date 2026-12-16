@@ -74,7 +74,7 @@
 - 车门模式已不再由 JSON 设置，改由车辆插件的 ATS 键切换：
   `UrbalisConfig.ini` 的 `[keys] doormode`，循环 `MM` → `AM` → `AA`。
 - 车站 `stations[].name` 同时作为 DMI 下一站/终点站/目的地的站名显示来源。
-- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头尾筛选或通信识别
+- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头尾识别或通信识别
   - `destination`：目的地编号（原 96825）
   - `trainNumber`：车次号（原 96826）
 - `signalCancelIndex`：CBTC 信号机灭灯后的信号索引（原 INI `[signal] cancelindex`）
@@ -91,7 +91,7 @@
   不允许 CBTC 升级，BM/CBTC 的授权终点超出该范围时视为无效并限制到边界
 - `territories`：可选的 CBTC 区域数组，用于不连续的 CBTC 区域；配置后覆盖 `territory`。
   相邻/重叠区段会合并。列车车尾完全出清一个 CBTC 区域后失去定位并清零应答器计数，
-  下一次进入 CBTC 区域必须重新计数两个应答器，再完成头尾筛选后才可升级。
+  下一次进入 CBTC 区域必须重新计数两个应答器，再完成头尾识别后才可升级。
 - `radioZones`：无线覆盖区段数组，支持多个区段；为空表示全线覆盖（原 INI `[radiozone]`）
 - `alwaysLitZones`：常点灯区段数组，支持多个区段；为空表示没有常点灯区（原 INI `[alwayslit]`）
 - `permanentSpeedLimits`：永久限速，始终有效（原 96810/旧格式限速）
@@ -170,7 +170,7 @@ MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeReq
   前方下个信号机的主应答器（96801）`SendData`，解码出停车点/防护点下发给车辆；
   车辆直接使用该数据延伸目标/防护曲线，不再依赖到下一信号机前刷主/填充应答器。
   Map 日志会输出 `BmMain: signal=..., beacon=..., sendData=..., stop=..., protect=...`。
-- 通信 BM 在定位且完成筛选后可直接原地升级 BM，不等待下一主/填充应答器；升级仍受近处信号机
+- 通信 BM 在定位且完成识别后可直接原地升级 BM，不等待下一主/填充应答器；升级仍受近处信号机
   升级保护限制。前方信号机实际显示禁止（含扣车站强制红灯）时，通信 BM 不能越过该信号机，
   Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protect=...`。
 - 主应答器（96801）每个信号机必须配置；填充应答器（96802）可以按列车制动性能选择性配置。

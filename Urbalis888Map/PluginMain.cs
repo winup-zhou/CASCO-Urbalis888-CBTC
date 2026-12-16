@@ -12,7 +12,7 @@ namespace Urbalis888.Map
 {
     /// <summary>
     /// Urbalis 888 轨旁 map 插件（WCU 对应物）。
-    /// 负责：CBTC 移动授权计算（前车 + 防护点）、玩家列车筛选识别与 CBTC 升级条件、
+    /// 负责：CBTC 移动授权计算（前车 + 防护点）、玩家列车识别识别与 CBTC 升级条件、
     /// 无线区域、CBTC 区域信号机点灯方案（信号机、主/填充应答器与闭塞一一对应）。
     /// </summary>
     [Plugin(PluginType.MapPlugin)]
@@ -30,7 +30,7 @@ namespace Urbalis888.Map
         public int OBCULevel { get; set; } = 0;
         public double SelfTrainLocation { get; set; } = 0;
         public double SelfTrainSpeed { get; set; } = 0;
-        /// <summary>玩家列车实际车长 [m]（由 OBCU 提供，用于尾部位置/尾部筛选）。</summary>
+        /// <summary>玩家列车实际车长 [m]（由 OBCU 提供，用于尾部位置/尾部识别）。</summary>
         public double SelfTrainLength { get; set; } = 0;
         public TimeSpan CurrentTime { get; set; } = TimeSpan.Zero;
         /// <summary>车载设备是否具备无线电能力（点式= false）。</summary>
@@ -44,12 +44,12 @@ namespace Urbalis888.Map
         // ── WCU → OBCU 输出 ─────────────────────────────────────────────
         /// <summary>CBTC 移动授权终点（绝对距离程 [m]），已包含安全余量。</summary>
         public double MovementAuthority { get; private set; } = MapConfig.LessInf;
-        /// <summary>卫星筛选/CBTC 升级位置阈值（类似 TGMT WCU 的 CanCTCUpgradeLocation）。</summary>
+        /// <summary>卫星识别/CBTC 升级位置阈值（类似 TGMT WCU 的 CanCTCUpgradeLocation）。</summary>
         public double CanUpgradeLocation { get; private set; } = -MapConfig.LessInf;
-        /// <summary>轨旁是否已完成玩家列车筛选识别。</summary>
-        public bool TrainScreeningDone { get; private set; } = false;
-        public bool HeadScreened { get; private set; } = false;
-        public bool TailScreened { get; private set; } = false;
+        /// <summary>轨旁是否已完成玩家列车识别识别。</summary>
+        public bool TrainIdentified { get; private set; } = false;
+        public bool HeadIdentified { get; private set; } = false;
+        public bool TailIdentified { get; private set; } = false;
         /// <summary>前方进路是否开放（最近一架有信号机的闭塞原始显示为开放）。</summary>
         public bool RouteOpen { get; private set; } = true;
         /// <summary>CBTC 移动授权恰好在近处信号机前时，暂不升级 BM/CBTC。</summary>
@@ -64,15 +64,15 @@ namespace Urbalis888.Map
         public double BmMainProtectionPosition { get; private set; }
         /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
         public bool CanUpgradeToCBTC =>
-            TrainScreeningDone && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
+            TrainIdentified && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
             && !UpgradeBlockedBySignal;
-        /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未筛选/无无线时仍按非 CBTC 点灯）。</summary>
+        /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未识别/无无线时仍按非 CBTC 点灯）。</summary>
         public bool CbtcSignalMode =>
-            OBCULevel >= 2 && Localised && TrainScreeningDone && RadioAvailable;
+            OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable;
         /// <summary>通信 BM 原地升级条件：已定位的车辆在 CBTC 区域内、无线可用且未被近处信号机阻挡。</summary>
         public bool CanUpgradeToBm =>
             RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
-            && (HasBmMainAuthority || HasBmSignalStop || TrainScreeningDone);
+            && (HasBmMainAuthority || HasBmSignalStop || TrainIdentified);
         /// <summary>有效无线可用（设备具备无线电且在无线覆盖区段内）。</summary>
         public bool RadioAvailable =>
             RadioEquipped && IsInRadioZone(SelfTrainLocation);
@@ -208,9 +208,9 @@ namespace Urbalis888.Map
         private PreTrainPatch preTrainPatch;
         private readonly List<SignalPatch> signalPatches = new List<SignalPatch>();
         private double lastCommunicationTime = -1;
-        private bool lastHeadScreened;
-        private bool lastTailScreened;
-        private bool lastScreeningDone;
+        private bool lastHeadIdentified;
+        private bool lastTailIdentified;
+        private bool lastTrainIdentified;
         private bool lastRouteOpen = true;
         private WaysideStation currentWaysideStation;
         private readonly Random psdRandom = new Random();
@@ -279,9 +279,9 @@ namespace Urbalis888.Map
 
                 MovementAuthority = MapConfig.LessInf;
                 CanUpgradeLocation = -MapConfig.LessInf;
-                TrainScreeningDone = false;
-                HeadScreened = false;
-                TailScreened = false;
+                TrainIdentified = false;
+                HeadIdentified = false;
+                TailIdentified = false;
                 RouteOpen = true;
                 UpgradeBlockedBySignal = false;
                 HasBmMainAuthority = false;
@@ -315,9 +315,9 @@ namespace Urbalis888.Map
                 psdStationStopPosition = MapConfig.LessInf;
                 psdStateKnown = false;
                 lastCommunicationTime = -1;
-                lastHeadScreened = false;
-                lastTailScreened = false;
-                lastScreeningDone = false;
+                lastHeadIdentified = false;
+                lastTailIdentified = false;
+                lastTrainIdentified = false;
                 lastRouteOpen = true;
 
                 // 清空上一场景遗留的车载输入与站台输出，等待第一帧 OBCU 重新写入
@@ -397,7 +397,7 @@ namespace Urbalis888.Map
                 UpdatePlatformDoorSimulation(CurrentTime.TotalMilliseconds);
                 UpdateTdt();
 
-                // CC 与 ZC 通信周期：ZC 侧输出（筛选/移动授权/站台扣车）按通信周期刷新
+                // CC 与 ZC 通信周期：ZC 侧输出（识别/移动授权/站台扣车）按通信周期刷新
             var now = CurrentTime.TotalMilliseconds;
             if (lastCommunicationTime >= 0
                 && TimeOfDay.ElapsedMs((int)lastCommunicationTime, (int)now)
@@ -414,21 +414,21 @@ namespace Urbalis888.Map
                 if (level != lastObcuLevel || UpgradeBlockedBySignal != lastUpgradeBlocked)
                 {
                     MapLog.Write($"OBCU: level={level}, localised={Localised}, radio={RadioAvailable}, "
-                                 + $"screening={TrainScreeningDone}, MA={MovementAuthority:F1}, "
+                                 + $"identified={TrainIdentified}, MA={MovementAuthority:F1}, "
                                  + $"blockedByNearSignal={UpgradeBlockedBySignal}");
                     lastObcuLevel = level;
                     lastUpgradeBlocked = UpgradeBlockedBySignal;
                 }
 
-                if (HeadScreened != lastHeadScreened || TailScreened != lastTailScreened
-                    || TrainScreeningDone != lastScreeningDone || RouteOpen != lastRouteOpen)
+                if (HeadIdentified != lastHeadIdentified || TailIdentified != lastTailIdentified
+                    || TrainIdentified != lastTrainIdentified || RouteOpen != lastRouteOpen)
                 {
-                    MapLog.Write($"Screening: head={HeadScreened}, tail={TailScreened}, "
-                                 + $"done={TrainScreeningDone}, routeOpen={RouteOpen}, "
+                    MapLog.Write($"Identification: head={HeadIdentified}, tail={TailIdentified}, "
+                                 + $"done={TrainIdentified}, routeOpen={RouteOpen}, "
                                  + $"location={SelfTrainLocation:F1}, MA={MovementAuthority:F1}");
-                    lastHeadScreened = HeadScreened;
-                    lastTailScreened = TailScreened;
-                    lastScreeningDone = TrainScreeningDone;
+                    lastHeadIdentified = HeadIdentified;
+                    lastTailIdentified = TailIdentified;
+                    lastTrainIdentified = TrainIdentified;
                     lastRouteOpen = RouteOpen;
                 }
             }
@@ -438,7 +438,7 @@ namespace Urbalis888.Map
             }
         }
 
-        // ───────────────────────────── 筛选 / CBTC 升级 ─────────────────────────────
+        // ───────────────────────────── 识别 / CBTC 升级 ─────────────────────────────
 
         private void UpdateSectionsAndUpgrade()
         {
@@ -451,57 +451,57 @@ namespace Urbalis888.Map
                                 && Math.Abs(SelfTrainLocation - actualLocation) <= MapConfig.PositionTolerance
                                 && actualSectionPointer == reportSectionPointer;
             var radioValid = RadioAvailable;
-            var screeningTrainLength = SelfTrainLength > 0 ? SelfTrainLength : MapConfig.MinTrainLength;
+            var identificationTrainLength = SelfTrainLength > 0 ? SelfTrainLength : MapConfig.MinTrainLength;
             var territoryValid = IsTrainInCBTCTerritory(
-                SelfTrainLocation, SelfTrainLocation - screeningTrainLength);
+                SelfTrainLocation, SelfTrainLocation - identificationTrainLength);
 
             if (!positionValid || !radioValid || !territoryValid)
             {
-                HeadScreened = false;
-                TailScreened = false;
-                TrainScreeningDone = false;
+                HeadIdentified = false;
+                TailIdentified = false;
+                TrainIdentified = false;
             }
             else
             {
                 if (sections == null || sections.Count == 0)
                 {
                     // 没有 section.begin 的简化地图：定位/通信/位置报告一致即认为已识别
-                    HeadScreened = true;
-                    TailScreened = true;
+                    HeadIdentified = true;
+                    TailIdentified = true;
                 }
                 else
                 {
                     var head = SelfTrainLocation;
-                    var trainLength = screeningTrainLength;
+                    var trainLength = identificationTrainLength;
                     var tail = head - trainLength;
 
-                    if (!HeadScreened)
+                    if (!HeadIdentified)
                     {
                         var headSection = GetSectionIndex(head, sections);
-                        // 筛选条件只取决于车头所在闭塞及其前方闭塞是否空闲，
+                        // 识别条件只取决于车头所在闭塞及其前方闭塞是否空闲，
                         // 不再要求车头靠近闭塞末端；满足条件时停车状态也可自动升级。
                         if (headSection >= 0
                             && (headSection + 1 >= sections.Count
                                 || IsSectionFree(headSection + 1, sections)))
                         {
-                            HeadScreened = true;
+                            HeadIdentified = true;
                         }
                     }
 
-                    if (!TailScreened)
+                    if (!TailIdentified)
                     {
                         var tailSection = GetSectionIndex(tail, sections);
                         // 车尾必须实际位于某个闭塞内；再确认其后方闭塞空闲。
-                        // 车尾尚未进入线路（第一个闭塞之前）时不能完成尾部筛选。
+                        // 车尾尚未进入线路（第一个闭塞之前）时不能完成尾部识别。
                         if (tailSection >= 0
                             && IsSectionFree(tailSection - 1, sections))
                         {
-                            TailScreened = true;
+                            TailIdentified = true;
                         }
                     }
                 }
 
-                TrainScreeningDone = HeadScreened && TailScreened;
+                TrainIdentified = HeadIdentified && TailIdentified;
             }
 
             if (sections == null || sections.Count == 0)
@@ -638,8 +638,8 @@ namespace Urbalis888.Map
         private int GetSchemeSignal(Section section, int original)
         {
             var alwaysLit = IsInAlwaysLitZone(section.Location);
-            // 只有已定位、已筛选且无线可用才进入 CBTC 点灯方案；
-            // 未定位或未筛选时即使车载等级显示 CBTC，信号机仍按非 CBTC 方式点灯。
+            // 只有已定位、已识别且无线可用才进入 CBTC 点灯方案；
+            // 未定位或未识别时即使车载等级显示 CBTC，信号机仍按非 CBTC 方式点灯。
             var selfCbtc = CbtcSignalMode;
 
             switch (WaysideSettings.SignalScheme)
@@ -898,7 +898,7 @@ namespace Urbalis888.Map
             if (!psdStateKnown)
             {
                 // PSD 状态未知只用于提示图标，不参与 PSD 未锁闭 EB
-                PsdStatusUnknown = OBCULevel >= 2 && Localised && TrainScreeningDone && RadioAvailable
+                PsdStatusUnknown = OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable
                                    && IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
                 PsdOpen = false;
                 return;
@@ -1076,13 +1076,13 @@ namespace Urbalis888.Map
                 }
             }
 
-            // 筛选未完成前不给予 CBTC 移动授权（“列车筛选完成后授予 CBTC_MA”）
+            // 识别未完成前不给予 CBTC 移动授权（“列车识别完成后授予 CBTC_MA”）
             var maTrainLength = Math.Max(SelfTrainLength, MapConfig.MinTrainLength);
             var trainInCbtcTerritory = IsTrainInCBTCTerritory(
                 SelfTrainLocation, SelfTrainLocation - maTrainLength);
-            if (!TrainScreeningDone || !trainInCbtcTerritory)
+            if (!TrainIdentified || !trainInCbtcTerritory)
             {
-                // CBTC 移动授权的有效性前提：列车仍在 CBTC 区域内且已完成筛选。
+                // CBTC 移动授权的有效性前提：列车仍在 CBTC 区域内且已完成识别。
                 ma = Math.Min(ma, SelfTrainLocation);
             }
 

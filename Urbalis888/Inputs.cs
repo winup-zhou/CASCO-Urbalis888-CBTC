@@ -87,9 +87,9 @@ namespace Urbalis888
                     signalMode = OperationLevel.IXL;
                     driveMode = DrivingMode.RM;
                     RMstatus = true;
-                    // 进入 RM 后取消此前 BM 选择，防止 Tick 中按 BMstatus 立即重新升级回 BM。
-                    BMstatus = false;
-                    BMforced = false;
+                    // 保留 BM 预选显示，但消除本次 BM 的自动升级触发；
+                    // 需要司机在 RM 下重新选择 BM 后才会再次自动升级。
+                    BMPreselectedInRm = false;
                     BMsel = false;
                     BMSignalOverrun = false;
                     UrbalisState.EbLevel = EbLevelState.None;
@@ -315,8 +315,8 @@ namespace Urbalis888
             {
                 // 通信 BM 已具备 ZC 移动授权时，Tick 会直接使用 CBTC MA；
                 // 不再依赖该信号机主/填充应答器数据延伸。
-                if (mapPlugin != null && mapPlugin.TrainScreeningDone) return;
-                // 尚未完成头尾筛选时不使用通信 BM：按点式 BM 由主/填充应答器更新授权，
+                if (mapPlugin != null && mapPlugin.TrainIdentified) return;
+                // 尚未完成头尾识别时不使用通信 BM：按点式 BM 由主/填充应答器更新授权，
                 // 不能在信号开放时仅凭 ZC 状态自行延伸。
                 if (mapPlugin != null) return;
                 if (mapPlugin != null

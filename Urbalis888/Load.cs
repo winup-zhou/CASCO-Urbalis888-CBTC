@@ -69,9 +69,11 @@ namespace Urbalis888
 
         public static EbState ebState = EbState.None;
 
-        public static bool RMstatus = false;
-        public static bool BMstatus = false;
-        public static bool RMsel = false;
+    public static bool RMstatus = false;
+    public static bool BMstatus = false;
+    /// <summary>本次 BM 预选是否允许自动升级（在 RM 下重新选择 BM 时置位）。</summary>
+    public static bool BMPreselectedInRm = false;
+    public static bool RMsel = false;
         public static bool BMsel = false;
         public static int BMselStartTime = 0;
         /// <summary>最近一次写入 BVE AtsPanelArray 的原版面板输出值，供调试窗口检查。</summary>
@@ -522,10 +524,11 @@ namespace Urbalis888
             MenuOpen = false;
             MenuPage = 0;
             BMsel = false;
-            BMselStartTime = 0;
-            BMstatus = false;
-            BMforced = false;
-            tractionInterlock = false;
+        BMselStartTime = 0;
+        BMstatus = false;
+        BMforced = false;
+        BMPreselectedInRm = false;
+        tractionInterlock = false;
             waysideInitialLevelApplied = false;
             cabOffScreenWakeStart = -1;
             reverseOverrunLatched = false;
@@ -752,7 +755,9 @@ namespace Urbalis888
                     {
                         signalMode = OperationLevel.BM;
                         RMstatus = false;
+                        BMPreselectedInRm = false;
                     }
+                    else BMPreselectedInRm = true;
                     FixIncompatibleModes();
                     BMsel = false;
                 }
@@ -766,7 +771,9 @@ namespace Urbalis888
                     {
                         signalMode = OperationLevel.BM;
                         RMstatus = false;
+                        BMPreselectedInRm = false;
                     }
+                    else BMPreselectedInRm = true;
                     FixIncompatibleModes();
                     BMsel = false;
                 }

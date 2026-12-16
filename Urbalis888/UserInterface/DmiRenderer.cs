@@ -647,18 +647,20 @@ namespace Urbalis888.Display
 
             // 站名：来自线路 JSON 的 stations[].name，未找到时回退为 N号站 / ---
             var commHealthy = UrbalisState.CommunicationHealthy;
-            var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
+            var identified = UrbalisState.Localised && UrbalisState.TrainIdentified;
             var identityAvailable = identified && commHealthy;
             // 钥匙激活后的 OFF 模式在已定位且有有效移动授权时，仍按正常识别状态显示
-            // 停车窗、门使能、ATB、无线状态等信息；非通信 BM 暂不要求筛选。
+            // 停车窗、门使能、ATB、无线状态等信息；非通信 BM 暂不要求识别。
             var offModeInfoAvailable = UrbalisState.OffMode
                                        && UrbalisState.CabActive
                                        && UrbalisState.LocalisedMovementAuthorityValid;
             // IXL 按 BM 规则处理：下一站保持 ---，终点站/目的地保持 --，发车时间保持空白。
             // 只有 CBTC 且识别完成后才显示轨旁站点计划信息。
             var stationInfoAvailable = identityAvailable
-                                       && UrbalisState.Level == OperationLevel.CBTC;
-            // 车次号/目的地也必须完成定位、筛选且通信有效后才显示。
+                                       && UrbalisState.Level == OperationLevel.CBTC
+                                       && !UrbalisState.OffMode
+                                       && !UrbalisState.RMRMode;
+            // 车次号/目的地也必须完成定位、识别且通信有效后才显示。
             var vehicleInfoAvailable = identityAvailable;
             // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
             var cbtcStopPlaceholder = stationInfoAvailable
@@ -668,7 +670,9 @@ namespace Urbalis888.Display
             DrawStationNameCentered(dc,
                 stationInfoAvailable && !cbtcStopPlaceholder ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
             DrawTextCenter(dc,
-                stationInfoAvailable ? FormatDestination(Urbalis888Ats.destination) : "--",
+                UrbalisState.OffMode
+                    ? "---"
+                    : stationInfoAvailable ? FormatDestination(Urbalis888Ats.destination) : "--",
                 topCol2, 39, 20, White);
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
             {
@@ -683,9 +687,11 @@ namespace Urbalis888.Display
             }
             if (!RightDialogOpen)
             {
-                var rightDestination = vehicleInfoAvailable
-                    ? FormatDestination(Urbalis888Ats.destination)
-                    : "--";
+                var rightDestination = UrbalisState.OffMode
+                    ? "--"
+                    : vehicleInfoAvailable
+                        ? FormatDestination(Urbalis888Ats.destination)
+                        : "--";
                 DrawTextCentered(dc, rightDestination, DmiLayout.TopDestinationCenter, 20, 20, White);
             }
 
@@ -736,7 +742,9 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
                     DrawFrame(dc, "M4.png", DmiLayout.RightColumn3Center - 68.5f, 199, 64, 64, m4Frame);
                     DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
-                    DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64, (int)UrbalisState.DepartureIndication);
+                    if (!UrbalisState.OffMode)
+                        DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64,
+                            (int)UrbalisState.DepartureIndication);
                     DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, UrbalisState.EbState);
                     DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                         (int)UrbalisState.SpecialState);
@@ -744,8 +752,8 @@ namespace Urbalis888.Display
                 else if (UrbalisState.Localised
                          && UrbalisState.DeviceCapability != DeviceCapability.None)
                 {
-                    // 非通信 BM 等已定位但尚未完成筛选/通信的情况：
-                    // 暂时不要求筛选，停车窗、门使能和无线状态仍正常显示。
+                    // 非通信 BM 等已定位但尚未完成识别/通信的情况：
+                    // 暂时不要求识别，停车窗、门使能和无线状态仍正常显示。
                     if (UrbalisState.AtbActive)
                         DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 2);
                     else if (UrbalisState.AutoTurnbackAvailable
@@ -884,7 +892,7 @@ namespace Urbalis888.Display
             // 车次 / 日期时间
             if (!RightDialogOpen)
             {
-                var serviceNumber = UrbalisState.Localised && UrbalisState.TrainScreeningDone
+                var serviceNumber = UrbalisState.Localised && UrbalisState.TrainIdentified
                                     && UrbalisState.CommunicationHealthy
                                     && Urbalis888Ats.trainNumber > 0
                     ? Urbalis888Ats.trainNumber.ToString("D4")

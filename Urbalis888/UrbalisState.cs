@@ -187,9 +187,9 @@ namespace Urbalis888
         /// <summary>无线通信是否可用。</summary>
         public static bool RadioAvailable { get; set; }
 
-        /// <summary>轨旁是否已完成列车头尾筛选（CBTC 升级前置条件）。</summary>
-        public static bool TrainScreeningDone { get; set; }
-        /// <summary>列车已完成识别（定位、头尾筛选、无线通信均有效）。</summary>
+        /// <summary>轨旁是否已完成列车头尾识别（CBTC 升级前置条件）。</summary>
+        public static bool TrainIdentified { get; set; }
+        /// <summary>列车已完成识别（定位、头尾识别、无线通信均有效）。</summary>
         public static bool IdentityAvailable { get; set; }
         /// <summary>当前 CM/AM 可用（已定位、有有效移动授权）。</summary>
         public static bool CmAmAvailable { get; set; }
@@ -297,9 +297,9 @@ namespace Urbalis888
         return CommunicationHealthy
                && Level > OperationLevel.IXL
                && !CommunicationBm
+               && !OffMode && !RMRMode
                && Localised
-                       && TrainScreeningDone
-                       && !RMRMode
+                       && TrainIdentified
                        && !station.Pass
                        && station.DepartureTime > 0
                        && Math.Abs(station.StopPosition - Location) < Config.DoorEnableWindow
@@ -312,7 +312,7 @@ namespace Urbalis888
 
         /// <summary>是否满足升级到 CBTC 的条件。</summary>
         public static bool CanUpgradeToCBTC =>
-            BMActive && RadioAvailable && TrainScreeningDone && Localised;
+            BMActive && RadioAvailable && TrainIdentified && Localised;
 
         /// <summary>
         /// 目标速度/距离条是否应显示：仅 CM，目标在配置的距离内，
@@ -344,7 +344,7 @@ namespace Urbalis888
             DeviceCapability = DeviceCapability.Full;
             Localised = false;
             RadioAvailable = false;
-            TrainScreeningDone = false;
+            TrainIdentified = false;
             IdentityAvailable = false;
             CmAmAvailable = false;
             LocalisedMovementAuthorityValid = false;

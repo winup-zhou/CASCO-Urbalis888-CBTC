@@ -306,18 +306,19 @@ namespace Urbalis888 {
             mapPlugin.DoorOpen = doorOpen;
                 radioNow = mapPlugin.RadioAvailable;
 
-                UrbalisState.TrainScreeningDone = mapPlugin.TrainScreeningDone;
+                UrbalisState.TrainIdentified = mapPlugin.TrainIdentified;
                 if (mapPlugin.CanUpgradeToCBTC && signalMode < OperationLevel.CBTC && localised
                     && !(BMstatus && BMforced))
                 {
                     signalMode = OperationLevel.CBTC;
                     RMstatus = false;
+                    BMPreselectedInRm = false;
                     FixIncompatibleModes();
-                    Log("轨旁列车筛选完成，升级到 CBTC");
+                    Log("轨旁列车识别完成，升级到 CBTC");
                 }
                 else if (signalMode == OperationLevel.IXL && localised
-                         && (!RMstatus || BMstatus)
-                         && UrbalisState.TrainScreeningDone
+                         && (!RMstatus || BMPreselectedInRm)
+                         && UrbalisState.TrainIdentified
                          && deviceCapability == DeviceCapability.Full
                          && radioNow && !UrbalisState.RadioFailure
                          && mapPlugin.CanUpgradeToBm)
@@ -325,6 +326,7 @@ namespace Urbalis888 {
                     // 通信 BM：定位后可从 ZC 获得信息，原地升级 BM，无需等待下一主/填充应答器
                     signalMode = OperationLevel.BM;
                     RMstatus = false;
+                    BMPreselectedInRm = false;
                     FixIncompatibleModes();
                     Log("通信 BM：已定位，原地升级到 BM");
                 }
@@ -367,9 +369,9 @@ namespace Urbalis888 {
                         && radioNow
                         && !UrbalisState.RadioFailure
                         && localised
-                        && mapPlugin.TrainScreeningDone)
+                        && mapPlugin.TrainIdentified)
                     {
-                        // 通信 BM：筛选完成后直接使用 Map 插件从前方下个信号机主应答器
+                        // 通信 BM：识别完成后直接使用 Map 插件从前方下个信号机主应答器
                         // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
                         if (mapPlugin.HasBmMainAuthority)
                         {
@@ -392,14 +394,14 @@ namespace Urbalis888 {
                         communicationBmAuthority = true;
                     }
                     // 点式 BM 在已定位并收到主/填充应答器时即可使用其授权；
-                    // 头尾筛选只约束 CBTC 升级，不应清掉已经由应答器建立的 BM 授权。
+                    // 头尾识别只约束 CBTC 升级，不应清掉已经由应答器建立的 BM 授权。
                     var hasBmBeaconAuthority = BMMainValid || BMFillValid;
                     if (!communicationBmAuthority
                         && (!localised
-                            || (mapPlugin != null && !mapPlugin.TrainScreeningDone
+                            || (mapPlugin != null && !mapPlugin.TrainIdentified
                                 && !hasBmBeaconAuthority)))
                     {
-                        // 未定位，或未筛选且没有有效 BM 应答器授权时，没有移动授权。
+                        // 未定位，或未识别且没有有效 BM 应答器授权时，没有移动授权。
                         movementEndpoint = new SpeedLimit(0, location);
                         stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                     }
@@ -540,7 +542,7 @@ namespace Urbalis888 {
             UrbalisState.Sync(signalMode, driveMode, doorMode, localised);
             UrbalisState.DeviceCapability = deviceCapability;
             UrbalisState.RadioAvailable = radioNow;
-            UrbalisState.IdentityAvailable = localised && UrbalisState.TrainScreeningDone
+            UrbalisState.IdentityAvailable = localised && UrbalisState.TrainIdentified
                                              && UrbalisState.CommunicationHealthy;
             UrbalisState.CommunicationBm = signalMode == OperationLevel.BM
                                            && deviceCapability == DeviceCapability.Full
@@ -552,7 +554,7 @@ namespace Urbalis888 {
                 && movementEndpoint != null
                 && movementEndpoint.Location > location + 0.01
                 && (signalMode == OperationLevel.CBTC
-                    ? (mapPlugin == null || mapPlugin.TrainScreeningDone)
+                    ? (mapPlugin == null || mapPlugin.TrainIdentified)
                     : (signalMode == OperationLevel.BM
                         && (communicationBmAuthority
                             || (stoppingEndpoint != null
@@ -640,7 +642,7 @@ namespace Urbalis888 {
 
             // 显示出发与屏蔽门信息
             var commHealthy = radioNow && !UrbalisState.RadioFailure;
-            // PSD 状态只有在通信有效、已定位且已完成筛选时才对车载有效。
+            // PSD 状态只有在通信有效、已定位且已完成识别时才对车载有效。
             UrbalisState.PlatformDoorOpen = mapPlugin != null && mapPlugin.PsdOpen
                                             && UrbalisState.IdentityAvailable;
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
@@ -650,9 +652,21 @@ namespace Urbalis888 {
             // 当前站进路未开放即 TrainHold；扣车图标只在车辆已停稳且位于站内时显示。
             // BM 模式下没有扣车概念。
             var holdIndication = signalMode == OperationLevel.CBTC && mapPlugin?.TrainHold == true;
-            var automaticDoorCloseMode = signalMode == OperationLevel.CBTC && doorMode == DoorMode.AA;
+            // 自动开门/关门只在当前真实处于 CBTC 时执行；OFF、RMR 不执行。
+            var cbtcDoorControl = !UrbalisState.OffMode && !UrbalisState.RMRMode
+                                  && signalMode == OperationLevel.CBTC;
+            var automaticDoorCloseMode = cbtcDoorControl && doorMode == DoorMode.AA;
+            if (!cbtcDoorControl)
+            {
+                // OFF/RMR/BM/IXL 下不保留自动门输出，避免切换模式时残留触发。
+                VehicleInterface.AutomaticDoorOpenLeft = false;
+                VehicleInterface.AutomaticDoorOpenRight = false;
+                VehicleInterface.AutomaticDoorCloseLeft = false;
+                VehicleInterface.AutomaticDoorCloseRight = false;
+            }
             if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy
-                && !UrbalisState.CommunicationBm) {
+                && !UrbalisState.CommunicationBm
+                && !UrbalisState.OffMode && !UrbalisState.RMRMode) {
                 if (state.Speed == 0 && atStopPosition) {
                     // M6 优先级（从上到下）：请求关门 > 允许发车 > 扣车/等待 > 其它
                     if (doorOpen && closeRequestActive && StationManager.Arrived) {
@@ -1068,7 +1082,7 @@ namespace Urbalis888 {
                         {
                             autoDoorOpenHandled = true;
                             if (keyOn && !VehicleInterface.DoorEnableBypass
-                                && signalMode == OperationLevel.CBTC
+                                && cbtcDoorControl
                                 && (doorMode == DoorMode.AM || doorMode == DoorMode.AA))
                             {
                                 VehicleInterface.AutomaticDoorOpenLeft = VehicleInterface.DoorEnableLeft;
@@ -1132,10 +1146,10 @@ namespace Urbalis888 {
             if (doorOpen && VehicleInterface.DoorEnableBypass)
                 UrbalisState.DoorRelease = DoorReleaseState.Released;
 
-            // 未完成识别（未定位、未筛选或通信无效）时，即使处于 CM-CBTC，
+            // 未完成识别（未定位、未识别或通信无效）时，即使处于 CM-CBTC，
             // 也按 EB 干预速度 3 km/h、推荐速度 0 显示限速。
             // 例外：已定位的 BM 仍可使用点式主/填充应答器授权，不能因尚未完成
-            // CBTC 头尾筛选而把 EB 干预速度压到 3 km/h。
+            // CBTC 头尾识别而把 EB 干预速度压到 3 km/h。
             var hasLocalisedBmBeaconAuthority = signalMode == OperationLevel.BM
                 && localised
                 && (BMMainValid || BMFillValid)
@@ -1220,7 +1234,7 @@ namespace Urbalis888 {
             }
 
             // M10：定位图标只在尚未形成 CM/AM 基础条件时显示；
-            // 已定位且已经筛选、下发移动授权后，不因初始化测试/成功提示而重新显示。
+            // 已定位且已经识别、下发移动授权后，不因初始化测试/成功提示而重新显示。
             if (!localised)
             {
                 UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
@@ -1236,7 +1250,7 @@ namespace Urbalis888 {
             }
             else if (!cmAmBaseAvailable
                      && (signalMode == OperationLevel.IXL || UrbalisState.RMRMode
-                         || !UrbalisState.TrainScreeningDone))
+                         || !UrbalisState.TrainIdentified))
             {
                 // RM-IXL 不受该规则限制；BM/CBTC 已完成识别后，即使移动授权暂时失效
                 // 也不再把正常定位状态显示成未就绪定位图标（例如 BM 主应答器后的授权边界）。
