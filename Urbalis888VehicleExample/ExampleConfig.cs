@@ -28,11 +28,11 @@ namespace Urbalis888.VehicleExample
         public int PanelDoorOpen = 1;
         public int PanelDoorClose = 2;
 
-        public int SoundButtonPress = 4;
-        public int SoundButtonRelease = 5;
+        public int SoundButtonPress = 16;
+        public int SoundButtonRelease = 17;
         public int SoundKeyOn = 0;
         public int SoundKeyOff = 1;
-        public int SoundBypassToggle = 0;
+        public int SoundBypassToggle = 16;
 
         public static ExampleConfig Load()
         {

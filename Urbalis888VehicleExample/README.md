@@ -77,11 +77,11 @@ door_open = 1
 door_close = 2
 
 [sounds]
-button_press = 4
-button_release = 5
+button_press = 16
+button_release = 17
 key_on = 0
 key_off = 1
-bypass_toggle = 0
+bypass_toggle = 16
 ```
 
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。

@@ -103,10 +103,10 @@ namespace Urbalis888 {
         public static AtsKeyName AtbKey = AtsKeyName.C2;
 
         /// <summary>BVE ATS 原版声音数组索引：按钮按下 / 抬起共用；-1 表示不输出。</summary>
-        public static int SoundButtonPress = 4;
-        public static int SoundButtonRelease = 5;
+        public static int SoundButtonPress = 16;
+        public static int SoundButtonRelease = 17;
         /// <summary>车门模式切换开关音效索引；-1 表示不输出。</summary>
-        public static int SoundDoorModeToggle = 0;
+        public static int SoundDoorModeToggle = 16;
 
         /// <summary>是否启用游戏内画面点击（触控）。</summary>
         public static bool TouchEnabled = true;

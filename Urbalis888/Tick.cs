@@ -1293,6 +1293,12 @@ namespace Urbalis888 {
             }
             // 只有当前最新消息仍为高优先级时才闪烁；消息被低优先级替换或已超时后必须熄灭。
             UrbalisState.AckBlink = Messages.Count > 0 && Messages[Messages.Count - 1].Item3 == 2;
+            // 显示高/低优先级最新消息提示图标时，禁止上下翻页。
+            if (UrbalisState.NewMessageFlag == 1 || UrbalisState.AckBlink)
+            {
+                upbuttonClickable = false;
+                downbuttonClickable = false;
+            }
 
             var judgeElapsedMs = TimeOfDay.ElapsedMs((int)lastJudgeTime, stateTime);
             if (judgeElapsedMs > 100)
