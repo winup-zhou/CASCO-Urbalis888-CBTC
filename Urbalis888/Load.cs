@@ -1016,6 +1016,7 @@ namespace Urbalis888
             atoEngaged = false;
             atoWasMoving = false;
             atbCompletedStandby = true;
+            cabOffScreenWakeStart = -1;
             Log("ATB 已到达虚拟站台，DMI 返回屏保");
         }
 

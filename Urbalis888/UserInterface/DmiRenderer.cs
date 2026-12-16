@@ -725,6 +725,8 @@ namespace Urbalis888.Display
                 else
                 {
                     // 未完成识别/定位时，M 区只允许未授权开门、无线电无效和定位显示。
+                    if (UrbalisState.AtbActive)
+                        DrawFrame(dc, "M3.png", DmiLayout.RightColumn2Center - 42.5f, 199, 64, 64, 1);
                     if (UrbalisState.DoorRelease == DoorReleaseState.Released)
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.RadioFailure || !UrbalisState.RadioAvailable)

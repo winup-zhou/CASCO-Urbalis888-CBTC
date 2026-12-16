@@ -69,6 +69,7 @@ namespace Urbalis888 {
             }
             // BVE 的时刻跨 0 点会回绕；记录已过天数用于 DMI 日期显示。
             if (scenarioDate != DateTime.MinValue
+                && scenarioDate < DateTime.MaxValue.Date
                 && lastTimeOfDayForDate >= 0
                 && TimeOfDay.Normalize(lastTimeOfDayForDate) - stateTime > TimeOfDay.HalfDayMs)
             {
