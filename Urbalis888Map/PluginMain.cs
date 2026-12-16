@@ -48,7 +48,7 @@ namespace Urbalis888.Map
             get
             {
                 var ma = movementAuthorityBase;
-                if ((IsActivationTransientActive || cabDeactivatedRetracted)
+                if (IsActivationTransientActive
                     && !double.IsNaN(activationTransientSignalLocation))
                     ma = Math.Min(ma, activationTransientSignalLocation);
                 return ma;
@@ -98,7 +98,6 @@ namespace Urbalis888.Map
         /// </summary>
         public void NotifyCabActivated(int timeMs)
         {
-            cabDeactivatedRetracted = false;
             activationTransientStartTime = timeMs;
             activationTransientSignalLocation = FindActivationTarget();
             if (!double.IsNaN(activationTransientSignalLocation))
@@ -106,24 +105,6 @@ namespace Urbalis888.Map
                 MapLog.Write($"Activation: signal={activationTransientSignalLocation:F1}, "
                              + $"MA cap={activationTransientSignalLocation:F1}, 2000ms");
             }
-        }
-        /// <summary>钥匙退激活时回撤移动授权到前方信号机；再次激活后 2 秒恢复。</summary>
-        public void NotifyCabDeactivated()
-        {
-            cabDeactivatedRetracted = true;
-            activationTransientStartTime = -1;
-            activationTransientSignalLocation = FindActivationTarget();
-            if (!double.IsNaN(activationTransientSignalLocation))
-            {
-                MapLog.Write($"Deactivation: MA cap={activationTransientSignalLocation:F1}");
-            }
-        }
-        /// <summary>ATB 激活后需要正常移动授权，取消退激活造成的回撤。</summary>
-        public void ClearCabDeactivationRetraction()
-        {
-            cabDeactivatedRetracted = false;
-            activationTransientStartTime = -1;
-            activationTransientSignalLocation = double.NaN;
         }
         private double FindActivationTarget()
         {
@@ -305,7 +286,6 @@ namespace Urbalis888.Map
         private double movementAuthorityBase = MapConfig.LessInf;
         private double activationTransientStartTime = -1;
         private double activationTransientSignalLocation = double.NaN;
-        private bool cabDeactivatedRetracted;
         private bool lastHeadIdentified;
         private bool lastTrainIdentified;
         private bool lastRouteOpen = true;
@@ -377,7 +357,6 @@ namespace Urbalis888.Map
                 MovementAuthority = MapConfig.LessInf;
                 activationTransientStartTime = -1;
                 activationTransientSignalLocation = double.NaN;
-                cabDeactivatedRetracted = false;
                 CanUpgradeLocation = -MapConfig.LessInf;
                 TrainIdentified = false;
                 HeadIdentified = false;

@@ -313,7 +313,6 @@ namespace Urbalis888 {
                 if (wasCabActive != UrbalisState.CabActive)
                 {
                     if (UrbalisState.CabActive) mapPlugin.NotifyCabActivated(stateTime);
-                    else mapPlugin.NotifyCabDeactivated();
                 }
             mapPlugin.AtStation = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.StationStartDistance;
             mapPlugin.StopAtPos = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow;

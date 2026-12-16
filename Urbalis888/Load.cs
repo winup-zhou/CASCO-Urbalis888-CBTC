@@ -1070,7 +1070,7 @@ namespace Urbalis888
             }
             UrbalisState.AtbActive = true;
             VehicleInterface.AtbActive = true;
-            mapPlugin?.ClearCabDeactivationRetraction();
+            mapPlugin?.NotifyCabActivated(time);
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atoEngaged = false;
@@ -1100,7 +1100,6 @@ namespace Urbalis888
             atoWasMoving = false;
             atbCompletedStandby = true;
             atbArrivalEmergencyBrake = true;
-            mapPlugin?.NotifyCabDeactivated();
             cabOffScreenWakeStart = -1;
             Log("ATB 已到达虚拟站台，施加紧急制动，DMI 返回屏保");
         }
