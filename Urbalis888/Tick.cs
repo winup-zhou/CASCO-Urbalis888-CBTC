@@ -1307,6 +1307,17 @@ namespace Urbalis888 {
                 forceHideTargetInfo = true;
             }
 
+            // ATB 激活瞬态 / ATB 到达后的 EB 速度必须保持 0，不能被开门/停站扣车分支覆盖。
+            if (atbArrivalEmergencyBrake || atbActivationEbFlash)
+            {
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = -10;
+                ebSpeed = 0;
+                targetSpeed = 0;
+                targetDistance = -10;
+                forceHideTargetInfo = true;
+            }
+
             if (forceHideTargetInfo)
             {
                 // 开门、停站/扣车、未识别、未定位、无线丢失等强制 EB 干预速度场景，
