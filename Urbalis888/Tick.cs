@@ -862,11 +862,11 @@ namespace Urbalis888 {
             }
             var atbActivationEbFlash = UrbalisState.AtbActive
                 && atbActivationEbFlashStartTime >= 0
-                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime) < 500;
+                && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime) < 1000;
             if (atbArrivalEmergencyBrake || atbActivationEbFlash)
             {
                 // ATB 到达虚拟站台后保持紧急制动直到驾驶员接管；ATB 刚激活的
-                // 0.5 秒内短暂显示红框/红针/红手并将 EB 干预速度设为 0。
+                // 1 秒内短暂显示红框/红针/红手并将 EB 干预速度设为 0。
                 ebState = EbState.Automatic;
                 ebCauseActive = true;
                 ebSpeed = 0;

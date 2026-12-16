@@ -51,7 +51,7 @@ namespace Urbalis888 {
         /// <summary>车门打开后至少等待该秒数，才允许请求关门或显示关门请求图标（最小 5 秒）。</summary>
         public static double DoorCloseRequestDelaySeconds = 5;
         /// <summary>自动开门在列车停稳后等待的毫秒数。</summary>
-        public static double AutoDoorOpenDelayMs = 500;
+        public static double AutoDoorOpenDelayMs = 1000;
 
         public static double RMSpeed = 25;
 
