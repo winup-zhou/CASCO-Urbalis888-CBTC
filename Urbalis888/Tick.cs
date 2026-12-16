@@ -1487,8 +1487,8 @@ namespace Urbalis888 {
         }
 
         /// <summary>
-        /// 追加普通信息。若当前末尾有高/低优先级提示，先结束该提示，
-        /// 避免新信息排在高优先级提示之后导致其永远无法按时消失。
+        /// 追加低优先级信息（显示 5 秒并触发新消息提示和提示音，随后转为普通日志）。
+        /// 若当前末尾有高/低优先级提示，先结束该提示，避免排在其后无法按时消失。
         /// </summary>
         private static void AddInfoMessage(int timestamp, int id)
         {
@@ -1498,7 +1498,8 @@ namespace Urbalis888 {
                     Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
                 Messages.RemoveAt(Messages.Count - 2);
             }
-            Messages.Add(new Tuple<int, int, int>(timestamp, id, 0));
+            Messages.Add(new Tuple<int, int, int>(timestamp, id, 1));
+            MsglastShowTime = timestamp;
         }
 
         /// <summary>ETCS 警示状态：速度高于警告曲线进入，回落到曲线以下立即退出。</summary>

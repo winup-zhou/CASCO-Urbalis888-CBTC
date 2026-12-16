@@ -141,7 +141,8 @@ namespace Urbalis888
                 lastTargetShown = UrbalisState.ShowTargetInfo;
                 lastTargetLocation = Urbalis888Ats.nextLimit?.Location ?? double.NaN;
                 lastTargetSpeed = Urbalis888Ats.nextLimit?.Limit ?? double.NaN;
-                lastMessageCount = Urbalis888Ats.Messages?.Count ?? 0;
+                // 场景开始时消息列表已清空；首帧新增的低/高优先级消息仍需触发提示音。
+                lastMessageCount = 0;
                 lastDepartureAllowed = UrbalisState.DepartureIndication == DepartureIndicationState.Allowed;
                 TickChannels();
                 return;
