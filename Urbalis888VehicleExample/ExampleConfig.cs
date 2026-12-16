@@ -30,9 +30,9 @@ namespace Urbalis888.VehicleExample
 
         public int SoundButtonPress = 16;
         public int SoundButtonRelease = 17;
-        public int SoundKeyOn = 0;
-        public int SoundKeyOff = 1;
-        public int SoundBypassToggle = 16;
+        public int SoundKeyOn = 18;
+        public int SoundKeyOff = 19;
+        public int SoundBypassToggle = 20;
 
         public static ExampleConfig Load()
         {

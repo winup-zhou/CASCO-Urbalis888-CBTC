@@ -143,14 +143,18 @@ atb = C2
 [sounds]
 buttonpress = 16
 buttonrelease = 17
-doormodetoggle = 16
+doormodetoggle = 20
 ```
 
 - `buttonpress` / `buttonrelease`：ATO、RM、BM 按钮的按下/抬起音效；
 - `doormodetoggle`：车门模式切换开关音效；
+- 示例车辆另用 18/19 作为钥匙插入/拔出音效、20/21 作为开关开/关音效；
 - 设为 `-1` 表示不输出。
 示例 E217r 的 `Sound.cfg` 在 `[Ats]` 中把 16/17 映射到从其他车辆提取的
-`UrbalisButtonPress.wav` / `UrbalisButtonRelease.wav`，按钮不再使用原车 ATS 叮声音。
+`UrbalisButtonPress.wav` / `UrbalisButtonRelease.wav`，18/19 映射到
+`UrbalisKeyOn.wav` / `UrbalisKeyOff.wav`，20/21 映射到
+`UrbalisSwitchOn.wav` / `UrbalisSwitchOff.wav`（均取自 tm10000 车辆），
+按钮、钥匙和开关不再使用原车 ATS 叮声音。
 
 可用键名：`S`、`A1`、`A2`、`B1`、`B2`、`C1`、`C2`、`D`、`E`、`F`、`G`、`H`、`I`、`J`、`K`、`L`。
 `ato_mode = dual` 时需同时按下 `ato1` + `ato2`；设为 `single` 时只按 `ato1` 即可触发 ATO，
@@ -389,7 +393,7 @@ atb = C2
 [sounds]
 buttonpress = 16
 buttonrelease = 17
-doormodetoggle = 16
+doormodetoggle = 20
 
 [operation]
 maxspeed = 80

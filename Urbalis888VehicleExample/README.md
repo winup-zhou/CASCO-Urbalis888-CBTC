@@ -79,9 +79,9 @@ door_close = 2
 [sounds]
 button_press = 16
 button_release = 17
-key_on = 0
-key_off = 1
-bypass_toggle = 16
+key_on = 18
+key_off = 19
+bypass_toggle = 20
 ```
 
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
@@ -111,9 +111,10 @@ bypass_toggle = 16
   - 任一索引设为 `-1` 表示不输出该面板。
 - `LeverText` 会在 BVE 原有的 N/EB 手柄文字后面追加“驾驶室已激活”或“驾驶室未激活”。
 - 原版声音输出（写入 BVE ATS 声音数组，索引对应车辆 `Sound.cfg` 的 `[Ats]`）：
-  - `button_press` / `button_release`：四个开关门按钮的按下/抬起音效，可共用；
-  - `key_on` / `key_off`：钥匙开关打开/关闭音效；
-  - `bypass_toggle`：门使能旁路开关的切换音效；
+- `button_press` / `button_release`：四个开关门按钮的按下/抬起音效，可共用；
+- `key_on` / `key_off`：钥匙插入/拔出音效（示例 E217r 使用 18/19）；
+- `bypass_toggle`：门使能旁路开关的切换音效；
+- 示例 E217r 的 `Sound.cfg [Ats]` 同时映射 16/17 按钮、18/19 钥匙、20/21 开关音效，均从 tm10000 车辆提取；
   - 任一索引设为 `-1` 表示不输出。
 
 ## 车掌与重开门
