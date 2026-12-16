@@ -537,9 +537,8 @@ namespace Urbalis888
         autoDoorOpenHandled = false;
         lastAutoTurnbackAvailable = false;
         communicationBmLossFallback = false;
-        bmReidentifyPending = false;
-        bmReidentifyStarted = false;
-        bmReidentifySignalLocation = double.NaN;
+        bmHeadIdentificationPending = false;
+        bmHeadIdentificationSignalLocation = double.NaN;
         lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
