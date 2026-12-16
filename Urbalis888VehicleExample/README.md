@@ -38,7 +38,7 @@ Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使�
 | `DoorEnableLeft` / `DoorEnableRight` | 左 / 右车门使能 |
 | `AutomaticDoorOpenLeft` / `AutomaticDoorOpenRight` | 自动开门触发电平；车辆侧在 false→true 上升沿开门一次 |
 | `AutomaticDoorCloseLeft` / `AutomaticDoorCloseRight` | AA 自动开关门模式的关门触发电平；车辆侧在 false→true 上升沿关门一次 |
-| `ATOValid` | ATO 当前有效（AM 已接通并输出） |
+| `ATOValid` | ATO 当前正在控制车辆；未接通、ATO 脱开或 ATP 干预时为无效 |
 | `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为级位数，不是百分比 |
 | `ATOBrakeNotch` | ATO 当前输出的制动级位，直接为级位数，不是百分比 |
 
@@ -75,6 +75,13 @@ door_open_complete_ms = 3000
 door_open_allowed = 0
 door_open = 1
 door_close = 2
+
+[sounds]
+button_press = 4
+button_release = 5
+key_on = 0
+key_off = 1
+bypass_toggle = 0
 ```
 
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
@@ -100,6 +107,11 @@ door_close = 2
   - 车门关：从 Conductor 的 `Doors.AreAllClosed` 判定，完全关闭才点亮；
   - 任一索引设为 `-1` 表示不输出该面板。
 - `LeverText` 会在 BVE 原有的 N/EB 手柄文字后面追加“驾驶室已激活”或“驾驶室未激活”。
+- 原版声音输出（写入 BVE ATS 声音数组，索引对应车辆 `Sound.cfg` 的 `[Ats]`）：
+  - `button_press` / `button_release`：四个开关门按钮的按下/抬起音效，可共用；
+  - `key_on` / `key_off`：钥匙开关打开/关闭音效；
+  - `bypass_toggle`：门使能旁路开关的切换音效；
+  - 任一索引设为 `-1` 表示不输出。
 
 ## 车掌与重开门
 

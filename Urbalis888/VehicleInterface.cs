@@ -47,7 +47,7 @@ namespace Urbalis888
         /// </summary>
         public static bool AutomaticDoorCloseRight { get; internal set; }
 
-        /// <summary>ATO 当前有效（已接通并正在输出控制）。</summary>
+        /// <summary>ATO 当前正在控制车辆（AM 已接通、ATO 未脱开且无 ATP 紧急制动干预）。</summary>
         public static bool ATOValid { get; internal set; }
 
         /// <summary>ATO 当前输出牵引级位（0 表示无牵引）。</summary>

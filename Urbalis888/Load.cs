@@ -100,6 +100,8 @@ namespace Urbalis888
 
         public static Form debugWindow;
         public static int cabOffScreenWakeUntil = 0;
+        private static readonly List<int> pendingAtsSounds = new List<int>();
+        private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
@@ -489,6 +491,7 @@ namespace Urbalis888
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
             cabOffScreenWakeUntil = 0;
+            lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
             tractionCutoff = false;
@@ -809,6 +812,27 @@ namespace Urbalis888
                     lastCrewID = new List<int>(CrewID);
                     CREWIDsel = true;
                 }
+            }
+        }
+
+        internal static void QueueAtsSound(int index)
+        {
+            if (index < 0) return;
+            lock (pendingAtsSoundLock) pendingAtsSounds.Add(index);
+        }
+
+        private static void FlushAtsSounds()
+        {
+            lock (pendingAtsSoundLock)
+            {
+                if (pendingAtsSounds.Count == 0) return;
+                var sound = Native?.AtsSoundArray;
+                if (sound == null) return;
+                foreach (var index in pendingAtsSounds)
+                {
+                    if (index >= 0 && index < sound.Count) sound[index] = 1;
+                }
+                pendingAtsSounds.Clear();
             }
         }
 

@@ -54,6 +54,7 @@ namespace Urbalis888 {
             if (panelArray == null) return;
             var panel = panelArray;
             VehicleInterface.ResetOutputs();
+            FlushAtsSounds();
 
             // 屏幕点按是在 BVE 消息循环里识别出来的，统一放到帧首处理
             DrainScreenClick();
@@ -656,8 +657,9 @@ namespace Urbalis888 {
                 atoWasMoving = false;
             }
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
-            VehicleInterface.ATOValid = UrbalisState.ATOActive;
-            if (UrbalisState.ATOActive)
+            bool atoControlling = UrbalisState.ATOActive && ebState == EbState.None;
+            VehicleInterface.ATOValid = atoControlling;
+            if (atoControlling)
             {
                 var atoNotch = ATO.outputNotch;
                 VehicleInterface.ATOPowerNotch = Math.Max(0, atoNotch);

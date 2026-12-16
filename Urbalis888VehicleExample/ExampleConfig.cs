@@ -28,6 +28,12 @@ namespace Urbalis888.VehicleExample
         public int PanelDoorOpen = 1;
         public int PanelDoorClose = 2;
 
+        public int SoundButtonPress = 4;
+        public int SoundButtonRelease = 5;
+        public int SoundKeyOn = 0;
+        public int SoundKeyOff = 1;
+        public int SoundBypassToggle = 0;
+
         public static ExampleConfig Load()
         {
             var config = new ExampleConfig();
@@ -73,6 +79,11 @@ namespace Urbalis888.VehicleExample
             config.PanelDoorOpenAllowed = GetInt(values, "panel.door_open_allowed", config.PanelDoorOpenAllowed);
             config.PanelDoorOpen = GetInt(values, "panel.door_open", config.PanelDoorOpen);
             config.PanelDoorClose = GetInt(values, "panel.door_close", config.PanelDoorClose);
+            config.SoundButtonPress = GetInt(values, "sounds.button_press", config.SoundButtonPress);
+            config.SoundButtonRelease = GetInt(values, "sounds.button_release", config.SoundButtonRelease);
+            config.SoundKeyOn = GetInt(values, "sounds.key_on", config.SoundKeyOn);
+            config.SoundKeyOff = GetInt(values, "sounds.key_off", config.SoundKeyOff);
+            config.SoundBypassToggle = GetInt(values, "sounds.bypass_toggle", config.SoundBypassToggle);
             if (values.TryGetValue("key_switch.off_brake", out var offBrake))
             {
                 config.OffBrake = offBrake.Trim();

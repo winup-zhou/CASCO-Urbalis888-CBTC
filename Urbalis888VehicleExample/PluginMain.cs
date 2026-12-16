@@ -47,6 +47,8 @@ namespace Urbalis888.VehicleExample
         private bool rightCloseKeyHeld;
         private bool wasAnyDoorTargetOpen;
         private int doorOpenStartedTimeMs = -1;
+        private readonly List<int> pendingAtsSounds = new List<int>();
+        private readonly object pendingAtsSoundLock = new object();
 
         public PluginMain(PluginBuilder builder) : base(builder)
         {
@@ -101,6 +103,7 @@ namespace Urbalis888.VehicleExample
             previousAutoCloseRight = false;
             wasAnyDoorTargetOpen = false;
             doorOpenStartedTimeMs = -1;
+            lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             SyncInterfaceInputs();
 
             conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor);
@@ -118,6 +121,7 @@ namespace Urbalis888.VehicleExample
             previousAutoCloseRight = false;
             wasAnyDoorTargetOpen = false;
             doorOpenStartedTimeMs = -1;
+            lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
         }
 
         private void UnpatchConductor()
@@ -135,6 +139,7 @@ namespace Urbalis888.VehicleExample
                 keySwitchKeyHeld = true;
                 keySwitchOn = !keySwitchOn;
                 SyncInterfaceInputs();
+                QueueAtsSound(keySwitchOn ? config.SoundKeyOn : config.SoundKeyOff);
                 Log("钥匙开关: " + (keySwitchOn ? "ON" : "OFF"));
             }
             else if (e.KeyCode == config.DoorBypass)
@@ -143,30 +148,35 @@ namespace Urbalis888.VehicleExample
                 bypassKeyHeld = true;
                 bypassOn = !bypassOn;
                 SyncInterfaceInputs();
+                QueueAtsSound(config.SoundBypassToggle);
                 Log("门使能旁路: " + (bypassOn ? "ON" : "OFF"));
             }
             else if (e.KeyCode == config.LeftOpen)
             {
                 if (leftOpenKeyHeld) return;
                 leftOpenKeyHeld = true;
+                QueueAtsSound(config.SoundButtonPress);
                 TryOpenDoor(DoorSide.Left, false);
             }
             else if (e.KeyCode == config.LeftClose)
             {
                 if (leftCloseKeyHeld) return;
                 leftCloseKeyHeld = true;
+                QueueAtsSound(config.SoundButtonPress);
                 CloseDoor(DoorSide.Left);
             }
             else if (e.KeyCode == config.RightOpen)
             {
                 if (rightOpenKeyHeld) return;
                 rightOpenKeyHeld = true;
+                QueueAtsSound(config.SoundButtonPress);
                 TryOpenDoor(DoorSide.Right, false);
             }
             else if (e.KeyCode == config.RightClose)
             {
                 if (rightCloseKeyHeld) return;
                 rightCloseKeyHeld = true;
+                QueueAtsSound(config.SoundButtonPress);
                 CloseDoor(DoorSide.Right);
             }
         }
@@ -175,10 +185,26 @@ namespace Urbalis888.VehicleExample
         {
             if (e.KeyCode == config.KeySwitch) keySwitchKeyHeld = false;
             if (e.KeyCode == config.DoorBypass) bypassKeyHeld = false;
-            if (e.KeyCode == config.LeftOpen) leftOpenKeyHeld = false;
-            if (e.KeyCode == config.LeftClose) leftCloseKeyHeld = false;
-            if (e.KeyCode == config.RightOpen) rightOpenKeyHeld = false;
-            if (e.KeyCode == config.RightClose) rightCloseKeyHeld = false;
+            if (e.KeyCode == config.LeftOpen && leftOpenKeyHeld)
+            {
+                leftOpenKeyHeld = false;
+                QueueAtsSound(config.SoundButtonRelease);
+            }
+            if (e.KeyCode == config.LeftClose && leftCloseKeyHeld)
+            {
+                leftCloseKeyHeld = false;
+                QueueAtsSound(config.SoundButtonRelease);
+            }
+            if (e.KeyCode == config.RightOpen && rightOpenKeyHeld)
+            {
+                rightOpenKeyHeld = false;
+                QueueAtsSound(config.SoundButtonRelease);
+            }
+            if (e.KeyCode == config.RightClose && rightCloseKeyHeld)
+            {
+                rightCloseKeyHeld = false;
+                QueueAtsSound(config.SoundButtonRelease);
+            }
         }
 
         private void SyncInterfaceInputs()
@@ -196,6 +222,29 @@ namespace Urbalis888.VehicleExample
             UpdatePanelOutputs();
             UpdateLeverText();
             UpdateAssistantText();
+            FlushAtsSounds();
+        }
+
+        private void QueueAtsSound(int index)
+        {
+            if (index < 0) return;
+            lock (pendingAtsSoundLock) pendingAtsSounds.Add(index);
+        }
+
+        private void FlushAtsSounds()
+        {
+            if (native == null || !native.IsAvailable) return;
+            lock (pendingAtsSoundLock)
+            {
+                if (pendingAtsSounds.Count == 0) return;
+                var sound = native.AtsSoundArray;
+                if (sound == null) return;
+                foreach (var index in pendingAtsSounds)
+                {
+                    if (index >= 0 && index < sound.Count) sound[index] = 1;
+                }
+                pendingAtsSounds.Clear();
+            }
         }
 
         private void UpdatePanelOutputs()

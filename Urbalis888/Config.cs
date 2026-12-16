@@ -100,6 +100,12 @@ namespace Urbalis888 {
         /// <summary>ATS 按键绑定：车门模式循环切换。</summary>
         public static AtsKeyName DoorModeKey = AtsKeyName.C1;
 
+        /// <summary>BVE ATS 原版声音数组索引：按钮按下 / 抬起共用；-1 表示不输出。</summary>
+        public static int SoundButtonPress = 4;
+        public static int SoundButtonRelease = 5;
+        /// <summary>车门模式切换开关音效索引；-1 表示不输出。</summary>
+        public static int SoundDoorModeToggle = 0;
+
         /// <summary>是否启用游戏内画面点击（触控）。</summary>
         public static bool TouchEnabled = true;
 
@@ -242,6 +248,9 @@ namespace Urbalis888 {
             RmKey = dict.CfgAtsKey("keys.rm", AtsKeyName.A2);
             BmKey = dict.CfgAtsKey("keys.bm", AtsKeyName.B2);
             DoorModeKey = dict.CfgAtsKey("keys.doormode", AtsKeyName.C1);
+            dict.Cfg("sounds.buttonpress", ref SoundButtonPress);
+            dict.Cfg("sounds.buttonrelease", ref SoundButtonRelease);
+            dict.Cfg("sounds.doormodetoggle", ref SoundDoorModeToggle);
             if (RenderInterval < 16) RenderInterval = 16;
             if (DefaultBrightness < 10) DefaultBrightness = 10;
             if (DefaultBrightness > 100) DefaultBrightness = 100;

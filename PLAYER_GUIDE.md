@@ -134,6 +134,19 @@ bm = B2
 doormode = C1
 ```
 
+`UrbalisConfig.ini` 的 `[sounds]` 段可配置 BVE ATS 原版声音数组索引（对应车辆 `Sound.cfg` 的 `[Ats]`）：
+
+```ini
+[sounds]
+buttonpress = 4
+buttonrelease = 5
+doormodetoggle = 0
+```
+
+- `buttonpress` / `buttonrelease`：ATO、RM、BM 按钮的按下/抬起音效；
+- `doormodetoggle`：车门模式切换开关音效；
+- 设为 `-1` 表示不输出。
+
 可用键名：`S`、`A1`、`A2`、`B1`、`B2`、`C1`、`C2`、`D`、`E`、`F`、`G`、`H`、`I`、`J`、`K`、`L`。
 `ato_mode = dual` 时需同时按下 `ato1` + `ato2`；设为 `single` 时只按 `ato1` 即可触发 ATO，
 不使用 `ato2`（适合单按键车辆）。
@@ -344,6 +357,11 @@ ato2 = B1
 rm = A2
 bm = B2
 doormode = C1
+
+[sounds]
+buttonpress = 4
+buttonrelease = 5
+doormodetoggle = 0
 
 [operation]
 maxspeed = 80

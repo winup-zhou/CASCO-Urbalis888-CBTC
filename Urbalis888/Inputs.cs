@@ -8,7 +8,7 @@ namespace Urbalis888
 {
     public static partial class Urbalis888Ats
     {
-        private static bool a1Down, b1Down, doorModeKeyDown;
+        private static bool a1Down, b1Down, rmKeyDown, bmKeyDown, doorModeKeyDown;
 
         public static int time;
         public static int doorOpenTime, doorCloseTime;
@@ -26,6 +26,8 @@ namespace Urbalis888
             {
                 a1Down = false;
                 b1Down = false;
+                rmKeyDown = false;
+                bmKeyDown = false;
                 doorModeKeyDown = false;
                 return;
             }
@@ -33,8 +35,16 @@ namespace Urbalis888
                 || (!Config.AtoSingleKey && key == Config.AtoKey2))
             {
                 // 双按键模式：同时按下配置的 ATO 两个键；单按键模式：只按 ato1
-                if (key == Config.AtoKey1) a1Down = true;
-                if (!Config.AtoSingleKey && key == Config.AtoKey2) b1Down = true;
+                if (key == Config.AtoKey1)
+                {
+                    if (!a1Down) QueueAtsSound(Config.SoundButtonPress);
+                    a1Down = true;
+                }
+                if (!Config.AtoSingleKey && key == Config.AtoKey2)
+                {
+                    if (!b1Down) QueueAtsSound(Config.SoundButtonPress);
+                    b1Down = true;
+                }
                 var atoRequested = Config.AtoSingleKey ? a1Down : (a1Down && b1Down);
                 if (atoRequested && ATO.IsAvailable())
                 {
@@ -48,6 +58,9 @@ namespace Urbalis888
             }
             else if (key == Config.RmKey)
             {
+                if (rmKeyDown) return;
+                rmKeyDown = true;
+                QueueAtsSound(Config.SoundButtonPress);
                 // RM 模式按钮：RM 指示灯点亮（速度低于 RM 限速且接近移动授权终点）时才可进入 RM
                 if (UrbalisState.RMButtonLit)
                 {
@@ -63,6 +76,9 @@ namespace Urbalis888
             }
             else if (key == Config.BmKey)
             {
+                if (bmKeyDown) return;
+                bmKeyDown = true;
+                QueueAtsSound(Config.SoundButtonPress);
                 // Home：模式预选
                 // 选择框显示期间不能再次按 BM 取消/重触发，必须完成强制/非强制选择
                 if (BMsel) return;
@@ -77,6 +93,7 @@ namespace Urbalis888
             {
                 if (doorModeKeyDown) return;
                 doorModeKeyDown = true;
+                QueueAtsSound(Config.SoundDoorModeToggle);
                 doorMode = doorMode == DoorMode.MM
                     ? DoorMode.AM
                     : doorMode == DoorMode.AM ? DoorMode.AA : DoorMode.MM;
@@ -86,8 +103,26 @@ namespace Urbalis888
 
         internal static void KeyUp(AtsKeyName key)
         {
-            if (key == Config.AtoKey1) a1Down = false;
-            if (key == Config.AtoKey2) b1Down = false;
+            if (key == Config.AtoKey1 && a1Down)
+            {
+                a1Down = false;
+                QueueAtsSound(Config.SoundButtonRelease);
+            }
+            if (key == Config.AtoKey2 && b1Down)
+            {
+                b1Down = false;
+                QueueAtsSound(Config.SoundButtonRelease);
+            }
+            if (key == Config.RmKey && rmKeyDown)
+            {
+                rmKeyDown = false;
+                QueueAtsSound(Config.SoundButtonRelease);
+            }
+            if (key == Config.BmKey && bmKeyDown)
+            {
+                bmKeyDown = false;
+                QueueAtsSound(Config.SoundButtonRelease);
+            }
             if (key == Config.DoorModeKey) doorModeKeyDown = false;
         }
 
