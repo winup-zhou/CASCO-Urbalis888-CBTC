@@ -22,6 +22,7 @@ namespace Urbalis888.VehicleExample
         }
 
         private static readonly DoorSide[] DoorSides = (DoorSide[])Enum.GetValues(typeof(DoorSide));
+        private readonly Action<string> logger;
         private readonly DoorSwitchState[] doorSwitches =
         {
             new DoorSwitchState(),
@@ -38,8 +39,9 @@ namespace Urbalis888.VehicleExample
         protected override event EventHandler DoorClosing;
         protected override event EventHandler DoorClosed;
 
-        public ExampleConductor(Conductor original) : base(original)
+        public ExampleConductor(Conductor original, Action<string> log = null) : base(original)
         {
+            logger = log;
         }
 
         /// <summary>
@@ -63,6 +65,8 @@ namespace Urbalis888.VehicleExample
 
         protected override MethodOverrideMode OnJumped(int stationIndex, bool isDoorClosed)
         {
+            bool doorsClosedBefore = Original.Doors.AreAllClosed;
+            int indexBefore = Original.Stations.CurrentIndex;
             hasStopPositionChecked = false;
 
             GoToStationIndex(stationIndex - 1);
@@ -78,12 +82,15 @@ namespace Urbalis888.VehicleExample
                 : Original.Stations[stationIndex] as Station;
             bool hasDoorSide = currentStation != null
                 && !currentStation.Pass
-                && !isDoorClosed
+                && !(isDoorClosed || doorsClosedBefore)
                 && currentStation.DoorSideNumber != 0;
             if (!hasDoorSide)
             {
                 GoToStationIndex(stationIndex);
             }
+            logger?.Invoke($"OnJumped: target={stationIndex}, isDoorClosed={isDoorClosed}, "
+                + $"doorsClosed={doorsClosedBefore}, index={indexBefore}->{Original.Stations.CurrentIndex}, "
+                + $"doorSide={(currentStation == null ? "null" : currentStation.DoorSideNumber.ToString())}");
 
             return MethodOverrideMode.SkipOriginal;
         }

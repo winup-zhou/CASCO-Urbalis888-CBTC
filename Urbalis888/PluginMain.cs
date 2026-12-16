@@ -44,7 +44,14 @@ namespace Urbalis888
 
         public override void Tick(TimeSpan elapsed)
         {
-            Urbalis888Ats.OnTick(elapsed);
+            try
+            {
+                Urbalis888Ats.OnTick(elapsed);
+            }
+            catch (Exception ex)
+            {
+                Urbalis888Ats.Log("Tick exception: " + ex);
+            }
         }
 
         public override void Dispose()

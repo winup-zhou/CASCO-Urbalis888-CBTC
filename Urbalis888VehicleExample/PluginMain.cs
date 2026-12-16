@@ -108,7 +108,7 @@ namespace Urbalis888.VehicleExample
             lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             SyncInterfaceInputs();
 
-        conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor);
+        conductor = new ExampleConductor(e.Scenario.Vehicle.Conductor, Log);
         conductorPatch = conductorPatchFactory.Patch(conductor, DeclarationPriority.Sequentially);
         conductor.Sync();
         conductorSyncedOnce = false;
@@ -230,28 +230,35 @@ namespace Urbalis888.VehicleExample
 
         public override void Tick(TimeSpan elapsed)
         {
-            if (BveHacker.Scenario == null) return;
-
-            if (!conductorSyncedOnce)
+            try
             {
-                conductorSyncedOnce = true;
-                conductor?.Sync();
-                LogDoorState("首帧同步后车门");
-            }
+                if (BveHacker.Scenario == null) return;
 
-            var stationIndex = BveHacker.Scenario.Vehicle.Conductor?.Stations.CurrentIndex;
-            if (stationIndex.HasValue && stationIndex.Value != lastBveStationIndex)
+                if (!conductorSyncedOnce)
+                {
+                    conductorSyncedOnce = true;
+                    conductor?.Sync();
+                    LogDoorState("首帧同步后车门");
+                }
+
+                var stationIndex = BveHacker.Scenario.Vehicle.Conductor?.Stations.CurrentIndex;
+                if (stationIndex.HasValue && stationIndex.Value != lastBveStationIndex)
+                {
+                    lastBveStationIndex = stationIndex.Value;
+                    Log($"车掌车站索引: {stationIndex.Value}");
+                }
+
+                ApplyKeyInterlock();
+                HandleAutomaticDoors();
+                UpdatePanelOutputs();
+                UpdateLeverText();
+                UpdateAssistantText();
+                FlushAtsSounds();
+            }
+            catch (Exception ex)
             {
-                lastBveStationIndex = stationIndex.Value;
-                Log($"车掌车站索引: {stationIndex.Value}");
+                Log("Tick exception: " + ex);
             }
-
-            ApplyKeyInterlock();
-            HandleAutomaticDoors();
-            UpdatePanelOutputs();
-            UpdateLeverText();
-            UpdateAssistantText();
-            FlushAtsSounds();
         }
 
         private void LogBveStations(BveTypes.ClassWrappers.Scenario scenario)
