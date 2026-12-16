@@ -87,10 +87,16 @@ namespace Urbalis888
                     signalMode = OperationLevel.IXL;
                     driveMode = DrivingMode.RM;
                     RMstatus = true;
+                    // 进入 RM 后取消此前 BM 选择，防止 Tick 中按 BMstatus 立即重新升级回 BM。
+                    BMstatus = false;
+                    BMforced = false;
+                    BMsel = false;
                     BMSignalOverrun = false;
                     UrbalisState.EbLevel = EbLevelState.None;
                     UrbalisState.RadioFailure = false;
                     FixIncompatibleModes();
+                    Log("RM 按钮：降级到 IXL 并清除 BM 选择");
+                    PluginLog.Write("RM 按钮：降级到 IXL 并清除 BM 选择");
                 }
             }
             else if (key == Config.BmKey)
