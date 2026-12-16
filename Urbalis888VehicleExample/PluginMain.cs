@@ -266,12 +266,12 @@ namespace Urbalis888.VehicleExample
                 }
             }
 
-            LogDoorState("初始车门");
+            LogDoorState("初始车门", scenario);
         }
 
-        private void LogDoorState(string label)
+        private void LogDoorState(string label, BveTypes.ClassWrappers.Scenario scenario = null)
         {
-            var doors = BveHacker.Scenario?.Vehicle?.Conductor?.Doors;
+            var doors = (scenario ?? BveHacker.Scenario)?.Vehicle?.Conductor?.Doors;
             if (doors == null) return;
             Log($"{label}: L={doors.GetSide(DoorSide.Left).IsOpen}, R={doors.GetSide(DoorSide.Right).IsOpen}");
         }
