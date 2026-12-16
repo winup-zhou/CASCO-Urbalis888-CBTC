@@ -187,9 +187,9 @@ namespace Urbalis888
         /// <summary>无线通信是否可用。</summary>
         public static bool RadioAvailable { get; set; }
 
-        /// <summary>轨旁是否已完成列车头尾识别（CBTC 升级前置条件）。</summary>
+        /// <summary>轨旁是否已完成头部识别（CBTC 升级前置条件）。</summary>
         public static bool TrainIdentified { get; set; }
-        /// <summary>列车已完成识别（定位、头尾识别、无线通信均有效）。</summary>
+        /// <summary>列车已完成识别（定位、头部识别、无线通信均有效）。</summary>
         public static bool IdentityAvailable { get; set; }
         /// <summary>当前 CM/AM 可用（已定位、有有效移动授权）。</summary>
         public static bool CmAmAvailable { get; set; }

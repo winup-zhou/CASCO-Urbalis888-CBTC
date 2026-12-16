@@ -938,7 +938,7 @@ namespace Urbalis888
                 var mp = Urbalis888Ats.mapPlugin;
                 zc.Add("MA 终点: " + Fmt(mp.MovementAuthority) + "m");
                 zc.Add("MA 距离: " + Fmt(mp.MovementAuthority - Urbalis888Ats.location) + "m");
-                zc.Add("识别: 头" + Mark(mp.HeadIdentified) + " 尾" + Mark(mp.TailIdentified) + " 完成" + Mark(mp.TrainIdentified));
+            zc.Add("识别: 头" + Mark(mp.HeadIdentified) + " 完成" + Mark(mp.TrainIdentified));
                 zc.Add("进路开放: " + (mp.RouteOpen ? "是" : "否") + "   CBTC升级: " + (mp.CanUpgradeToCBTC ? "可" : "否"));
                 zc.Add("扣车: " + (mp.TrainHold ? "是" : "否") + "   通信周期: " + MapConfig.CommunicationCycle + "ms");
                 zc.Add("升级位置: " + Fmt(mp.CanUpgradeLocation) + "m   信号显示: "

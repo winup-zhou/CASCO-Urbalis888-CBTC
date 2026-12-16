@@ -316,7 +316,7 @@ namespace Urbalis888
                 // 通信 BM 已具备 ZC 移动授权时，Tick 会直接使用 CBTC MA；
                 // 不再依赖该信号机主/填充应答器数据延伸。
                 if (mapPlugin != null && mapPlugin.TrainIdentified) return;
-                // 尚未完成头尾识别时不使用通信 BM：按点式 BM 由主/填充应答器更新授权，
+                // 尚未完成头部识别时不使用通信 BM：按点式 BM 由主/填充应答器更新授权，
                 // 不能在信号开放时仅凭 ZC 状态自行延伸。
                 if (mapPlugin != null) return;
                 if (mapPlugin != null

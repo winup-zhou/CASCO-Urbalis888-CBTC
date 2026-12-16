@@ -20,9 +20,6 @@ namespace Urbalis888.Map
         public static string PreTrainName = "ptrain";
         public static string PreTrainTrackKey = "";
 
-        /// <summary>列车头尾识别/防前车保护使用的最小列车长度 [m]。</summary>
-        public static double MinTrainLength = 160;
-
         /// <summary>前车保护长度 [m]（前车车头到车尾）。</summary>
         public static double PreTrainLength = 160;
 
@@ -126,7 +123,6 @@ namespace Urbalis888.Map
 
             dict.Cfg("pretrain.name", ref PreTrainName);
             dict.Cfg("pretrain.trackkey", ref PreTrainTrackKey);
-            dict.Cfg("pretrain.minlength", ref MinTrainLength);
             dict.Cfg("pretrain.length", ref PreTrainLength);
             dict.Cfg("safety.distance", ref SafetyDistance);
             dict.Cfg("safety.positiontolerance", ref PositionTolerance);

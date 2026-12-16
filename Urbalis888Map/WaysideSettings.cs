@@ -113,6 +113,8 @@ namespace Urbalis888.Map
         public static double SignalApproachDistance = 1000;
         /// <summary>扣车/进路未开放时，移动授权终点在停车点后的附加距离 [m]。</summary>
         public static double StationMotionEndpoint = 5;
+        /// <summary>轨旁设定的最小列车长度 [m]；用于头部识别完成位置与 CBTC 升级点。</summary>
+        public static double MinTrainLength = 160;
         /// <summary>CBTC 区域范围（原 INI [territory]）。</summary>
         public static double TerritoryStart = -MapConfig.LessInf;
         public static double TerritoryEnd = MapConfig.LessInf;
@@ -138,6 +140,7 @@ namespace Urbalis888.Map
             SignalSpecialIndex = 3;
             SignalApproachDistance = 1000;
             StationMotionEndpoint = 5;
+            MinTrainLength = 160;
             TerritoryStart = -MapConfig.LessInf;
             TerritoryEnd = MapConfig.LessInf;
             Territories.Clear();
@@ -200,6 +203,18 @@ namespace Urbalis888.Map
                     else
                     {
                         StationMotionEndpoint = endpoint;
+                    }
+                }
+                if (document.MinTrainLength.HasValue)
+                {
+                    var minimum = document.MinTrainLength.Value;
+                    if (double.IsNaN(minimum) || double.IsInfinity(minimum) || minimum <= 0)
+                    {
+                        MapLog.Write($"Wayside: minTrainLength 非法（{minimum}），兜底为 160m");
+                    }
+                    else
+                    {
+                        MinTrainLength = minimum;
                     }
                 }
                 if (document.Territories != null && document.Territories.Count > 0)
@@ -486,6 +501,7 @@ namespace Urbalis888.Map
             public int? SignalSpecialIndex { get; set; }
             public double? SignalApproachDistance { get; set; }
             public double? StationMotionEndpoint { get; set; }
+            public double? MinTrainLength { get; set; }
             public TerritoryJson Territory { get; set; }
             public List<RangeJson> Territories { get; set; }
             public List<RangeJson> RadioZones { get; set; }

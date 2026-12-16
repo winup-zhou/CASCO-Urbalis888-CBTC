@@ -30,7 +30,7 @@ namespace Urbalis888.Map
         public int OBCULevel { get; set; } = 0;
         public double SelfTrainLocation { get; set; } = 0;
         public double SelfTrainSpeed { get; set; } = 0;
-        /// <summary>玩家列车实际车长 [m]（由 OBCU 提供，用于尾部位置/尾部识别）。</summary>
+        /// <summary>玩家列车实际车长 [m]（由 OBCU 提供，用于区域占用与尾部位置计算）。</summary>
         public double SelfTrainLength { get; set; } = 0;
         public TimeSpan CurrentTime { get; set; } = TimeSpan.Zero;
         /// <summary>车载设备是否具备无线电能力（点式= false）。</summary>
@@ -49,7 +49,6 @@ namespace Urbalis888.Map
         /// <summary>轨旁是否已完成玩家列车识别识别。</summary>
         public bool TrainIdentified { get; private set; } = false;
         public bool HeadIdentified { get; private set; } = false;
-        public bool TailIdentified { get; private set; } = false;
         /// <summary>前方进路是否开放（最近一架有信号机的闭塞原始显示为开放）。</summary>
         public bool RouteOpen { get; private set; } = true;
         /// <summary>CBTC 移动授权恰好在近处信号机前时，暂不升级 BM/CBTC。</summary>
@@ -82,18 +81,28 @@ namespace Urbalis888.Map
                 return signal != null ? signal.Location : MapConfig.LessInf;
             }
         }
-        /// <summary>当前车头位置是否满足头部识别条件（不改变已保存的头尾识别结果）。</summary>
+        /// <summary>
+        /// 头部识别完成条件：已定位、无线可用，且车头距下一闭塞起始点小于
+        /// 轨旁 JSON 配置的最小列车长度。不改变已保存的识别结果。
+        /// </summary>
         public bool HeadIdentificationReady
         {
             get
             {
+                if (!Localised || !RadioAvailable) return false;
                 var sections = sectionManager?.Sections;
-                if (sections == null || sections.Count == 0) return TrainIdentified;
-                if (!Localised) return false;
-                var headSection = GetSectionIndex(SelfTrainLocation, sections);
-                return headSection >= 0
-                       && (headSection + 1 >= sections.Count
-                           || IsSectionFree(headSection + 1, sections));
+                if (sections == null || sections.Count == 0) return true;
+                var nextSectionStart = MapConfig.LessInf;
+                for (var i = 0; i < sections.Count; i++)
+                {
+                    if (sections[i].Location > SelfTrainLocation)
+                    {
+                        nextSectionStart = sections[i].Location;
+                        break;
+                    }
+                }
+                if (nextSectionStart >= MapConfig.LessInf - 1) return true;
+                return nextSectionStart - SelfTrainLocation < WaysideSettings.MinTrainLength;
             }
         }
         /// <summary>有效无线可用（设备具备无线电且在无线覆盖区段内）。</summary>
@@ -232,7 +241,6 @@ namespace Urbalis888.Map
         private readonly List<SignalPatch> signalPatches = new List<SignalPatch>();
         private double lastCommunicationTime = -1;
         private bool lastHeadIdentified;
-        private bool lastTailIdentified;
         private bool lastTrainIdentified;
         private bool lastRouteOpen = true;
         private WaysideStation currentWaysideStation;
@@ -304,7 +312,6 @@ namespace Urbalis888.Map
                 CanUpgradeLocation = -MapConfig.LessInf;
                 TrainIdentified = false;
                 HeadIdentified = false;
-                TailIdentified = false;
                 RouteOpen = true;
                 UpgradeBlockedBySignal = false;
                 HasBmMainAuthority = false;
@@ -338,9 +345,8 @@ namespace Urbalis888.Map
                 psdStationStopPosition = MapConfig.LessInf;
                 psdStateKnown = false;
                 lastCommunicationTime = -1;
-                lastHeadIdentified = false;
-                lastTailIdentified = false;
-                lastTrainIdentified = false;
+        lastHeadIdentified = false;
+        lastTrainIdentified = false;
                 lastRouteOpen = true;
 
                 // 清空上一场景遗留的车载输入与站台输出，等待第一帧 OBCU 重新写入
@@ -443,14 +449,13 @@ namespace Urbalis888.Map
                     lastUpgradeBlocked = UpgradeBlockedBySignal;
                 }
 
-                if (HeadIdentified != lastHeadIdentified || TailIdentified != lastTailIdentified
+                if (HeadIdentified != lastHeadIdentified
                     || TrainIdentified != lastTrainIdentified || RouteOpen != lastRouteOpen)
                 {
-                    MapLog.Write($"Identification: head={HeadIdentified}, tail={TailIdentified}, "
+                    MapLog.Write($"Identification: head={HeadIdentified}, "
                                  + $"done={TrainIdentified}, routeOpen={RouteOpen}, "
                                  + $"location={SelfTrainLocation:F1}, MA={MovementAuthority:F1}");
                     lastHeadIdentified = HeadIdentified;
-                    lastTailIdentified = TailIdentified;
                     lastTrainIdentified = TrainIdentified;
                     lastRouteOpen = RouteOpen;
                 }
@@ -474,14 +479,13 @@ namespace Urbalis888.Map
                                 && Math.Abs(SelfTrainLocation - actualLocation) <= MapConfig.PositionTolerance
                                 && actualSectionPointer == reportSectionPointer;
             var radioValid = RadioAvailable;
-            var identificationTrainLength = SelfTrainLength > 0 ? SelfTrainLength : MapConfig.MinTrainLength;
+            var trainLengthForTerritory = SelfTrainLength > 0 ? SelfTrainLength : WaysideSettings.MinTrainLength;
             var territoryValid = IsTrainInCBTCTerritory(
-                SelfTrainLocation, SelfTrainLocation - identificationTrainLength);
+                SelfTrainLocation, SelfTrainLocation - trainLengthForTerritory);
 
             if (!positionValid || !radioValid || !territoryValid)
             {
                 HeadIdentified = false;
-                TailIdentified = false;
                 TrainIdentified = false;
             }
             else
@@ -490,41 +494,14 @@ namespace Urbalis888.Map
                 {
                     // 没有 section.begin 的简化地图：定位/通信/位置报告一致即认为已识别
                     HeadIdentified = true;
-                    TailIdentified = true;
                 }
-                else
+                else if (!HeadIdentified && HeadIdentificationReady)
                 {
-                    var head = SelfTrainLocation;
-                    var trainLength = identificationTrainLength;
-                    var tail = head - trainLength;
-
-                    if (!HeadIdentified)
-                    {
-                        var headSection = GetSectionIndex(head, sections);
-                        // 识别条件只取决于车头所在闭塞及其前方闭塞是否空闲，
-                        // 不再要求车头靠近闭塞末端；满足条件时停车状态也可自动升级。
-                        if (headSection >= 0
-                            && (headSection + 1 >= sections.Count
-                                || IsSectionFree(headSection + 1, sections)))
-                        {
-                            HeadIdentified = true;
-                        }
-                    }
-
-                    if (!TailIdentified)
-                    {
-                        var tailSection = GetSectionIndex(tail, sections);
-                        // 车尾必须实际位于某个闭塞内；再确认其后方闭塞空闲。
-                        // 车尾尚未进入线路（第一个闭塞之前）时不能完成尾部识别。
-                        if (tailSection >= 0
-                            && IsSectionFree(tailSection - 1, sections))
-                        {
-                            TailIdentified = true;
-                        }
-                    }
+                    // 头部识别完成：车头距下一闭塞起始点小于 JSON 最小车长。
+                    HeadIdentified = true;
                 }
 
-                TrainIdentified = HeadIdentified && TailIdentified;
+                TrainIdentified = HeadIdentified;
             }
 
             if (sections == null || sections.Count == 0)
@@ -533,11 +510,16 @@ namespace Urbalis888.Map
             }
             else
             {
-                var pointer = 0;
-                while (pointer < sections.Count && sections[pointer].Location < SelfTrainLocation) pointer++;
-                if (pointer >= sections.Count) pointer = sections.Count - 1;
-                var nextSectionLocation = pointer >= 0 ? sections[pointer].Location : MapConfig.LessInf;
-                CanUpgradeLocation = nextSectionLocation - MapConfig.MinTrainLength;
+                var nextSectionLocation = MapConfig.LessInf;
+                for (var i = 0; i < sections.Count; i++)
+                {
+                    if (sections[i].Location > SelfTrainLocation)
+                    {
+                        nextSectionLocation = sections[i].Location;
+                        break;
+                    }
+                }
+                CanUpgradeLocation = nextSectionLocation - WaysideSettings.MinTrainLength;
             }
         }
 
@@ -1100,7 +1082,7 @@ namespace Urbalis888.Map
             }
 
             // 识别未完成前不给予 CBTC 移动授权（“列车识别完成后授予 CBTC_MA”）
-            var maTrainLength = Math.Max(SelfTrainLength, MapConfig.MinTrainLength);
+            var maTrainLength = Math.Max(SelfTrainLength, WaysideSettings.MinTrainLength);
             var trainInCbtcTerritory = IsTrainInCBTCTerritory(
                 SelfTrainLocation, SelfTrainLocation - maTrainLength);
             if (!TrainIdentified || !trainInCbtcTerritory)
@@ -1114,7 +1096,7 @@ namespace Urbalis888.Map
             var territoryEnd = WaysideSettings.TerritoryEnd;
             if (territoryEnd < MapConfig.LessInf - 1)
             {
-                territoryEnd += Math.Max(SelfTrainLength, MapConfig.MinTrainLength);
+                territoryEnd += Math.Max(SelfTrainLength, WaysideSettings.MinTrainLength);
             }
             if (ma >= MapConfig.LessInf - 1 || ma > territoryEnd)
             {

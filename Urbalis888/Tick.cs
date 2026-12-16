@@ -440,7 +440,7 @@ namespace Urbalis888 {
                         communicationBmLossFallback = true;
                     }
                     // 点式 BM 在已定位并收到主/填充应答器时即可使用其授权；
-                    // 头尾识别只约束 CBTC 升级，不应清掉已经由应答器建立的 BM 授权。
+                    // 头部识别只约束 CBTC 升级，不应清掉已经由应答器建立的 BM 授权。
                     var hasBmBeaconAuthority = BMMainValid || BMFillValid;
                     if (!communicationBmAuthority
                         && (!localised
@@ -1200,7 +1200,7 @@ namespace Urbalis888 {
             // 未完成识别（未定位、未识别或通信无效）时，即使处于 CM-CBTC，
             // 也按 EB 干预速度 3 km/h、推荐速度 0 显示限速。
             // 例外：已定位的 BM 仍可使用点式主/填充应答器授权，不能因尚未完成
-            // CBTC 头尾识别而把 EB 干预速度压到 3 km/h。
+            // CBTC 头部识别而把 EB 干预速度压到 3 km/h。
             var hasLocalisedBmBeaconAuthority = signalMode == OperationLevel.BM
                 && localised
                 && (BMMainValid || BMFillValid)

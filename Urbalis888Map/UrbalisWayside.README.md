@@ -22,6 +22,7 @@
   "signalLightingScheme": "Dark",
   "signalSpecialIndex": 3,
   "signalApproachDistance": 1000,
+  "minTrainLength": 160,
   "stationMotionEndpoint": 5,
   "radioZones": [
     { "start": 0, "end": 3000 },
@@ -74,7 +75,7 @@
 - 车门模式已不再由 JSON 设置，改由车辆插件的 ATS 键切换：
   `UrbalisConfig.ini` 的 `[keys] doormode`，循环 `MM` → `AM` → `AA`。
 - 车站 `stations[].name` 同时作为 DMI 下一站/终点站/目的地的站名显示来源。
-- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头尾识别或通信识别
+- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头部识别或通信识别
   - `destination`：目的地编号（原 96825）
   - `trainNumber`：车次号（原 96826）
 - `signalCancelIndex`：CBTC 信号机灭灯后的信号索引（原 INI `[signal] cancelindex`）
@@ -85,13 +86,15 @@
   - `LitSpecial`：3.2.2 有特殊灯位的点灯方式
 - `signalSpecialIndex`：`LitSpecial` 方案下 CBTC 列车运行时使用的特殊灯位索引
 - `signalApproachDistance`：`Dark` 方案中非 CBTC 车接近时的点灯距离 [m]
+- `minTrainLength`：轨旁最小列车长度 [m]，仅从 JSON 设置；头部识别完成条件和
+  CBTC 升级点使用该值，要求车头距下一闭塞起始点小于该值；未配置或非法时记录日志并兜底为 160m
 - `stationMotionEndpoint`：扣车/进路未开放时，CBTC 移动授权终点在停车点后的附加距离 [m]；
   默认 5，非法或负数时记录日志并兜底为 5
 - `territory`：CBTC 区域范围 `{ start, end }`（原 INI `[territory]`）；范围外的信号不灭灯、
   不允许 CBTC 升级，BM/CBTC 的授权终点超出该范围时视为无效并限制到边界
 - `territories`：可选的 CBTC 区域数组，用于不连续的 CBTC 区域；配置后覆盖 `territory`。
   相邻/重叠区段会合并。列车车尾完全出清一个 CBTC 区域后失去定位并清零应答器计数，
-  下一次进入 CBTC 区域必须重新计数两个应答器，再完成头尾识别后才可升级。
+  下一次进入 CBTC 区域必须重新计数两个应答器，再完成头部识别后才可升级。
 - `radioZones`：无线覆盖区段数组，支持多个区段；为空表示全线覆盖（原 INI `[radiozone]`）
 - `alwaysLitZones`：常点灯区段数组，支持多个区段；为空表示没有常点灯区（原 INI `[alwayslit]`）
 - `permanentSpeedLimits`：永久限速，始终有效（原 96810/旧格式限速）

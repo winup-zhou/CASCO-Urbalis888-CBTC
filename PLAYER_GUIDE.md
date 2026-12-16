@@ -267,12 +267,14 @@ BVE 跳站时，若初始换向器为 N 且制动手柄在紧急制动位，则�
 ### BM 与 CBTC
 
 - 定位且完成识别后，如果设备具备完整通信能力且无线可用，可从 IXL 原地升级为 **通信 BM**，不需要等待下一组主/填充应答器。
-- 列车完成头尾识别、无线可用、且移动授权许可时，可从 BM / IXL 升级到 **CBTC**。
+- 列车完成头部识别、无线可用、且移动授权许可时，可从 BM / IXL 升级到 **CBTC**。
+- 头部识别完成条件：列车已定位、无线可用，且车头距下一闭塞起始点小于
+  `UrbalisWayside.json` 的 `minTrainLength`；CBTC 升级点约为下一闭塞起始点前该最小车长。
 - 通信 BM 使用前方下一架信号机主应答器的 `SendData` 延伸到下一架信号机的授权，不需要人工去信号机前刷应答器。
 - 如果前方信号机实际显示禁止（包括扣车站强制红灯），BM 不会把移动授权越过该信号机。
-- 有通信时在 CBTC 下选择非强制 BM：进入通信 BM 并保留当前头尾识别结果；
+- 有通信时在 CBTC 下选择非强制 BM：进入通信 BM 并保留当前识别结果；
   车辆通过下一架信号机后等待下一次头部识别完成，再升级回 CBTC，不因越过信号机清除识别结果。
-  尾部识别用于确认列车完整性，正常 CBTC 升级点大致在头部识别完成的位置。
+  正常 CBTC 升级点大致在头部识别完成的位置。
 - 通信 BM 丢失无线时保留最近一次 BM 授权并转入点式 BM，不因通信丢失立即触发紧急制动。
 - 如果 CBTC 移动授权恰好停在前方近处信号机前，会先保持 IXL，直到授权越过该信号机后再升级。
 - 强制 BM 会阻止自动升级到 CBTC；在 RM-IXL 下选择的强制/非强制 BM 会保留，满足定位、识别和通信条件后再自动升级。
@@ -283,7 +285,7 @@ BVE 跳站时，若初始换向器为 N 且制动手柄在紧急制动位，则�
 - 未定位时显示 IXL/RM。
 - 需要连续通过两个应答器完成定位。
 - 如果线路配置了不连续的 CBTC 区域，列车车尾完全出清上一个区域后会失去定位；进入下一个区域必须重新累计应答器定位。
-- 重新定位后仍需要重新完成头尾识别，才会升级到 CBTC。
+- 重新定位后仍需要重新完成头部识别，才会升级到 CBTC。
 
 ---
 
@@ -528,7 +530,6 @@ bypass = -1
 [pretrain]
 name = ptrain
 trackkey =
-minlength = 160
 length = 160
 
 [safety]
@@ -568,6 +569,7 @@ file = UrbalisWayside.json
   "signalLightingScheme": "Dark",
   "signalSpecialIndex": 3,
   "signalApproachDistance": 1000,
+  "minTrainLength": 160,
   "radioZones": [
     { "start": 0, "end": 3000 },
     { "start": 3200, "end": 8000 }
@@ -639,7 +641,7 @@ file = UrbalisWayside.json
 
 - `vehicle`：本线初始 OBCU 设定：
   - `deviceCapability`：0 无设备，1 仅点式 BM，2 完整 CBTC/通信能力；
-- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC；省略时默认 2（CM-CBTC），只在场景开始时应用一次。默认 CM-CBTC 不代表已完成定位、头尾识别或通信识别；
+- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC；省略时默认 2（CM-CBTC），只在场景开始时应用一次。默认 CM-CBTC 不代表已完成定位、头部识别或通信识别；
   - `destination` / `trainNumber`：目的地和车次号。
 - `territory`：单个 CBTC 区域 `{ start, end }`；如果要配置不连续区域，可改用：
 
@@ -655,6 +657,9 @@ file = UrbalisWayside.json
 - `signalCancelIndex`：CBTC 灭灯使用的信号索引；
 - `signalLightingScheme`：`Dark`、`LitApproachDark`、`Lit` 或 `LitSpecial`；
 - `signalSpecialIndex`、`signalApproachDistance`：特殊灯位索引和信号接近点灯距离；
+- `minTrainLength`：轨旁最小列车长度，单位为米，仅从 JSON 设置；头部识别完成和
+  CBTC 升级点使用该值，车头距下一闭塞起始点小于该值即满足头部识别条件；未配置或非法时
+  记录日志并兜底为 160m；
 - `radioZones` / `alwaysLitZones`：无线覆盖和常点灯区段，数组为空表示全线/无区段；可配置多个不连续的区间；
 - `permanentSpeedLimits` / `temporarySpeedLimits`：永久和临时限速；
 - `protectionPoints`：带开放时间的防护点；
@@ -699,7 +704,7 @@ MAP 日志每次启动 BVE 后重新创建，每个场景有清晰标题。常�
 
 ```text
 Station: 车辆位置 ... -> 车站 ...
-Identification: head=..., tail=..., done=..., routeOpen=..., location=..., MA=...
+Identification: head=..., done=..., routeOpen=..., location=..., MA=...
 OBCU: level=..., localised=..., radio=..., identified=..., MA=...
 BmMain: signal=..., beacon=..., sendData=..., stop=..., protect=...
 BmSignal: nextSignal=..., displayedStop=true, ...
@@ -740,7 +745,7 @@ Urbalis888 插件目录/urbalis888-plugin.log
 
 - 是否已通过两个应答器完成定位；
 - 无线是否可用；
-- 头尾识别是否完成；
+- 头部识别是否完成；
 - 是否处于 CBTC 区域；
 - 是否被近处信号机前的升级保护暂时阻止；
 - 是否选择了强制 BM。

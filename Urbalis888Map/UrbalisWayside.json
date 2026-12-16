@@ -14,6 +14,7 @@
   "signalLightingScheme": "Dark",
   "signalSpecialIndex": 3,
   "signalApproachDistance": 1000,
+  "minTrainLength": 160,
   "radioZones": [],
   "alwaysLitZones": [],
   "permanentSpeedLimits": [
