@@ -1651,7 +1651,7 @@ namespace Urbalis888 {
             }
 
             // DMI 提示音（EB / 警告 / BM 提示 / 目标 / 消息 / 发车）
-            SoundManager.Update(driverEmergencyBrake);
+        SoundManager.Update(driverEmergencyBrake, atbArrivalEmergencyBrake || atbActivationEbFlash);
 
             // 刷新 DMI / TDT，刷新间隔由 renderinterval 配置（默认 200ms）
             if (lastDrawTime == 0

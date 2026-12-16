@@ -125,7 +125,7 @@ namespace Urbalis888
             }
         }
 
-        public static void Update(bool manualEbApplied)
+        public static void Update(bool manualEbApplied, bool suppressEbSound = false)
         {
             if (!initialized || disposed) return;
             EnsureLoaded();
@@ -150,7 +150,8 @@ namespace Urbalis888
 
             // 紧急制动施加：ATC 自动触发或手动紧急制动（含零速时）都播放一次 s_eb
             var ebActive = Urbalis888Ats.ebState != EbState.None || manualEbApplied;
-            if (ebActive && !lastEbActive) Play("eb");
+            // ATB 到达/激活瞬态的紧急制动是系统状态显示，不播放 EB 提示音。
+            if (ebActive && !lastEbActive && !suppressEbSound) Play("eb");
             lastEbActive = ebActive;
 
             // 接近紧急制动干预速度告警：条件满足时循环，条件消失立即停止

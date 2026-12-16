@@ -444,8 +444,6 @@ namespace Urbalis888.VehicleExample
         private void ApplyKeyInterlock()
         {
             if (VehicleInterface.KeySwitchOn) return;
-            // ATB 激活期间由 ATB 控制手柄；钥匙退激活联锁不得覆盖 ATB 输出。
-            if (VehicleInterface.AtbActive) return;
 
             var handles = BveHacker.Scenario.Vehicle.Instruments.Cab?.Handles;
             if (handles == null) return;
