@@ -56,9 +56,9 @@ namespace Urbalis888 {
 
         // ───────────────────────────── 屏幕渲染 ─────────────────────────────
 
-        /// <summary>DMI 画面的逻辑宽度；高度固定按 4:3 自动计算。</summary>
-        public static int HmiWidth = 1024;
-        public static int HmiHeight = 768;
+        /// <summary>DMI 逻辑分辨率固定为 1024×768（4:3）。</summary>
+        public const int HmiWidth = 1024;
+        public const int HmiHeight = 768;
 
         /// <summary>DMI 汉字字体（默认黑体 SimHei）。</summary>
         public static string DmiFont = "SimHei";
@@ -197,12 +197,8 @@ namespace Urbalis888 {
 
             dict.Cfg("safety.bmsafetydistance", ref BMSafetyDistance);
 
-            dict.Cfg("display.hmiwidth", ref HmiWidth);
             dict.Cfg("display.dmifont", ref DmiFont);
             dict.Cfg("display.dminumericfont", ref DmiNumberFont);
-            // DMI 固定为 4:3：高度由宽度推算
-            if (HmiWidth < 16) HmiWidth = 1024;
-            HmiHeight = Math.Max(1, (int)Math.Round(HmiWidth * 3.0 / 4.0));
             dict.Cfg("display.dialspeedmax", ref DialSpeedMax);
             if (!IsValidDialSpeedMax(DialSpeedMax))
             {

@@ -191,47 +191,18 @@ namespace Urbalis888.VehicleExample
 
             var notchInfo = handles.NotchInfo;
             if (notchInfo == null) return;
-            if (!IsAllowedBrakeNotch(handles.BrakeNotch, notchInfo))
-            {
-                handles.BrakeNotch = ResolvePreferredBrakeNotch(notchInfo);
-            }
+            var targetBrake = ResolveOffBrakeNotch(notchInfo);
+            if (handles.BrakeNotch != targetBrake) handles.BrakeNotch = targetBrake;
         }
 
-        private bool IsAllowedBrakeNotch(int notch, NotchInfo notchInfo)
+        private int ResolveOffBrakeNotch(NotchInfo notchInfo)
         {
-            foreach (var token in config.AllowedBrakeNotches)
-            {
-                if (TryResolveBrakeNotch(token, notchInfo, out var allowed) && allowed == notch)
-                    return true;
-            }
-            return false;
-        }
-
-        private int ResolvePreferredBrakeNotch(NotchInfo notchInfo)
-        {
-            foreach (var token in config.AllowedBrakeNotches)
-            {
-                if (TryResolveBrakeNotch(token, notchInfo, out var allowed)) return allowed;
-            }
+            var text = (config.OffBrake ?? string.Empty).Trim().ToLowerInvariant();
+            if (text == "n" || text == "neutral" || text == "coast" || text == "release" || text == "0")
+                return 0;
+            if (text == "eb" || text == "emergency" || text == "emergencybrake")
+                return notchInfo.EmergencyBrakeNotch;
             return notchInfo.EmergencyBrakeNotch;
-        }
-
-        private static bool TryResolveBrakeNotch(string token, NotchInfo notchInfo, out int notch)
-        {
-            notch = 0;
-            if (string.IsNullOrWhiteSpace(token)) return false;
-            var text = token.Trim().ToLowerInvariant();
-            if (text == "emergency" || text == "eb" || text == "emergencybrake")
-            {
-                notch = notchInfo.EmergencyBrakeNotch;
-                return true;
-            }
-            if (text == "coast" || text == "release" || text == "neutral")
-            {
-                notch = 0;
-                return true;
-            }
-            return int.TryParse(text, out notch);
         }
 
         private void HandleAutomaticDoors()

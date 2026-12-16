@@ -20,7 +20,7 @@ namespace Urbalis888.VehicleExample
 
         public bool InitialKeyOn = false;
         public bool InitialBypass = false;
-        public string[] AllowedBrakeNotches = { "emergency", "coast" };
+        public string OffBrake = "emergency";
         public double MaxDoorOpenSpeedKmh = 0.5;
 
         public static ExampleConfig Load()
@@ -63,16 +63,9 @@ namespace Urbalis888.VehicleExample
             config.InitialKeyOn = GetBool(values, "key_switch.initial_on", config.InitialKeyOn);
             config.InitialBypass = GetBool(values, "doors.initial_bypass", config.InitialBypass);
             config.MaxDoorOpenSpeedKmh = GetDouble(values, "doors.max_open_speed_kmh", config.MaxDoorOpenSpeedKmh);
-            if (values.TryGetValue("key_switch.allowed_brakes", out var brakeText))
+            if (values.TryGetValue("key_switch.off_brake", out var offBrake))
             {
-                var parts = brakeText.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-                var list = new List<string>();
-                foreach (var part in parts)
-                {
-                    var token = part.Trim();
-                    if (token.Length > 0) list.Add(token);
-                }
-                if (list.Count > 0) config.AllowedBrakeNotches = list.ToArray();
+                config.OffBrake = offBrake.Trim();
             }
 
             return config;

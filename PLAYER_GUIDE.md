@@ -357,7 +357,6 @@ trainlength = 120
 rmbuttondistance = 200
 
 [display]
-hmiwidth = 1024
 dmifont = SimHei
 dminumericfont = Arial
 dialspeedmax = 100   ; 可选 100 / 120 / 140 / 160 / 180
@@ -371,35 +370,21 @@ autobrightnessmax = 100
 defaultbrightness = 40
 defaultvolume = 40
 
-[stationname]
-; 可选：编号 = 显示站名
-
 [panel]
 ; 车辆 panel[] 中的指示灯索引；-1 表示不输出
 rm = 29
 ato = 40
 cbtc = 28
 
-[messagetext]
-1 = 模式可用
-2 = 请勿在车门开启时运行
-3 = 请确认车门
-4 = 请关门
-5 = 超速，触发紧急制动
-9 = 冲出移动授权
-10 = 列车后退
-11 = 正在选择驾驶模式
-12 = CM 启动中
-13 = 请确认司机号
 ```
 
 注意：
 
 - `hmiquad` 不填时 DMI 不会显示；
-- DMI 高度始终由 `hmiwidth` 按 4:3 自动计算，不需要配置高度；
+- DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
-- 站名从 `[stationname]` 的 `编号 = 文字` 读取，编号来自线路中的车站编号；
-- `[messagetext]` 可以覆盖内置提示文本。
+- 站名和提示文本默认使用内置内容；如需覆盖，可自行添加可选的
+  `[stationname]` / `[messagetext]` 段，不属于常用配置，模板中不再列出。
 
 ## 6.2 完整的 `UrbalisMapConfig.ini` 示例
 

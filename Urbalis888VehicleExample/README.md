@@ -63,7 +63,7 @@ right_close = I
 
 [key_switch]
 initial_on = false
-allowed_brakes = emergency,coast
+off_brake = EB
 
 [doors]
 initial_bypass = false
@@ -75,8 +75,10 @@ max_open_speed_kmh = 0.5
 - 钥匙关闭时：
   - 牵引手柄强制回零；
   - 换向手柄强制中立位；
-  - 制动手柄只能保持在 `allowed_brakes` 中允许的位置；默认允许紧急制动和惰行
-    (`emergency,coast`)，不在允许范围时自动推到第一个允许位置。
+  - 只允许两种手柄形态：
+    - `N + EB`：换向 N、制动紧急制动（`off_brake = EB`）；
+    - `N + N`：换向 N、制动中立/惰行（`off_brake = N`）；
+  - 不在所选形态时自动强制到该形态。
 - 车门操作：
   - 手动开门必须同时满足：列车已停稳、对应的 `DoorEnable` 为真；
   - 打开 `door_bypass` 后可以无视门使能直接开门；
