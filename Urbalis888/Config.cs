@@ -116,12 +116,6 @@ namespace Urbalis888 {
         /// <summary>是否把诊断日志写到插件目录下的 urbalis888-plugin.log。</summary>
         public static bool LogFile = false;
 
-        /// <summary>站名索引 → 显示文本（替代原来的 stanames.png 精灵表）。</summary>
-        public static Dictionary<int, string> StationNames = new Dictionary<int, string>();
-
-        /// <summary>信息提示编号 → 显示文本（替代原来的 message.png 精灵表）。</summary>
-        public static Dictionary<int, string> MessageTexts = new Dictionary<int, string>();
-
         private static void Cfg(this Dictionary<string, string> configDict, string key, ref double param) {
 
             if (configDict.ContainsKey(key)) {
@@ -234,21 +228,6 @@ namespace Urbalis888 {
             if (AutoBrightnessMax < AutoBrightnessMin) AutoBrightnessMax = AutoBrightnessMin;
 
             HmiQuad = dict.CfgQuad("display.hmiquad");
-
-            // stationname.<索引>=站名 / messagetext.<编号>=提示文本
-            StationNames.Clear();
-            MessageTexts.Clear();
-            foreach (var pair in dict) {
-                if (pair.Key.StartsWith("stationname.", StringComparison.Ordinal)) {
-                    if (int.TryParse(pair.Key.Substring("stationname.".Length), out var index)) {
-                        StationNames[index] = pair.Value;
-                    }
-                } else if (pair.Key.StartsWith("messagetext.", StringComparison.Ordinal)) {
-                    if (int.TryParse(pair.Key.Substring("messagetext.".Length), out var id)) {
-                        MessageTexts[id] = pair.Value;
-                    }
-                }
-            }
 
             var accelText = "0:3.3";
             dict.Cfg("operation.acceleration", ref accelText);

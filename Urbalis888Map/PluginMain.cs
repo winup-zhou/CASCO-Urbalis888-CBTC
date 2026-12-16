@@ -128,6 +128,15 @@ namespace Urbalis888.Map
         public int WaysideInitialLevel => WaysideSettings.Vehicle.InitialLevel;
         public int WaysideDestination => WaysideSettings.Vehicle.Destination;
         public int WaysideTrainNumber => WaysideSettings.Vehicle.TrainNumber;
+        /// <summary>按车站编号从线路 JSON 车站列表读取站名。</summary>
+        public string GetStationName(int stationId)
+        {
+            foreach (var station in WaysideSettings.Stations)
+            {
+                if (station.Id == stationId) return station.Name;
+            }
+            return string.Empty;
+        }
         public IReadOnlyList<WaysideSpeedLimit> WaysideSpeedLimits => WaysideSettings.SpeedLimits;
         public bool HasWaysideStation { get; private set; }
         public int WaysideStationId { get; private set; }

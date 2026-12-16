@@ -18,7 +18,7 @@ namespace Urbalis888.Display
     /// <summary>
     /// DMI 绘制：800×600（4:3）版面，纯色底 + 分层绘制。
     /// 速度表、刻度、标签、按钮由 Direct2D 绘制；状态图标全部使用内嵌图标素材；
-    /// 站名/消息使用字符串（配置 stationname / messagetext）。
+        /// 站名来自线路 JSON 的车站名称；提示文本使用内置文本。
     /// </summary>
     public sealed class DmiRenderer : IDisposable
     {
@@ -586,7 +586,7 @@ namespace Urbalis888.Display
 
             if (UrbalisState.ShowTargetInfo) Draw(dc, "A2.png", 1, 148);
 
-            // 站名：用字符串（配置 stationname.<编号>，未配置时回退为 N号站 / ---）
+            // 站名：来自线路 JSON 的 stations[].name，未找到时回退为 N号站 / ---
             var commHealthy = UrbalisState.CommunicationHealthy;
             var identified = UrbalisState.Localised && UrbalisState.TrainScreeningDone;
             var identityAvailable = identified && commHealthy;
@@ -1205,14 +1205,14 @@ namespace Urbalis888.Display
 
         private static string GetStationName(int index)
         {
-            if (Config.StationNames.TryGetValue(index, out var name) && !string.IsNullOrEmpty(name)) return name;
+            var name = Urbalis888Ats.mapPlugin?.GetStationName(index);
+            if (!string.IsNullOrEmpty(name)) return name;
             return index <= 0 ? "---" : index + "号站";
         }
 
         private static string GetMessageText(int id)
         {
-            if (Config.MessageTexts.TryGetValue(id, out var text) && !string.IsNullOrEmpty(text)) return text;
-            return DefaultMessageTexts.TryGetValue(id, out text) ? text : string.Empty;
+            return DefaultMessageTexts.TryGetValue(id, out var text) ? text : string.Empty;
         }
 
         private static readonly Dictionary<int, string> DefaultMessageTexts = new Dictionary<int, string>

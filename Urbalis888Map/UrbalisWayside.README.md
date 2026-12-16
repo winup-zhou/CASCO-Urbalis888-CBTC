@@ -69,6 +69,7 @@
   - `deviceCapability`：0 无设备 / 1 仅点式 BM / 2 完整 CBTC（原 96811）
 - 车门模式已不再由 JSON 设置，改由车辆插件的 ATS 键切换：
   `UrbalisConfig.ini` 的 `[keys] doormode`，循环 `MM` → `AM` → `AA`。
+- 车站 `stations[].name` 同时作为 DMI 下一站/终点站/目的地的站名显示来源。
 - `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头尾筛选或通信识别
   - `destination`：目的地编号（原 96825）
   - `trainNumber`：车次号（原 96826）

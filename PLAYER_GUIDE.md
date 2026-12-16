@@ -238,7 +238,7 @@ DMI 上方显示：
 
 主要配置文件：
 
-- `UrbalisConfig.ini`：车辆插件配置，如 DMI 位置、车长、字体、界面显示、站名和提示文本等。
+- `UrbalisConfig.ini`：车辆插件配置，如 DMI 位置、车长、字体、速度和车门模式按键等。
 - `UrbalisMapConfig.ini`：MAP 插件基础配置，如通信周期、前车筛选长度、防护距离等。
 - `UrbalisWayside.json`：线路轨旁设定，包含车辆初值、限速、防护点、CBTC 区域、信号点灯方案和车站设定。
 
@@ -383,8 +383,8 @@ cbtc = 28
 - `hmiquad` 不填时 DMI 不会显示；
 - DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
 - `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
-- 站名和提示文本默认使用内置内容；如需覆盖，可自行添加可选的
-  `[stationname]` / `[messagetext]` 段，不属于常用配置，模板中不再列出。
+- 站名直接来自线路 `UrbalisWayside.json` 的 `stations[].name`，不在车辆 INI 中覆盖；
+  提示文本使用内置文本，暂不开放修改。
 
 ## 6.2 完整的 `UrbalisMapConfig.ini` 示例
 

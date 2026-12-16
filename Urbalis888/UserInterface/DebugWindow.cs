@@ -1242,8 +1242,8 @@ namespace Urbalis888
         {
             var st = StationManager.NextStation;
             var num = st.NextstationNumber > 0 ? st.NextstationNumber : Urbalis888Ats.nowNextStationNumber;
-            if (num > 0 && Config.StationNames.TryGetValue(num, out var configured) && !string.IsNullOrEmpty(configured))
-                return configured;
+            var mapName = Urbalis888Ats.mapPlugin?.GetStationName(num);
+            if (!string.IsNullOrEmpty(mapName)) return mapName;
             try
             {
                 var stations = Urbalis888Ats.Scenario?.Map?.Stations;
