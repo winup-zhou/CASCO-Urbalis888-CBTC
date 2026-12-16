@@ -1088,7 +1088,15 @@ namespace Urbalis888 {
 
             // 未完成识别（未定位、未筛选或通信无效）时，即使处于 CM-CBTC，
             // 也按 EB 干预速度 3 km/h、推荐速度 0 显示限速。
-            if (!UrbalisState.IdentityAvailable && driveMode < DrivingMode.RM)
+            // 例外：已定位的 BM 仍可使用点式主/填充应答器授权，不能因尚未完成
+            // CBTC 头尾筛选而把 EB 干预速度压到 3 km/h。
+            var hasLocalisedBmBeaconAuthority = signalMode == OperationLevel.BM
+                && localised
+                && (BMMainValid || BMFillValid)
+                && movementEndpoint != null
+                && movementEndpoint.Location > location + 0.01;
+            if (!UrbalisState.IdentityAvailable && driveMode < DrivingMode.RM
+                && !hasLocalisedBmBeaconAuthority)
             {
                 recommendSpeed_on_dmi = 0;
                 recommendSpeed = -10;
@@ -1145,7 +1153,9 @@ namespace Urbalis888 {
             {
                 UrbalisState.RecommendSpeedKmh = -1;
             }
-            if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM && !UrbalisState.IdentityAvailable)
+            if (!UrbalisState.RMRMode && driveMode < DrivingMode.RM
+                && !UrbalisState.IdentityAvailable
+                && !hasLocalisedBmBeaconAuthority)
             {
                 UrbalisState.RecommendSpeedKmh = 0;
             }
