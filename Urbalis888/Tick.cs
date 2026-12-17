@@ -236,7 +236,7 @@ namespace Urbalis888 {
             {
                 if (!UrbalisState.OffMode) cabOffScreenWakeStart = -1;
             }
-            else if (!directJumpInitActive)
+            else if (!directJumpInitActive && !UrbalisState.AtbActive)
             {
                 if (atoInitScenarioIsJump)
                 {

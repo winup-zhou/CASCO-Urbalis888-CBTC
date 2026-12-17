@@ -1117,6 +1117,10 @@ namespace Urbalis888
             atbActivationEbFlashStartTime = -1;
             atbActivationRequestTime = time;
             atbActivationInitStarted = false;
+            // ATB 建立本身视为 ATC 初始化已处理；退出 ATB 时不再触发初始化测试。
+            atoInitFirstActivationHandled = true;
+            atoInitTestTriggered = true;
+            modeAvailableMessageShown = true;
             Log("ATB 已激活");
             PluginLog.Write("ATB 已激活");
         }
@@ -1133,6 +1137,11 @@ namespace Urbalis888
             atbActivationRequestTime = -1;
             atbActivationInitStarted = false;
             mapPlugin?.ClearAtbSignalTransient();
+            // 退出 ATB 后只提示一次 CM/AM 模式可用，不再执行 ATC 初始化测试。
+            atoInitFirstActivationHandled = true;
+            atoInitTestTriggered = true;
+            atoInitSuccessShown = true;
+            modeAvailableMessageShown = false;
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");
             PluginLog.Write("ATB 已退出");
