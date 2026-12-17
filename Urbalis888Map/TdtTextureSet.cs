@@ -1,5 +1,4 @@
 using System;
-using System.Drawing;
 
 using BveTypes.ClassWrappers;
 using Zbx1425.DXDynamicTexture;
@@ -15,6 +14,7 @@ namespace Urbalis888.Map
         private readonly TextureHandle handle;
         private readonly GDIHelper gdi;
         private string lastText;
+        private bool lastOvertime;
         private bool readyLogged;
         private bool paintLogged;
 
@@ -32,7 +32,7 @@ namespace Urbalis888.Map
                 handle = model.Register("TDT.png");
                 if (handle == null) return;
                 gdi = new GDIHelper(handle.Width, handle.Height);
-                lastText = "";
+                lastText = null;
                 MapLog.Write($"TDT: 已注册结构模型 TDT 动态贴图 {handle.Width}x{handle.Height}, created={handle.IsCreated}");
             }
             catch (Exception ex)
@@ -43,46 +43,31 @@ namespace Urbalis888.Map
 
         }
 
-        public void Update(string text)
+        public void Update(string text, bool overtime)
         {
-            var display = text ?? "";
+            var display = BerTdtPanel.Format(text);
             if (handle == null || gdi == null || !handle.IsCreated) return;
             if (!readyLogged)
             {
                 readyLogged = true;
                 MapLog.Write("TDT: 动态贴图已创建，开始更新");
             }
-            if (lastText == display) return;
-            Paint(display);
+            if (lastText == display && lastOvertime == overtime) return;
+            Paint(display, overtime);
         }
 
-        private void Paint(string text)
+        private void Paint(string text, bool overtime)
         {
             try
             {
-                var graphics = gdi.Graphics;
-                graphics.Clear(Color.Black);
-                if (!string.IsNullOrEmpty(text))
-                {
-                    var fontSize = Math.Max(8f, handle.Height * 0.55f);
-                    using (var font = new Font("Arial", fontSize, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (var brush = new SolidBrush(Color.Red))
-                    using (var format = new StringFormat
-                           {
-                               Alignment = StringAlignment.Center,
-                               LineAlignment = StringAlignment.Center,
-                           })
-                    {
-                        graphics.DrawString(text, font, brush,
-                            new RectangleF(0, 0, handle.Width, handle.Height), format);
-                    }
-                }
+                BerTdtPanel.Draw(gdi.Graphics, handle.Width, handle.Height, text, overtime);
                 handle.Update(gdi);
                 lastText = text;
+                lastOvertime = overtime;
                 if (!paintLogged)
                 {
                     paintLogged = true;
-                    MapLog.Write($"TDT: 贴图首次绘制 '{text}'");
+                    MapLog.Write($"TDT: BER LED 首次绘制 '{text}'");
                 }
             }
             catch (Exception ex)

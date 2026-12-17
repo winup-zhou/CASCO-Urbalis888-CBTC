@@ -853,10 +853,11 @@ namespace Urbalis888.Map
 
         /// <summary>
         /// TDT（车站倒计时器）：车门打开后点亮，列车越过出站信号机后熄灭；
-        /// 扣车期间显示 H，否则显示距发车时间的倒计时。
+        /// 扣车期间显示 H，发车时刻前倒计时，过点后正计时。
         /// </summary>
         private void UpdateTdt()
         {
+            bool overtime = false;
             var now = CurrentTime.TotalMilliseconds;
             if (DoorOpen)
             {
@@ -900,6 +901,7 @@ namespace Urbalis888.Map
                 var remain = TimeOfDay.RemainingMs((int)now, tdtStation.DepartureTime) / 1000.0;
                 // 发车时间前倒计时；超过发车时间后改为正计时（与 DMI 不同）
                 // 倒计时向上取整，避免归零前最后一秒和归零后的第一秒都显示 000。
+                overtime = remain <= -1.0;
                 TdtText = remain > 0
                     ? ((int)Math.Ceiling(Math.Min(999, remain))).ToString("D3")
                     : ((int)Math.Min(999, -remain)).ToString("D3");
@@ -909,7 +911,7 @@ namespace Urbalis888.Map
                 TdtText = "";
             }
 
-            tdtTextures?.Update(TdtVisible && tdtStation != null ? TdtText : "");
+            tdtTextures?.Update(TdtVisible && tdtStation != null ? TdtText : "", overtime);
         }
 
         private WaysideStation FindTdtStation()
