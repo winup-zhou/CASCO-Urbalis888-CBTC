@@ -509,6 +509,14 @@ static bool manualEbLatched;
                 case OperationLevel.BM:
                     // BM（点式）
                     if (driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;
+                    // CBTC 追车进入被前车占用的闭塞后再降级 BM：按越过信号机处理，
+                    // 保持紧急制动直到司机转 RM 确认。
+                    if (mapPlugin != null && mapPlugin.HasBmTrainBlockStop && !BMSignalOverrun)
+                    {
+                        BMSignalOverrun = true;
+                        Log("通信 BM 当前闭塞仍被前车占用，按越过信号机处理");
+                        PluginLog.Write("通信 BM 当前闭塞仍被前车占用，按越过信号机处理");
+                    }
                     if (BMSignalOverrun)
                     {
                         // 越过关闭信号机后，无论应答器里的防护点在哪里都立即失去移动授权。
@@ -524,13 +532,7 @@ static bool manualEbLatched;
                     {
                         // 通信 BM：有无线时直接使用 Map 插件从前方下个信号机主应答器
                         // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
-                        if (mapPlugin.HasBmTrainBlockStop)
-                        {
-                            // CBTC 追车已进入被前车占用的闭塞，降级通信 BM 时不得继续授权。
-                            movementEndpoint = new SpeedLimit(0, mapPlugin.BmTrainBlockStopPosition);
-                            stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmTrainBlockStopPosition);
-                        }
-                        else if (mapPlugin.HasBmMainAuthority)
+                        if (mapPlugin.HasBmMainAuthority)
                         {
                             stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmMainStopPosition);
                             movementEndpoint = new SpeedLimit(0, mapPlugin.BmMainProtectionPosition);
