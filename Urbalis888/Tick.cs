@@ -524,7 +524,13 @@ static bool manualEbLatched;
                     {
                         // 通信 BM：有无线时直接使用 Map 插件从前方下个信号机主应答器
                         // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
-                        if (mapPlugin.HasBmMainAuthority)
+                        if (mapPlugin.HasBmTrainBlockStop)
+                        {
+                            // CBTC 追车已进入被前车占用的闭塞，降级通信 BM 时不得继续授权。
+                            movementEndpoint = new SpeedLimit(0, mapPlugin.BmTrainBlockStopPosition);
+                            stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmTrainBlockStopPosition);
+                        }
+                        else if (mapPlugin.HasBmMainAuthority)
                         {
                             stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmMainStopPosition);
                             movementEndpoint = new SpeedLimit(0, mapPlugin.BmMainProtectionPosition);

@@ -179,6 +179,9 @@ ATB 有效显示范围和跳停图标显示范围均由 `UrbalisWayside.json` �
   前方下个信号机的主应答器（96801）`SendData`，解码出停车点/防护点下发给车辆；
   车辆直接使用该数据延伸目标/防护曲线，不再依赖到下一信号机前刷主/填充应答器。
   Map 日志会输出 `BmMain: signal=..., beacon=..., sendData=..., stop=..., protect=...`。
+- CBTC 追车进入已被前车占用的闭塞后再降级通信 BM：当前固定闭塞仍有前车，
+  不授予通信 BM 移动授权，直到当前闭塞出清。Map 日志输出
+  `BmBlock: currentBlock=... occupied by preceding train, ...`。
 - CBTC 移动授权按前车车尾防护、扣车/防护点和 CBTC 区域边界计算，不再被固定闭塞
   信号机的原始红灯截断；固定闭塞信号机限制值单独保存在
   `SignalLimitedMovementAuthority`，只用于通信 BM 缺少主/填充应答器时的兜底。

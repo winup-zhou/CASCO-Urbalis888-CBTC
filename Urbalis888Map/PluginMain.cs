@@ -84,6 +84,9 @@ namespace Urbalis888.Map
         public bool HasBmSignalStop { get; private set; }
         public double BmSignalStopPosition { get; private set; }
         public double BmSignalProtectionPosition { get; private set; }
+        /// <summary>当前闭塞已被前车占用时，通信 BM 不得授予移动授权。</summary>
+        public bool HasBmTrainBlockStop { get; private set; }
+        public double BmTrainBlockStopPosition { get; private set; }
         public double BmMainStopPosition { get; private set; }
         public double BmMainProtectionPosition { get; private set; }
         /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
@@ -393,6 +396,7 @@ namespace Urbalis888.Map
         private string lastObcuLevel = "";
         private bool lastUpgradeBlocked;
         private double lastBmBlockedSignal = -1;
+        private double lastBmOccupiedBlockSection = double.NaN;
 
         public UrbalisMapPlugin(PluginBuilder builder) : base(builder)
         {
@@ -457,12 +461,15 @@ namespace Urbalis888.Map
                 UpgradeBlockedBySignal = false;
                 HasBmMainAuthority = false;
                 HasBmSignalStop = false;
+                HasBmTrainBlockStop = false;
                 BmSignalStopPosition = 0;
                 BmSignalProtectionPosition = 0;
+                BmTrainBlockStopPosition = 0;
                 BmMainStopPosition = 0;
                 BmMainProtectionPosition = 0;
                 lastBmMainBeacon = double.NaN;
                 lastBmBlockedSignal = -1;
+                lastBmOccupiedBlockSection = double.NaN;
                 TrainHold = false;
                 NextStaPass = false;
                 StationLocation = 0;
@@ -1316,10 +1323,29 @@ namespace Urbalis888.Map
         {
             HasBmMainAuthority = false;
             HasBmSignalStop = false;
+            HasBmTrainBlockStop = false;
+            BmTrainBlockStopPosition = 0;
             BmSignalStopPosition = 0;
             BmSignalProtectionPosition = 0;
             BmMainStopPosition = 0;
             BmMainProtectionPosition = 0;
+
+            // CBTC 移动闭塞允许跟随前车进入同一闭塞；此时降级到通信 BM，
+            // 当前固定闭塞仍被前车占用，必须禁止继续授予 BM 移动授权。
+            if (TryGetOccupiedCurrentSection(out var currentSectionStart, out var currentSectionEnd))
+            {
+                HasBmTrainBlockStop = true;
+                BmTrainBlockStopPosition = SelfTrainLocation;
+                if (double.IsNaN(lastBmOccupiedBlockSection)
+                    || Math.Abs(lastBmOccupiedBlockSection - currentSectionStart) > 0.01)
+                {
+                    lastBmOccupiedBlockSection = currentSectionStart;
+                    MapLog.Write($"BmBlock: currentBlock={currentSectionStart:F1}-{currentSectionEnd:F1} "
+                                 + $"occupied by preceding train, BM authority={SelfTrainLocation:F1}");
+                }
+                return;
+            }
+            lastBmOccupiedBlockSection = double.NaN;
 
             var signal = FindNextSignalSection();
             if (signal == null) return;
@@ -1364,6 +1390,36 @@ namespace Urbalis888.Map
                 MapLog.Write($"BmMain: signal={signal.Location:F1}, beacon={mainBeacon.Location:F1}, "
                              + $"sendData={mainBeacon.SendData}, stop={stop:F1}, protect={protection:F1}");
             }
+        }
+
+        /// <summary>
+        /// 判断玩家当前所在的固定闭塞内是否有前方他列车占用（以他列车车尾和车头与闭塞区间重叠为准）。
+        /// </summary>
+        private bool TryGetOccupiedCurrentSection(out double sectionStart, out double sectionEnd)
+        {
+            sectionStart = 0;
+            sectionEnd = 0;
+            var sections = sectionManager?.Sections;
+            if (sections == null || sections.Count == 0) return false;
+            var index = GetSectionIndex(SelfTrainLocation, sections);
+            if (index < 0 || index >= sections.Count) return false;
+            sectionStart = sections[index].Location;
+            sectionEnd = SectionEnd(index, sections);
+            if (sectionEnd <= sectionStart) sectionEnd = double.PositiveInfinity;
+
+            var trains = scenario?.Trains;
+            if (trains == null) return false;
+            foreach (var pair in trains)
+            {
+                var train = pair.Value;
+                if (train == null || !train.IsEnabled) continue;
+                if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                    && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) continue;
+                if (train.Location <= SelfTrainLocation) continue;
+                var trainTail = train.Location - MapConfig.PreTrainLength;
+                if (trainTail < sectionEnd && train.Location > sectionStart) return true;
+            }
+            return false;
         }
 
         private static bool TryDecodeBmMainPoints(Beacon beacon, out double stop, out double protection)
