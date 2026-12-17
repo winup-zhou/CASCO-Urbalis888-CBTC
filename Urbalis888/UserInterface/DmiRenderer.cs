@@ -657,7 +657,7 @@ namespace Urbalis888.Display
             var offModeInfoAvailable = UrbalisState.OffMode
                                        && UrbalisState.CabActive
                                        && UrbalisState.LocalisedMovementAuthorityValid;
-            // IXL 按 BM 规则处理：下一站保持 ---，终点站/目的地保持 --，发车时间保持空白。
+            // IXL 按 BM 规则处理：下一站和终点站保持 ---，目的地保持 --，发车时间保持空白。
             // 只有 CBTC 且识别完成后才显示轨旁站点计划信息。
             var stationInfoAvailable = identityAvailable
                                        && UrbalisState.Level == OperationLevel.CBTC
@@ -675,7 +675,7 @@ namespace Urbalis888.Display
             DrawTextCenter(dc,
                 UrbalisState.OffMode
                     ? "---"
-                    : stationInfoAvailable ? FormatDestination(Urbalis888Ats.destination) : "--",
+                    : stationInfoAvailable ? FormatTerminal(Urbalis888Ats.destination) : "---",
                 topCol2, 39, 20, White);
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
             {
@@ -1319,6 +1319,13 @@ namespace Urbalis888.Display
             if (index <= 0) return "--";
             var name = Urbalis888Ats.mapPlugin?.GetStationName(index);
             return string.IsNullOrEmpty(name) ? "--" : name;
+        }
+
+        private static string FormatTerminal(int index)
+        {
+            if (index <= 0) return "---";
+            var name = Urbalis888Ats.mapPlugin?.GetStationName(index);
+            return string.IsNullOrEmpty(name) ? "---" : name;
         }
 
         private static string GetMessageText(int id)

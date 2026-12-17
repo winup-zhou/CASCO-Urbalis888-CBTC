@@ -1453,7 +1453,9 @@ namespace Urbalis888.Map
                 if (SourceTrain == null) return source;
                 if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
                     && SourceTrain.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) return source;
-                return PreTrainLocation.FromLocation(SourceTrain.Location, SectionManager);
+                // BVE 的前车占用闭塞按车尾位置判断，避免车头刚进入下一闭塞就提前占用。
+                var tailLocation = SourceTrain.Location - MapConfig.PreTrainLength;
+                return PreTrainLocation.FromLocation(tailLocation, SectionManager);
             }
         }
     }
