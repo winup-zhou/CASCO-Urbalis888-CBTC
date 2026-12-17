@@ -23,6 +23,10 @@ namespace Urbalis888.Map
         public int CloseRequestTime;
         public double PlatformLength;
         public bool AutoTurnback;
+        /// <summary>ATB 有效显示范围：出站信号机前多少米开始显示；0 表示沿用平台占用范围。</summary>
+        public double AtbValidDistance;
+        /// <summary>跳停图标显示范围：距停车点多少米内显示；0 表示使用默认值。</summary>
+        public double PassDisplayDistance;
         public bool HasPlatformDoors;
         /// <summary>虚拟车站：仅作为 ATB 停车点，不提供车门使能和 PSD 状态。</summary>
         public bool Virtual;
@@ -110,6 +114,10 @@ namespace Urbalis888.Map
         public static int SignalSpecialIndex = 3;
         /// <summary>常态灭灯方案中非 CBTC 车接近时的点灯距离 [m]。</summary>
         public static double SignalApproachDistance = 1000;
+        /// <summary>ATB 有效显示范围默认值：出站信号机前多少米；0 表示沿用平台占用范围。</summary>
+        public static double AtbValidDistance = 0;
+        /// <summary>跳停图标显示范围默认值：距停车点多少米；默认 300m。</summary>
+        public static double PassDisplayDistance = 300;
         /// <summary>扣车/进路未开放时，移动授权终点在停车点后的附加距离 [m]。</summary>
         public static double StationMotionEndpoint = 5;
         /// <summary>轨旁设定的最小列车长度 [m]；用于头部识别完成位置与 CBTC 升级点。</summary>
@@ -138,6 +146,8 @@ namespace Urbalis888.Map
             SignalScheme = SignalLightingScheme.Dark;
             SignalSpecialIndex = 3;
             SignalApproachDistance = 1000;
+            AtbValidDistance = 0;
+            PassDisplayDistance = 300;
             StationMotionEndpoint = 5;
             MinTrainLength = 160;
             TerritoryStart = -MapConfig.LessInf;
@@ -192,6 +202,30 @@ namespace Urbalis888.Map
                     SignalSpecialIndex = document.SignalSpecialIndex.Value;
                 if (document.SignalApproachDistance.HasValue && document.SignalApproachDistance.Value > 0)
                     SignalApproachDistance = document.SignalApproachDistance.Value;
+                if (document.AtbValidDistance.HasValue)
+                {
+                    var distance = document.AtbValidDistance.Value;
+                    if (double.IsNaN(distance) || double.IsInfinity(distance) || distance < 0)
+                    {
+                        MapLog.Write($"Wayside: atbValidDistance 非法（{distance}），兜底为 0（沿用平台占用范围）");
+                    }
+                    else
+                    {
+                        AtbValidDistance = distance;
+                    }
+                }
+                if (document.PassDisplayDistance.HasValue)
+                {
+                    var distance = document.PassDisplayDistance.Value;
+                    if (double.IsNaN(distance) || double.IsInfinity(distance) || distance <= 0)
+                    {
+                        MapLog.Write($"Wayside: passDisplayDistance 非法（{distance}），兜底为 300m");
+                    }
+                    else
+                    {
+                        PassDisplayDistance = distance;
+                    }
+                }
                 if (document.StationMotionEndpoint.HasValue)
                 {
                     var endpoint = document.StationMotionEndpoint.Value;
@@ -279,6 +313,35 @@ namespace Urbalis888.Map
                             MapLog.Write($"Wayside: 车站 {stationId} departureTime 非法，兜底为 {departure}ms");
                         }
 
+                        var stationAtbValidDistance = AtbValidDistance;
+                        if (item.AtbValidDistance.HasValue)
+                        {
+                            var distance = item.AtbValidDistance.Value;
+                            if (double.IsNaN(distance) || double.IsInfinity(distance) || distance < 0)
+                            {
+                                MapLog.Write($"Wayside: 车站 {stationId} atbValidDistance 非法（{distance}），"
+                                    + $"沿用全局值 {AtbValidDistance}m");
+                            }
+                            else
+                            {
+                                stationAtbValidDistance = distance;
+                            }
+                        }
+                        var stationPassDisplayDistance = PassDisplayDistance;
+                        if (item.PassDisplayDistance.HasValue)
+                        {
+                            var distance = item.PassDisplayDistance.Value;
+                            if (double.IsNaN(distance) || double.IsInfinity(distance) || distance <= 0)
+                            {
+                                MapLog.Write($"Wayside: 车站 {stationId} passDisplayDistance 非法（{distance}），"
+                                    + $"沿用全局值 {PassDisplayDistance}m");
+                            }
+                            else
+                            {
+                                stationPassDisplayDistance = distance;
+                            }
+                        }
+
                         var station = new WaysideStation
                         {
                             Id = stationId,
@@ -293,6 +356,8 @@ namespace Urbalis888.Map
                             CloseRequestTime = closeRequest,
                             PlatformLength = item.PlatformLength ?? 0,
                             AutoTurnback = item.AutoTurnback ?? false,
+                            AtbValidDistance = stationAtbValidDistance,
+                            PassDisplayDistance = stationPassDisplayDistance,
                             HasPlatformDoors = item.HasPlatformDoors ?? false,
                             Virtual = item.Virtual ?? false,
                             PsdOpenDelay = item.PsdOpenDelay ?? 0,
@@ -498,6 +563,8 @@ namespace Urbalis888.Map
             public string SignalLightingScheme { get; set; }
             public int? SignalSpecialIndex { get; set; }
             public double? SignalApproachDistance { get; set; }
+            public double? AtbValidDistance { get; set; }
+            public double? PassDisplayDistance { get; set; }
             public double? StationMotionEndpoint { get; set; }
             public double? MinTrainLength { get; set; }
             public TerritoryJson Territory { get; set; }
@@ -553,6 +620,8 @@ namespace Urbalis888.Map
             public string DepartureTime { get; set; }
             public string CloseRequestTime { get; set; }
             public double? PlatformLength { get; set; }
+            public double? AtbValidDistance { get; set; }
+            public double? PassDisplayDistance { get; set; }
         public bool? AutoTurnback { get; set; }
         public bool? HasPlatformDoors { get; set; }
         public bool? Virtual { get; set; }

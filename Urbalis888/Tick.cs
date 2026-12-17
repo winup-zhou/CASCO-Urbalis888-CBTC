@@ -401,6 +401,7 @@ namespace Urbalis888 {
                         mapPlugin.WaysideStationPlatformLength,
                         mapPlugin.WaysideStationAutoTurnback,
                         mapPlugin.WaysideStationHasPlatformDoors,
+                        mapPlugin.WaysideStationPassDisplayDistance,
                         mapPlugin.WaysideStationVirtual);
                 }
             }
@@ -1330,10 +1331,13 @@ namespace Urbalis888 {
                         && UrbalisState.IdentityAvailable
                         && !StationManager.Departed
                         && hasStop && !nextStation.Pass && !nextStation.Virtual
-                        && currentPlatformOccupied
                         && mapPlugin != null
                         && mapPlugin.RouteOpen
                         && !mapPlugin.TrainHold
+                        && (mapPlugin.WaysideStationAtbValidDistance > 0
+                            ? location >= mapPlugin.WaysideStationDepartureSignalLocation
+                                - mapPlugin.WaysideStationAtbValidDistance
+                            : currentPlatformOccupied)
                         && location < mapPlugin.WaysideStationDepartureSignalLocation
                         && StationManager.NextStationSupportsAutoTurnback();
                     if (UrbalisState.AutoTurnbackAvailable != lastAutoTurnbackAvailable)
@@ -1345,6 +1349,7 @@ namespace Urbalis888 {
                         + $"进路开放={mapPlugin?.RouteOpen} 扣车={mapPlugin?.TrainHold} "
                         + $"车门={doorOpen} 站台门={UrbalisState.PlatformDoorOpen} "
                         + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
+                        + $"ATB范围={mapPlugin?.WaysideStationAtbValidDistance:F1} "
                             + $"驾驶={UrbalisState.Driving} 驾驶室激活={UrbalisState.CabActive} OFF={UrbalisState.OffMode}";
                         Log(atbMessage);
                         PluginLog.Write(atbMessage);

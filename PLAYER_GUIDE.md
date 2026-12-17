@@ -350,7 +350,8 @@ DMI 上方显示：
   - `UrbalisWayside.json` 中该站的 `"pass": true`；
   - BVE 的 `Stations.csv` 中该站到达时间填 `p`。
 - 跳停车站不显示停车窗、不扣车、不强制扣车信号红灯、不启动 TDT。
-- 跳站图标会在列车车尾完全出清站台后消失。
+- 跳站图标在距跳停车站停车点多少米内开始显示，由 JSON 的 `passDisplayDistance` 设置；
+  列车车尾完全出清站台后消失。
 - “下一站”显示下一停靠站；CBTC 下会跳过跳停车站，避免显示已通过或跳停的站名。
 
 ### TDT（站台倒计时器）
@@ -508,7 +509,6 @@ acceleration = 0:3.3
 bmsafetydistance = 20
 stationstartdistance = 100
 stationenddistance = 5
-passdisplaydistance = 300
 doorenablewindow = 1
 targetspeedshowdistance = 1000
 trainlength = 120
@@ -700,9 +700,11 @@ file = UrbalisWayside.json
   - `departureTime`：计划发车时间；
   - `closeRequestTime`：请求关门时间；未配置时按 `departureTime` 兜底，都未配置时不显示。
 
-  - `platformLength`：站台长度；
-  - `autoTurnback`：是否支持 ATB/自动折返；
-  - `hasPlatformDoors`：是否设置站台门；
+- `platformLength`：站台长度；
+- `autoTurnback`：是否支持 ATB/自动折返；
+- `atbValidDistance`：出站信号机前多少米开始显示 ATB 有效状态；未配置或为 0 时沿用平台占用范围；
+- `passDisplayDistance`：跳停图标显示范围（距停车点多少米）；未配置时使用顶层值，默认 300m；
+- `hasPlatformDoors`：是否设置站台门；
   - `psdOpenDelay` / `psdCloseDelay` / `psdRandomRange`：站台门动作模拟参数，单位为毫秒。
   - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能和
     PSD 状态，仅作为 ATB 目标车站。

@@ -25,6 +25,8 @@ namespace Urbalis888 {
             public bool HasPlatformDoors = false;
             /// <summary>虚拟车站：仅 ATB 停车点，无车门使能、无 PSD 状态。</summary>
             public bool Virtual = false;
+            /// <summary>跳停图标显示范围 [m]；0 时使用 300m 兜底。</summary>
+            public double PassDisplayDistance = 0;
             public bool OpenLeftDoors { get { return DoorOpenType == 1 || DoorOpenType == 3; } }
             public bool OpenRightDoors { get { return DoorOpenType == 2 || DoorOpenType == 3; } }
         }
@@ -62,7 +64,8 @@ namespace Urbalis888 {
         /// <summary>从轨旁设定列表同步下一站数据。</summary>
         public static void SetWaysideStation(int stopPosition, bool pass, int doorSide,
             int routeOpenTime, int departureTime, int closeRequestTime, int nextStationId,
-            double platformLength, bool autoTurnback, bool hasPlatformDoors, bool virtualStation = false)
+            double platformLength, bool autoTurnback, bool hasPlatformDoors,
+            double passDisplayDistance, bool virtualStation = false)
         {
             if (NextStation.StopPosition > -Config.LessInf && NextStation.StopPosition < Config.LessInf
                 && Math.Abs(NextStation.StopPosition - stopPosition) > 1)
@@ -84,6 +87,7 @@ namespace Urbalis888 {
             NextStation.PlatformLength = platformLength;
             NextStation.AutoTurnback = autoTurnback;
             NextStation.HasPlatformDoors = hasPlatformDoors;
+            NextStation.PassDisplayDistance = passDisplayDistance;
             NextStation.Virtual = virtualStation;
         }
 
@@ -108,7 +112,8 @@ namespace Urbalis888 {
         public static bool ShouldShowPassIndicator(double head, double trainLength)
         {
             if (NextStation.Pass
-                && Math.Abs(NextStation.StopPosition - head) < Config.PassDisplayDistance)
+                && Math.Abs(NextStation.StopPosition - head)
+                    < (NextStation.PassDisplayDistance > 0 ? NextStation.PassDisplayDistance : 300))
             {
                 return true;
             }

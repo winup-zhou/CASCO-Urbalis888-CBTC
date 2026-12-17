@@ -327,6 +327,8 @@ namespace Urbalis888.Map
         public int WaysideStationCloseRequestTime { get; private set; }
         public double WaysideStationPlatformLength { get; private set; }
         public bool WaysideStationAutoTurnback { get; private set; }
+        public double WaysideStationAtbValidDistance { get; private set; }
+        public double WaysideStationPassDisplayDistance { get; private set; }
         public bool WaysideStationHasPlatformDoors { get; private set; }
         public bool WaysideStationVirtual { get; private set; }
         public double WaysideStationDepartureSignalLocation { get; private set; }
@@ -485,6 +487,8 @@ namespace Urbalis888.Map
                 WaysideStationCloseRequestTime = 0;
                 WaysideStationPlatformLength = 0;
                 WaysideStationAutoTurnback = false;
+                WaysideStationAtbValidDistance = 0;
+                WaysideStationPassDisplayDistance = 0;
                 WaysideStationHasPlatformDoors = false;
                 WaysideStationVirtual = false;
                 WaysideStationDepartureSignalLocation = 0;
@@ -1094,7 +1098,9 @@ namespace Urbalis888.Map
                 WaysideStationDepartureTime = station.DepartureTime;
                 WaysideStationCloseRequestTime = station.CloseRequestTime;
                 WaysideStationPlatformLength = station.PlatformLength;
-                WaysideStationAutoTurnback = station.AutoTurnback;
+            WaysideStationAutoTurnback = station.AutoTurnback;
+            WaysideStationAtbValidDistance = station.AtbValidDistance;
+            WaysideStationPassDisplayDistance = station.PassDisplayDistance;
                 WaysideStationHasPlatformDoors = station.HasPlatformDoors && !station.Virtual;
                 WaysideStationVirtual = station.Virtual;
                 var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);

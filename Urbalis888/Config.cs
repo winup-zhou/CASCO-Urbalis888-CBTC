@@ -59,8 +59,6 @@ namespace Urbalis888 {
         public static double BMSafetyDistance = 20;
         public static double StationStartDistance = 100;
         public static double StationEndDistance = 5;
-        /// <summary>跳停（PassStation）图标在距停车点多远内显示 [m]。</summary>
-        public static double PassDisplayDistance = 300;
         /// <summary>目标速度/距离条按距离显示的最大距离 [m]。</summary>
         public static double TargetSpeedShowDistance = 1000;
         /// <summary>玩家列车长度 [m]；不使用 BVE 车辆长度，0 时按 160m 兜底。</summary>
@@ -232,7 +230,6 @@ namespace Urbalis888 {
 
             dict.Cfg("safety.stationstartdistance", ref StationStartDistance);
             dict.Cfg("safety.stationenddistance", ref StationEndDistance);
-            dict.Cfg("safety.passdisplaydistance", ref PassDisplayDistance);
             dict.Cfg("safety.targetspeedshowdistance", ref TargetSpeedShowDistance);
 
             dict.Cfg("safety.trainlength", ref TrainLength);

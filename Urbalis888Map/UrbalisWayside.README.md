@@ -85,6 +85,10 @@
   - `LitSpecial`：3.2.2 有特殊灯位的点灯方式
 - `signalSpecialIndex`：`LitSpecial` 方案下 CBTC 列车运行时使用的特殊灯位索引
 - `signalApproachDistance`：`Dark` 方案中非 CBTC 车接近时的点灯距离 [m]
+- `atbValidDistance`：ATB 有效状态在出站信号机前多少米开始显示 [m]；全局默认 0，
+  0 表示沿用平台占用范围；车站对象中可单独覆盖
+- `passDisplayDistance`：跳停图标显示范围（距跳停车站停车点多少米）[m]；全局默认 300，
+  车站对象中可单独覆盖
 - `minTrainLength`：轨旁最小列车长度 [m]，仅从 JSON 设置；头部识别完成条件和
   CBTC 升级点使用该值，要求下一闭塞空闲且车头距下一闭塞起始点小于该值；
   未配置或非法时记录日志并兜底为 160m
@@ -120,6 +124,8 @@
     不读取 BVE `Stations.csv` 的原始车站数据，缺失 JSON 车站数据时不使用原始 CSV 兜底。
   - `platformLength`：站台区域长度；0 时按列车长度兜底
   - `autoTurnback`：是否可自动折返（ATB）
+  - `atbValidDistance`：本站 ATB 有效显示范围 [m]；未配置时使用顶层值
+  - `passDisplayDistance`：本站跳停图标显示范围 [m]；未配置时使用顶层值
   - `hasPlatformDoors`：是否有站台门
   - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能、
     不输出 PSD 状态，仅作为 ATB 目标停车点
@@ -145,8 +151,7 @@ MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeReq
 
 ## 车辆插件 INI
 
-跳停图标（M10）显示范围由车辆插件 `UrbalisConfig.ini` 的
-`[safety] passdisplaydistance` 设置，默认 300m。
+ATB 有效显示范围和跳停图标显示范围均由 `UrbalisWayside.json` 设置，不读取车辆插件 INI。
 
 ## 其他
 
