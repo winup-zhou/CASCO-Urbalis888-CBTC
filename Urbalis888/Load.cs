@@ -348,13 +348,10 @@ namespace Urbalis888
             if (isJump)
             {
                 // 初始手柄是否 N+EB 由 OnStarted 传入的初始制动位置决定。
-                bool atOffPosition = e.DefaultBrakePosition == BrakePosition.Emergency;
-                if (!preserveAtoInit)
-                {
-                    jumpInitDirectCompleted = !atOffPosition;
-                }
+                atoInitInitialHandlesNeb = e.DefaultBrakePosition == BrakePosition.Emergency;
                 PluginLog.Write($"BVE跳站: 初始制动={e.DefaultBrakePosition}, "
-                    + $"ATC初始化直接完成={jumpInitDirectCompleted}, 保留已完成初始化={preserveAtoInit}");
+                    + $"初始N+EB={atoInitInitialHandlesNeb}, "
+                    + $"保留已完成初始化={preserveAtoInit}");
             }
             else
             {

@@ -284,10 +284,9 @@ namespace Urbalis888 {
             }
             if (UrbalisState.CabActive && !atoInitTestTriggered && !atoInitBlockedByAtb)
             {
-                var runFullInitTest = atoInitScenarioIsJump
-                                      || (!atoInitTestCompleted
-                                          && !atoInitFirstActivationHandled
-                                          && atoInitInitialHandlesNeb);
+                var runFullInitTest = !atoInitTestCompleted
+                                      && !atoInitFirstActivationHandled
+                                      && atoInitInitialHandlesNeb;
                 if (!atoInitScenarioIsJump && !atoInitFirstActivationHandled)
                 {
                     atoInitFirstActivationHandled = true;
