@@ -739,8 +739,16 @@ namespace Urbalis888 {
             }
             var allowCmAmPrompt = !cmAmPromptAfterOffPending
                 || (cmAmPromptAfterOffSeenOff && !UrbalisState.OffMode);
-            if (UrbalisState.CabActive
+            // 提示必须发生在 CM/AM 确实可用的时刻：驾驶室激活、未处于 OFF/RMR、
+            // 已定位、具备有效移动授权且初始化已成功。
+            var cmAmPromptAvailable = UrbalisState.CabActive
                 && UrbalisState.CmAmAvailable
+                && localised
+                && deviceCapability != DeviceCapability.None
+                && hasValidMovementAuthority
+                && !UrbalisState.OffMode
+                && !UrbalisState.RMRMode;
+            if (cmAmPromptAvailable
                 && !atoInitSuccessJustShown
                 && !modeAvailableMessageShown
                 && allowCmAmPrompt)
