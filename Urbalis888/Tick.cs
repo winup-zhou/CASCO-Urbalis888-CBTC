@@ -218,6 +218,7 @@ namespace Urbalis888 {
                 PluginLog.Write("ATC 初始化测试完成（跳站直接完成）");
                 atoInitSuccessShown = true;
                 atoInitSuccessJustShown = true;
+                atoInitTestCompleted = true;
             }
             if (!atoInitScenarioIsJump && !atoInitInitialHandlesKnown)
             {
@@ -231,6 +232,15 @@ namespace Urbalis888 {
                         initialHandles.ReverserPosition == ReverserPosition.N
                         && initialHandles.BrakeNotch == initialNotch.EmergencyBrakeNotch;
                 }
+            }
+            if (!atoInitScenarioIsJump && !atoInitFirstActivationHandled
+                && !atoInitTestTriggered
+                && atoInitInitialHandlesKnown && !atoInitInitialHandlesNeb)
+            {
+                // 初始手柄不是 N+EB：不执行完整初始化测试，但直接标记测试已完成。
+                atoInitFirstActivationHandled = true;
+                atoInitTestCompleted = true;
+                PluginLog.Write("ATC 初始化测试标记完成（初始手柄非 N + EB）");
             }
             if (UrbalisState.CabActive)
             {
@@ -260,7 +270,9 @@ namespace Urbalis888 {
             if (UrbalisState.CabActive && !atoInitTestTriggered)
             {
                 var runFullInitTest = atoInitScenarioIsJump
-                                      || (!atoInitFirstActivationHandled && atoInitInitialHandlesNeb);
+                                      || (!atoInitTestCompleted
+                                          && !atoInitFirstActivationHandled
+                                          && atoInitInitialHandlesNeb);
                 if (!atoInitScenarioIsJump && !atoInitFirstActivationHandled)
                 {
                     atoInitFirstActivationHandled = true;
@@ -280,6 +292,7 @@ namespace Urbalis888 {
                     // 首次激活时初始手柄不是 N + EB：跳过测试，只按已就绪处理。
                     atoInitTestTriggered = true;
                     atoInitSuccessShown = true;
+                    atoInitTestCompleted = true;
                 }
             }
             if (atoInitTestTriggered && !atoInitSuccessShown && !jumpInitDirectSuccessPending)
@@ -293,6 +306,7 @@ namespace Urbalis888 {
                     PluginLog.Write("ATC 初始化测试完成");
                     atoInitSuccessShown = true;
                     atoInitSuccessJustShown = true;
+                    atoInitTestCompleted = true;
                 }
             }
 
