@@ -125,6 +125,8 @@ namespace Urbalis888
         private static bool atoInitDirectStartPending;
         private static bool atoInitDirectSuccessPending;
         private static bool atoInitBlockedByAtb;
+        private static bool cmAmPromptAfterOffPending;
+        private static bool cmAmPromptAfterOffSeenOff;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
 
@@ -426,6 +428,8 @@ namespace Urbalis888
             atoInitDirectStartPending = false;
             atoInitDirectSuccessPending = false;
             atoInitBlockedByAtb = false;
+            cmAmPromptAfterOffPending = false;
+            cmAmPromptAfterOffSeenOff = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
             scenarioReadyForJumpDetection = true;
@@ -536,6 +540,8 @@ namespace Urbalis888
             atoInitDirectStartPending = false;
             atoInitDirectSuccessPending = false;
             atoInitBlockedByAtb = false;
+            cmAmPromptAfterOffPending = false;
+            cmAmPromptAfterOffSeenOff = false;
             atoInitInitialHandlesKnown = false;
             atoInitInitialHandlesNeb = false;
             atoInitScenarioIsJump = false;

@@ -278,6 +278,12 @@ namespace Urbalis888 {
                         // 首次测试被退激活打断时不再重新开始。
                         atoInitSuccessShown = true;
                     }
+                    if (atoInitSuccessShown)
+                    {
+                        // 已完成初始化的车站再次激活后，CM/AM 提示需等待离开 OFF 模式。
+                        cmAmPromptAfterOffPending = true;
+                        cmAmPromptAfterOffSeenOff = false;
+                    }
                 }
             }
             if (UrbalisState.CabActive && !atoInitTestTriggered && !atoInitBlockedByAtb)
@@ -727,10 +733,18 @@ namespace Urbalis888 {
                                     && hasValidMovementAuthority;
             UrbalisState.CmAmAvailable = cmAmBaseAvailable
                                          && atoInitSuccessShown;
+            if (cmAmPromptAfterOffPending
+                && UrbalisState.CabActive && UrbalisState.OffMode)
+            {
+                cmAmPromptAfterOffSeenOff = true;
+            }
+            var allowCmAmPrompt = !cmAmPromptAfterOffPending
+                || (cmAmPromptAfterOffSeenOff && !UrbalisState.OffMode);
             if (UrbalisState.CabActive
                 && UrbalisState.CmAmAvailable
                 && !atoInitSuccessJustShown
-                && !modeAvailableMessageShown)
+                && !modeAvailableMessageShown
+                && allowCmAmPrompt)
             {
                 if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
                 {
@@ -741,6 +755,11 @@ namespace Urbalis888 {
                 Messages.Add(new Tuple<int, int, int>(stateTime, 1, 2));
                 MsglastShowTime = stateTime;
                 modeAvailableMessageShown = true;
+                if (cmAmPromptAfterOffPending)
+                {
+                    cmAmPromptAfterOffPending = false;
+                    cmAmPromptAfterOffSeenOff = false;
+                }
             }
             if (UrbalisState.RadioFailure && signalMode != OperationLevel.CBTC)
             {
