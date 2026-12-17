@@ -61,8 +61,8 @@ class Smoke
                 left = Math.Min(left,x); right = Math.Max(right,x); lit++;
             }
             Assert(wrong==0, "color " + raw);
-            Assert(lit==(raw=="" ? 0 : raw=="H" ? 332 : raw=="033" ? 570 : 984), "pixel count " + raw);
-            if (raw=="033") Assert(left==23 && right==61, "two-digit alignment");
+            Assert(lit==(raw=="" ? 0 : raw=="H" ? 332 : raw=="033" ? 898 : 984), "pixel count " + raw);
+            if (raw=="033") Assert(left==2 && right==61, "three-digit alignment");
             if (raw=="H") Assert(left>=23 && right<=40, "H must be centered");
             if (width==512) {
                 bmp.Save(output+"_spill.png",ImageFormat.Png);
@@ -134,9 +134,9 @@ class Smoke
         Set("SelfTrainLocation",0d); Set("DoorOpen",true);
         Set("OBCULevel",2); Set("Localised",true); Set("RadioEquipped",true);
         Tick(dep-3000,"");
-        Assert(Format("000")=="000" && Format("033")=="33" && Format("001")=="1", "padding");
+        Assert(Format("000")=="000" && Format("033")=="033" && Format("001")=="001", "padding");
         Assert(Format(null)=="" && Format("abc")=="" && Format("1234")=="", "unexpected input");
-        for (int n=1; n<=999; n++) Assert(Format(n.ToString("D3"))==n.ToString(), "format");
+        for (int n=1; n<=999; n++) Assert(Format(n.ToString("D3"))==n.ToString("D3"), "format");
         foreach (int size in new int[]{64,256,512}) {
             Frame("",false,"off",size); Frame("H",false,"hold",size);
             Frame("033",false,"before",size); Frame("000",false,"zero",size);

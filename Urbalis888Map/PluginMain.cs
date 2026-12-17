@@ -89,7 +89,10 @@ namespace Urbalis888.Map
         /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
         public bool CanUpgradeToCBTC =>
             TrainIdentified && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
-            && RouteOpen && !TrainHold
+            && RouteOpen
+            // 通过站在 BM/IXL 下会先按普通停车站扣车；不能因此阻止升级 CBTC，
+            // 否则通过站永远无法进入 CBTC 来生效跳停。
+            && (!TrainHold || (currentWaysideStation != null && currentWaysideStation.Pass))
             && MovementAuthority > SelfTrainLocation + 0.01
             && !UpgradeBlockedBySignal;
         /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未识别/无无线时仍按非 CBTC 点灯）。</summary>

@@ -15,8 +15,7 @@ namespace Urbalis888.Map
             if (String.IsNullOrEmpty(raw) || raw.Length > 3) return "";
             foreach (char c in raw)
                 if (c < '0' || c > '9') return "";
-            string digits = raw.TrimStart('0');
-            return digits.Length == 0 ? "000" : digits;
+            return raw.PadLeft(3, '0');
         }
 
         // Keep the original 18 x 30 masks and the right-aligned three-slot layout.

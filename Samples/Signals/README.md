@@ -33,7 +33,7 @@ include 'BER_Halo\Map\Compare.txt';
 1. 按[工程说明](../../README.md)构建并部署 MAP 插件。确保已安装 BveEX 和 DXDynamicTexture。
 2. 将 [TDT](TDT) 目录内的 `TDT.x` 和 `TDT.png` 一起复制到地图的 `Structures/TDT`。在结构物表中登记一次 `TDT,Structures\TDT\TDT.x`。表在 `Lists` 下时，路径前加 `..\`。已有 `TDT` 键的线路直接替换对应模型及贴图。
 3. 示例放置语句为 `Structure['TDT'].Put('0', 2.8, 1.0, 23, 0, 0, 0, 0, 0);`。请按现场站台位置调整。屏心距底座 1.50 米，实体显示区为 384 × 192 毫米。透明外晕使用额外的贴图边缘。
-4. 依据[轨旁配置](../../Urbalis888Map/UrbalisWayside.README.md)设置发车时间和扣车。各站 TDT 共用同一张动态贴图。车载接口 `TdtText` 保留三位数字、`H` 或空串。仅屏幕绘制时省略非零数字的前导零。
+4. 依据[轨旁配置](../../Urbalis888Map/UrbalisWayside.README.md)设置发车时间和扣车。各站 TDT 共用同一张动态贴图。车载接口 `TdtText` 保留三位数字、`H` 或空串。屏幕固定显示 3 位，空位补 0，例如 `033`。
 
 旧版 64 × 32 与 256 × 128 贴图仍可显示点阵及屏内柔光。新版 512 × 256 贴图的中心区域用于显示，透明边缘用于屏外光晕。升级时应同时替换模型和贴图。
 
