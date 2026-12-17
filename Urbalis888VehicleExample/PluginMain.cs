@@ -48,6 +48,7 @@ namespace Urbalis888.VehicleExample
         private bool previousAutoCloseRight;
 
         private bool keySwitchKeyHeld;
+        private bool startedInitialNeb;
         private bool bypassKeyHeld;
         private bool leftOpenKeyHeld;
         private bool leftCloseKeyHeld;
@@ -63,6 +64,7 @@ namespace Urbalis888.VehicleExample
             config = ExampleConfig.Load();
             conductorPatchFactory = Extensions.GetExtension<IConductorPatchFactory>();
             native = Extensions.GetExtension<INative>();
+            if (native != null) native.Started += OnStarted;
 
             BveHacker.ScenarioCreated += OnScenarioCreated;
             BveHacker.ScenarioClosed += OnScenarioClosed;
@@ -93,6 +95,7 @@ namespace Urbalis888.VehicleExample
                 BveHacker.MainFormSource.KeyDown -= OnKeyDown;
                 BveHacker.MainFormSource.KeyUp -= OnKeyUp;
             }
+            if (native != null) native.Started -= OnStarted;
 
             UnpatchConductor();
             if (assistantText != null) BveHacker.Assistants.Items.Remove(assistantText);
@@ -126,6 +129,20 @@ namespace Urbalis888.VehicleExample
             reverserInitialized = false;
             LogBveStations(e.Scenario);
         Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
+        }
+
+        private void OnStarted(object sender, StartedEventArgs e)
+        {
+            startedInitialNeb = e.DefaultBrakePosition == BrakePosition.Emergency;
+            Log($"Started: 初始制动={e.DefaultBrakePosition}, 初始N+EB={startedInitialNeb}");
+            if (!startedInitialNeb || !keySwitchOn) return;
+
+            // Started 传入的初始位置为 N+EB 时，示例车辆钥匙恢复未激活状态。
+            keySwitchOn = false;
+            SyncInterfaceInputs();
+            conductor?.Sync();
+            Log("Started: 初始位置为 N+EB，钥匙恢复未激活");
+            LogDoorState("Started 钥匙恢复后车门");
         }
 
         private void OnScenarioClosed(EventArgs e)
@@ -424,24 +441,28 @@ namespace Urbalis888.VehicleExample
         }
 
         /// <summary>
-        /// BVE 跳站后：初始手柄不是 off 位置（默认 N+EB）时，直接认定驾驶室仍处于激活状态。
+        /// BVE 跳站后：初始位置为 N+EB 时恢复钥匙为未激活；否则视为驾驶室已激活。
+        /// 初始位置以 StartedEventArgs.DefaultBrakePosition 为准。
         /// </summary>
         private void HandleStationJump()
         {
             reverserInitialized = false;
-            var handles = BveHacker.Scenario?.Vehicle.Instruments.Cab?.Handles;
-            if (handles == null || handles.NotchInfo == null) return;
-            // 这里的 N/EB 指换向器 N + 制动手柄紧急制动位，不要求牵引手柄位置。
-            var emergencyBrake = handles.NotchInfo.EmergencyBrakeNotch;
-            var initialAtOffPosition = handles.ReverserPosition == ReverserPosition.N
-                && handles.BrakeNotch == emergencyBrake;
-            if (initialAtOffPosition) return;
+            if (startedInitialNeb)
+            {
+                if (!keySwitchOn) return;
+                keySwitchOn = false;
+                SyncInterfaceInputs();
+                conductor?.Sync();
+                Log("跳站: Started 初始位置为 N+EB，钥匙恢复未激活");
+                LogDoorState("跳站钥匙恢复后车门");
+                return;
+            }
             if (keySwitchOn) return;
 
             keySwitchOn = true;
             SyncInterfaceInputs();
             conductor?.Sync();
-            Log($"跳站: 初始换向器不是 N、制动手柄不是紧急制动位 (换向={handles.ReverserPosition}, 制动={handles.BrakeNotch}, 目标={emergencyBrake})，驾驶室视为已激活");
+            Log("跳站: Started 初始位置不是 N+EB，驾驶室视为已激活");
             LogDoorState("跳站激活后车门");
         }
 
