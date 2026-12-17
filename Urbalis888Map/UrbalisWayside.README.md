@@ -154,7 +154,7 @@ MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeReq
 
 ATB 有效显示范围和跳停图标显示范围均由 `UrbalisWayside.json` 设置；
 ATB 有效状态的速度上限由车载 `UrbalisConfig.ini` 的 `[safety] atbvalidspeed`
-（默认 5 km/h）设置。
+（默认 25 km/h）设置。
 
 ## 其他
 
