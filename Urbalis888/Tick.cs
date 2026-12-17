@@ -497,6 +497,10 @@ static bool manualEbLatched;
             switch (signalMode) {
                 case OperationLevel.IXL:
                     // RM 仅监控最大速度；EB 干预限值直接使用给定 RM 速度
+                    // IXL 没有 CBTC/BM 移动授权终点，清除上一模式遗留的终点，
+                    // 否则 RM 超速 EB 停车后会被“已越过旧移动授权终点”再次锁存。
+                    movementEndpoint = SpeedLimit.inf;
+                    stoppingEndpoint = SpeedLimit.inf;
                     ebSpeed = Config.RMSpeed;
                     recommendSpeed = -10;
                     targetDistance = -10;
