@@ -332,26 +332,17 @@ namespace Urbalis888
             // 首次场景启动时 OnStarted 先于 ScenarioCreated；ScenarioCreated 之后
             // 再次收到 Started 就是 BVE 跳站（或重新初始化）。
             bool isJump = scenarioReadyForJumpDetection;
-            bool preserveAtoInit = isJump && (atoInitSuccessShown || atoInitTestCompleted);
             // 对应旧 ATS 插件的 Initialize(int brake)
             ResetState();
             atoInitScenarioIsJump = isJump;
-            if (preserveAtoInit)
-            {
-                // ATC 初始化已完成时，跳站到中间站不应再次执行完整初始化流程。
-                atoInitFirstActivationHandled = true;
-                atoInitTestTriggered = true;
-                atoInitSuccessShown = true;
-                atoInitTestCompleted = true;
-                modeAvailableMessageShown = false;
-            }
             if (isJump)
             {
                 // 初始手柄是否 N+EB 由 OnStarted 传入的初始制动位置决定。
                 atoInitInitialHandlesNeb = e.DefaultBrakePosition == BrakePosition.Emergency;
+                jumpInitDirectCompleted = !atoInitInitialHandlesNeb;
                 PluginLog.Write($"BVE跳站: 初始制动={e.DefaultBrakePosition}, "
                     + $"初始N+EB={atoInitInitialHandlesNeb}, "
-                    + $"保留已完成初始化={preserveAtoInit}");
+                    + $"ATC初始化直接完成={jumpInitDirectCompleted}");
             }
             else
             {
