@@ -53,4 +53,6 @@ include 'BER_Halo\Map\Compare.txt';
 
 [下载应答器 ZIP](Eurobalise/Eurobalise_Blank_BVE6.zip) · [查看精细模型预览](Eurobalise/Preview.png)
 
-解压后使用 `Eurobalise_Blank/Eurobalise.x`。模型尺寸为 450 × 318 × 70 mm，安装面原点位于电气中心正下方。接口盖檐朝 −Z，颜色内嵌，无需外部贴图。压缩包附结构物表、放置示例和精细版 GLB。该模型仅用于线路外观，不触发列控逻辑。
+解压后使用 `Eurobalise_Blank/Eurobalise.x`。模型尺寸为 450 × 318 × 70 mm，安装面原点位于电气中心正下方。接口盖檐朝 −Z。颜色由材质保留，并配合包内 `Eurobalise.png` 中性贴图使用。压缩包附结构物表、放置示例和精细版 GLB。该模型仅用于线路外观，不触发列控逻辑。
+
+BVE 6 兼容版已将原始多个顶层网格合并为单一 `Mesh`，为每个材质添加贴图引用并补充纹理坐标；原始多网格版本会在 BVE 6 中报对象引用错误。

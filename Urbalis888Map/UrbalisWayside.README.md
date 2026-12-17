@@ -187,7 +187,9 @@ ATB 有效显示范围和跳停图标显示范围均由 `UrbalisWayside.json` �
   拒绝应用该填充应答器更远的 MA，避免覆盖前面已有的移动授权。
 - 无源 FB 应答器布置（校准、定位、信号接近、折返区、车站）见
   [BEACON_STANDARD.md](../BEACON_STANDARD.md)。
-- 96803 仍保留，用于车辆定位。
+- 96803 用于无源 FB 应答器（校准、定位、信号接近、车站精确停车）；这些 FB 均参与
+  车辆定位计数。测试线路使用 `Eurobalise_Blank/Eurobalise.x`，模型放在对应
+  `Beacon.Put` 逻辑位置前 5m。
 - 96828 / 96829 已删除；前车防护由轨旁直接读取 BVE 前车（`Scenario.Trains`）计算。
 
 ## CBTC 区域信号机表示与扣车站
