@@ -1331,7 +1331,6 @@ namespace Urbalis888 {
                         && !StationManager.Departed
                         && hasStop && !nextStation.Pass && !nextStation.Virtual
                         && currentPlatformOccupied
-                        && !doorOpen && !UrbalisState.PlatformDoorOpen
                         && mapPlugin != null
                         && mapPlugin.RouteOpen
                         && !mapPlugin.TrainHold
@@ -1816,7 +1815,9 @@ namespace Urbalis888 {
             PanelCBTCOutput = UrbalisState.Level == OperationLevel.CBTC ? 1 : 0;
             // ATB 按钮：车辆激活时熄灭；退激活后在 ATB 有效范围内点亮，进入 ATB 后保持点亮。
             PanelATBOutput = !UrbalisState.CabActive
-                             && (UrbalisState.AtbActive || UrbalisState.AutoTurnbackAvailable) ? 1 : 0;
+                && (UrbalisState.AtbActive
+                    || (UrbalisState.AutoTurnbackAvailable
+                        && !doorOpen && !UrbalisState.PlatformDoorOpen)) ? 1 : 0;
             WritePanel(panel, Config.PanelRM, PanelRMOutput);
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
             WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);
