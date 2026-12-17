@@ -56,7 +56,6 @@ namespace Urbalis888
         private static bool lastWarning;
         private static bool lastBmPrompt;
         private static bool lastTargetShown;
-        private static double lastTargetLocation = double.NaN;
         private static double lastTargetSpeed = double.NaN;
         private static bool lastDepartureAllowed;
         private static int lastMessageCount;
@@ -78,7 +77,6 @@ namespace Urbalis888
             lastWarning = false;
             lastBmPrompt = false;
             lastTargetShown = false;
-            lastTargetLocation = double.NaN;
             lastTargetSpeed = double.NaN;
             lastDepartureAllowed = false;
             lastMessageCount = 0;
@@ -139,7 +137,6 @@ namespace Urbalis888
                 SetWarning(lastWarning);
                 lastBmPrompt = Urbalis888Ats.BMsel;
                 lastTargetShown = UrbalisState.ShowTargetInfo;
-                lastTargetLocation = Urbalis888Ats.nextLimit?.Location ?? double.NaN;
                 lastTargetSpeed = Urbalis888Ats.nextLimit?.Limit ?? double.NaN;
                 // 场景开始时消息列表已清空；首帧新增的低/高优先级消息仍需触发提示音。
                 lastMessageCount = 0;
@@ -164,16 +161,14 @@ namespace Urbalis888
             if (bmPrompt && !lastBmPrompt) Play("ack_message");
             lastBmPrompt = bmPrompt;
 
-            // 目标距离条显示/目标更新：播放一次 s_target
+            // 目标速度变化时播放一次 s_target；仅目标距离变化而目标速度不变时不重复播放
             var targetShown = UrbalisState.ShowTargetInfo;
-            var targetLocation = Urbalis888Ats.nextLimit?.Location ?? double.NaN;
             var targetSpeed = Urbalis888Ats.nextLimit?.Limit ?? double.NaN;
-            var targetChanged = double.IsNaN(lastTargetLocation) && !double.IsNaN(targetLocation)
-                                || !double.IsNaN(lastTargetLocation) && Math.Abs(targetLocation - lastTargetLocation) > 0.5
-                                || !double.IsNaN(lastTargetSpeed) && Math.Abs(targetSpeed - lastTargetSpeed) > 0.5;
-            if (targetShown && (!lastTargetShown || targetChanged)) Play("target");
+            var targetSpeedChanged = !double.IsNaN(targetSpeed)
+                                     && (double.IsNaN(lastTargetSpeed)
+                                         || Math.Abs(targetSpeed - lastTargetSpeed) > 0.5);
+            if (targetShown && (!lastTargetShown || targetSpeedChanged)) Play("target");
             lastTargetShown = targetShown;
-            lastTargetLocation = targetLocation;
             lastTargetSpeed = targetSpeed;
 
             // 新消息：优先级 2 为高优先级，优先级 1 为低优先级
