@@ -48,3 +48,9 @@ include 'BER_Halo\Map\Compare.txt';
 ```
 
 测试覆盖开关门、扣车及解除、发车前后、跨午夜、跳停、模拟出站、三种贴图尺寸的字形和颜色、光晕透明度以及 SlimDX 模型加载。驾驶室中还需按目标线路确认视距、遮挡和多站显示。
+
+## 无字轨道应答器
+
+[下载应答器 ZIP](Eurobalise/Eurobalise_Blank_BVE6.zip) · [查看精细模型预览](Eurobalise/Preview.png)
+
+解压后使用 `Eurobalise_Blank/Eurobalise.x`。模型尺寸为 450 × 318 × 70 mm，安装面原点位于电气中心正下方。接口盖檐朝 −Z，颜色内嵌，无需外部贴图。压缩包附结构物表、放置示例和精细版 GLB。该模型仅用于线路外观，不触发列控逻辑。
