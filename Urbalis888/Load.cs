@@ -124,6 +124,7 @@ namespace Urbalis888
         private static bool atoInitTestCompleted;
         private static bool atoInitDirectStartPending;
         private static bool atoInitDirectSuccessPending;
+        private static bool atoInitBlockedByAtb;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
 
@@ -424,6 +425,7 @@ namespace Urbalis888
             atoInitTestCompleted = false;
             atoInitDirectStartPending = false;
             atoInitDirectSuccessPending = false;
+            atoInitBlockedByAtb = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
             scenarioReadyForJumpDetection = true;
@@ -533,6 +535,7 @@ namespace Urbalis888
             atoInitTestCompleted = false;
             atoInitDirectStartPending = false;
             atoInitDirectSuccessPending = false;
+            atoInitBlockedByAtb = false;
             atoInitInitialHandlesKnown = false;
             atoInitInitialHandlesNeb = false;
             atoInitScenarioIsJump = false;
@@ -1126,16 +1129,9 @@ namespace Urbalis888
             atbActivationEbFlashStartTime = -1;
             atbActivationRequestTime = time;
             atbActivationInitStarted = false;
-            // ATB 建立本身视为 ATC 初始化已处理；退出 ATB 时不再触发初始化测试。
-            atoInitFirstActivationHandled = true;
-            atoInitTestTriggered = true;
-            if (!atoInitSuccessShown && !atoInitTestCompleted
-                && !atoInitDirectStartPending && !atoInitDirectSuccessPending)
-            {
-                // 若尚无初始化信息，按直接完成流程依次给出“进行中”和“成功”。
-                atoInitSuccessShown = false;
-                atoInitDirectStartPending = true;
-            }
+            // ATB 激活本身不产生 ATC 初始化信息；若此前尚未完成初始化，
+            // 则抑制其触发，避免退出 ATB 时误触发初始化测试。
+            if (!atoInitSuccessShown) atoInitBlockedByAtb = true;
             modeAvailableMessageShown = true;
             Log("ATB 已激活");
             PluginLog.Write("ATB 已激活");
@@ -1153,14 +1149,6 @@ namespace Urbalis888
             atbActivationRequestTime = -1;
             atbActivationInitStarted = false;
             mapPlugin?.ClearAtbSignalTransient();
-            // 退出 ATB 后只提示一次 CM/AM 模式可用，不再执行 ATC 初始化测试。
-            atoInitFirstActivationHandled = true;
-            atoInitTestTriggered = true;
-            if (!atoInitDirectStartPending && !atoInitDirectSuccessPending)
-            {
-                atoInitSuccessShown = true;
-                atoInitTestCompleted = true;
-            }
             modeAvailableMessageShown = false;
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");

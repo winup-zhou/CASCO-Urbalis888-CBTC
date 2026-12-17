@@ -273,14 +273,14 @@ namespace Urbalis888 {
                     // 未跳站时首次激活才执行完整初始化测试；退激活后重新激活
                     // 仅允许提示一次 CM/AM 模式可用，不再重新触发初始化测试。
                     modeAvailableMessageShown = false;
-                    if (atoInitTestTriggered && !atoInitSuccessShown)
+                    if (atoInitTestTriggered && !atoInitSuccessShown && !atoInitBlockedByAtb)
                     {
                         // 首次测试被退激活打断时不再重新开始。
                         atoInitSuccessShown = true;
                     }
                 }
             }
-            if (UrbalisState.CabActive && !atoInitTestTriggered)
+            if (UrbalisState.CabActive && !atoInitTestTriggered && !atoInitBlockedByAtb)
             {
                 var runFullInitTest = atoInitScenarioIsJump
                                       || (!atoInitTestCompleted
@@ -312,7 +312,8 @@ namespace Urbalis888 {
             }
             if (atoInitTestTriggered && !atoInitSuccessShown
                 && !jumpInitDirectSuccessPending
-                && !atoInitDirectStartPending && !atoInitDirectSuccessPending)
+                && !atoInitDirectStartPending && !atoInitDirectSuccessPending
+                && !atoInitBlockedByAtb)
             {
                 int delayMs = (int)Math.Round(Config.AtcInitSeconds * 1000);
                 if (delayMs < 0) delayMs = 0;
