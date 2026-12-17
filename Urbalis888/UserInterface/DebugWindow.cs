@@ -1261,6 +1261,7 @@ namespace Urbalis888
         private static string AtbStateText()
         {
             if (!UrbalisState.AtbActive) return "未激活";
+            if (!Urbalis888Ats.atbActivationInitStarted) return "等待换端初始化";
             if (AtbActivationEbRemainingMs() > 0) return "换端/初始化";
             return Urbalis888Ats.atbCompletedStandby ? "到达完成" : "激活运行";
         }

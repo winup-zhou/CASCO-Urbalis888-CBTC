@@ -107,13 +107,20 @@ namespace Urbalis888
         internal static bool atbCompletedStandby;
         internal static bool atbArrivalEmergencyBrake;
         internal const int atbActivationEbFlashMs = 2000;
+        internal const int atbActivationInitDelayMs = 500;
         internal static int atbActivationEbFlashStartTime = -1;
+        internal static int atbActivationRequestTime = -1;
+        internal static bool atbActivationInitStarted;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
         private static bool scenarioReadyForJumpDetection;
         private static bool jumpInitDirectCompleted;
         private static bool jumpInitDirectSuccessPending;
+        private static bool atoInitScenarioIsJump;
+        private static bool atoInitInitialHandlesKnown;
+        private static bool atoInitInitialHandlesNeb;
+        private static bool atoInitFirstActivationHandled;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
 
@@ -322,6 +329,7 @@ namespace Urbalis888
             bool isJump = scenarioReadyForJumpDetection;
             // 对应旧 ATS 插件的 Initialize(int brake)
             ResetState();
+            atoInitScenarioIsJump = isJump;
             if (isJump)
             {
                 var handles = AtsPlugin?.Handles;
@@ -342,7 +350,13 @@ namespace Urbalis888
             }
             else
             {
-                PluginLog.Write("ATC初始化: 场景启动");
+                var handles = AtsPlugin?.Handles;
+                var notchInfo = handles?.NotchInfo;
+                atoInitInitialHandlesKnown = handles != null && notchInfo != null;
+                atoInitInitialHandlesNeb = atoInitInitialHandlesKnown
+                    && handles.ReverserPosition == ReverserPosition.N
+                    && handles.BrakeNotch == notchInfo.EmergencyBrakeNotch;
+                PluginLog.Write($"ATC初始化: 场景启动 初始N+EB={atoInitInitialHandlesNeb}");
             }
             // Native.Opened 可能在插件 Load 之前已经触发过，这里再订阅一次确保 ATS 按键可用
             SubscribeKeys();
@@ -403,6 +417,7 @@ namespace Urbalis888
             scenarioDateInitialized = false;
             lastTimeOfDayForDate = -1;
             atoInitTestTriggered = false;
+            atoInitFirstActivationHandled = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
             scenarioReadyForJumpDetection = true;
@@ -415,6 +430,8 @@ namespace Urbalis888
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atbActivationEbFlashStartTime = -1;
+            atbActivationRequestTime = -1;
+            atbActivationInitStarted = false;
             driverEbRequested = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
@@ -506,6 +523,10 @@ namespace Urbalis888
             atoInitTestTriggered = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
+            atoInitFirstActivationHandled = false;
+            atoInitInitialHandlesKnown = false;
+            atoInitInitialHandlesNeb = false;
+            atoInitScenarioIsJump = false;
             reverseStartLocation = Config.LessInf;
 
             ebState = EbState.None;
@@ -542,6 +563,8 @@ namespace Urbalis888
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atbActivationEbFlashStartTime = -1;
+            atbActivationRequestTime = -1;
+            atbActivationInitStarted = false;
             driverEbRequested = false;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
@@ -1086,13 +1109,14 @@ namespace Urbalis888
             }
             UrbalisState.AtbActive = true;
             VehicleInterface.AtbActive = true;
-            mapPlugin?.NotifyAtbActivated(time);
             atbCompletedStandby = false;
             atbArrivalEmergencyBrake = false;
             atoEngaged = false;
             atoWasMoving = false;
             driveMode = DrivingMode.AM;
-            atbActivationEbFlashStartTime = time;
+            atbActivationEbFlashStartTime = -1;
+            atbActivationRequestTime = time;
+            atbActivationInitStarted = false;
             Log("ATB 已激活");
             PluginLog.Write("ATB 已激活");
         }
@@ -1106,6 +1130,8 @@ namespace Urbalis888
             atoWasMoving = false;
             atbCompletedStandby = false;
             atbActivationEbFlashStartTime = -1;
+            atbActivationRequestTime = -1;
+            atbActivationInitStarted = false;
             mapPlugin?.ClearAtbSignalTransient();
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");

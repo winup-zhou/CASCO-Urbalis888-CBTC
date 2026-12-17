@@ -179,6 +179,17 @@ namespace Urbalis888 {
             }
             UrbalisState.OffMode = (int)handles.ReverserPosition == 0 && !UrbalisState.AtbActive;
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
+            if (UrbalisState.AtbActive && !atbActivationInitStarted
+                && atbActivationRequestTime >= 0
+                && TimeOfDay.ElapsedMs(atbActivationRequestTime, stateTime)
+                >= atbActivationInitDelayMs)
+            {
+                atbActivationInitStarted = true;
+                atbActivationEbFlashStartTime = stateTime;
+                mapPlugin?.NotifyAtbActivated(stateTime);
+                Log("ATB 换端初始化开始");
+                PluginLog.Write("ATB 换端初始化开始");
+            }
             var atbActivationEbFlash = UrbalisState.AtbActive
                 && atbActivationEbFlashStartTime >= 0
                 && TimeOfDay.ElapsedMs(atbActivationEbFlashStartTime, stateTime)
@@ -208,25 +219,68 @@ namespace Urbalis888 {
                 atoInitSuccessShown = true;
                 atoInitSuccessJustShown = true;
             }
+            if (!atoInitScenarioIsJump && !atoInitInitialHandlesKnown)
+            {
+                // OnStarted 时若尚无法读取初始手柄，则用首帧输入补记一次。
+                var initialHandles = atsPlugin?.Handles;
+                var initialNotch = initialHandles?.NotchInfo;
+                if (initialHandles != null && initialNotch != null)
+                {
+                    atoInitInitialHandlesKnown = true;
+                    atoInitInitialHandlesNeb =
+                        initialHandles.ReverserPosition == ReverserPosition.N
+                        && initialHandles.BrakeNotch == initialNotch.EmergencyBrakeNotch;
+                }
+            }
             if (UrbalisState.CabActive)
             {
                 if (!UrbalisState.OffMode) cabOffScreenWakeStart = -1;
             }
             else if (!directJumpInitActive)
             {
-                // 退激活后清除测试记录；再次激活并首次离开 OFF 时会重新触发。
-                atoInitTestTriggered = false;
-                atoInitSuccessShown = false;
-                atoInitTestStartTime = 0;
+                if (atoInitScenarioIsJump)
+                {
+                    // 跳站流程保持原有行为：重新允许初始化测试。
+                    atoInitTestTriggered = false;
+                    atoInitSuccessShown = false;
+                    atoInitTestStartTime = 0;
+                }
+                else
+                {
+                    // 未跳站时首次激活才执行完整初始化测试；退激活后重新激活
+                    // 仅允许提示一次 CM/AM 模式可用，不再重新触发初始化测试。
+                    modeAvailableMessageShown = false;
+                    if (atoInitTestTriggered && !atoInitSuccessShown)
+                    {
+                        // 首次测试被退激活打断时不再重新开始。
+                        atoInitSuccessShown = true;
+                    }
+                }
             }
             if (UrbalisState.CabActive && !atoInitTestTriggered)
             {
-                AddInfoMessage(stateTime, 12);
-                Log("ATC 初始化测试开始");
-                PluginLog.Write("ATC 初始化测试开始");
-                atoInitTestStartTime = stateTime;
-                atoInitSuccessShown = false;
-                atoInitTestTriggered = true;
+                var runFullInitTest = atoInitScenarioIsJump
+                                      || (!atoInitFirstActivationHandled && atoInitInitialHandlesNeb);
+                if (!atoInitScenarioIsJump && !atoInitFirstActivationHandled)
+                {
+                    atoInitFirstActivationHandled = true;
+                    modeAvailableMessageShown = false;
+                }
+                if (runFullInitTest)
+                {
+                    AddInfoMessage(stateTime, 12);
+                    Log("ATC 初始化测试开始");
+                    PluginLog.Write("ATC 初始化测试开始");
+                    atoInitTestStartTime = stateTime;
+                    atoInitSuccessShown = false;
+                    atoInitTestTriggered = true;
+                }
+                else if (!atoInitScenarioIsJump)
+                {
+                    // 首次激活时初始手柄不是 N + EB：跳过测试，只按已就绪处理。
+                    atoInitTestTriggered = true;
+                    atoInitSuccessShown = true;
+                }
             }
             if (atoInitTestTriggered && !atoInitSuccessShown && !jumpInitDirectSuccessPending)
             {
