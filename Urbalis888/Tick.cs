@@ -536,10 +536,10 @@ static bool manualEbLatched;
                         }
                         else
                         {
-                            // 主应答器不可用时仍使用 ZC 的移动授权兜底
-                            movementEndpoint = mapPlugin.MovementAuthority >= Config.LessInf - 1
+                            // 主应答器不可用时仍使用受信号机限制的兜底授权
+                            movementEndpoint = mapPlugin.SignalLimitedMovementAuthority >= Config.LessInf - 1
                                 ? SpeedLimit.inf
-                                : new SpeedLimit(0, mapPlugin.MovementAuthority);
+                                : new SpeedLimit(0, mapPlugin.SignalLimitedMovementAuthority);
                             stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
                         }
                         communicationBmAuthority = true;

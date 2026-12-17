@@ -54,6 +54,21 @@ namespace Urbalis888.Map
             }
             private set => movementAuthorityBase = value;
         }
+        /// <summary>
+        /// 非 CBTC 备用移动授权：在 CBTC 移动授权基础上再受固定闭塞信号机红灯限制。
+        /// 仅用于通信 BM 缺少主应答器时的兜底，不用于 CBTC 列车控制。
+        /// </summary>
+        public double SignalLimitedMovementAuthority
+        {
+            get
+            {
+                var ma = signalLimitedAuthorityBase;
+                if (atbMaRetracted)
+                    ma = Math.Min(ma, atbSignalTargetLocation);
+                return ma;
+            }
+            private set => signalLimitedAuthorityBase = value;
+        }
         /// <summary>卫星识别/CBTC 升级位置阈值（类似 TGMT WCU 的 CanCTCUpgradeLocation）。</summary>
         public double CanUpgradeLocation { get; private set; } = -MapConfig.LessInf;
         /// <summary>轨旁是否已完成玩家列车识别识别。</summary>
@@ -74,6 +89,8 @@ namespace Urbalis888.Map
         /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
         public bool CanUpgradeToCBTC =>
             TrainIdentified && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
+            && RouteOpen && !TrainHold
+            && MovementAuthority > SelfTrainLocation + 0.01
             && !UpgradeBlockedBySignal;
         /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未识别/无无线时仍按非 CBTC 点灯）。</summary>
         public bool CbtcSignalMode =>
@@ -347,6 +364,7 @@ namespace Urbalis888.Map
         private readonly List<SignalPatch> signalPatches = new List<SignalPatch>();
         private double lastCommunicationTime = -1;
         private double movementAuthorityBase = MapConfig.LessInf;
+        private double signalLimitedAuthorityBase = MapConfig.LessInf;
         private const int AtbSignalDelayMs = 2000;
         private const int AtbSignalLightMs = 2000;
         private double atbSignalStartTime = -1;
@@ -424,6 +442,7 @@ namespace Urbalis888.Map
                 }
 
                 MovementAuthority = MapConfig.LessInf;
+                SignalLimitedMovementAuthority = MapConfig.LessInf;
                 atbSignalStartTime = -1;
                 atbSignalTargetLocation = double.NaN;
                 atbSignalActive = false;
@@ -1220,7 +1239,9 @@ namespace Urbalis888.Map
                 ma = Math.Min(ma, point.Location - MapConfig.SafetyDistance);
             }
 
-            // 限制信号机（原始信号显示为 0/停止）
+            // 非 CBTC 备用授权仍按固定闭塞信号机红灯截断；CBTC 移动授权不使用固定闭塞红灯，
+            // 前车防护只由车尾保护点、扣车/防护点和 CBTC 区域边界决定。
+            var signalLimitedMa = ma;
             var sections = sectionManager?.Sections;
             if (sections != null)
             {
@@ -1240,7 +1261,8 @@ namespace Urbalis888.Map
                     if (section.Location <= SelfTrainLocation) continue;
                     if (GetOriginalSignalIndex(section) == 0)
                     {
-                        ma = Math.Min(ma, section.Location - MapConfig.SafetyDistance);
+                        signalLimitedMa = Math.Min(signalLimitedMa,
+                            section.Location - MapConfig.SafetyDistance);
                         break;
                     }
                 }
@@ -1254,6 +1276,7 @@ namespace Urbalis888.Map
             {
                 // CBTC 移动授权的有效性前提：列车仍在 CBTC 区域内且已完成识别。
                 ma = Math.Min(ma, SelfTrainLocation);
+                signalLimitedMa = Math.Min(signalLimitedMa, SelfTrainLocation);
             }
 
             // 授权终点限制在 CBTC 区域末端之后；额外留出一列车长度，
@@ -1271,8 +1294,17 @@ namespace Urbalis888.Map
             {
                 ma = WaysideSettings.TerritoryStart;
             }
+            if (signalLimitedMa >= MapConfig.LessInf - 1 || signalLimitedMa > territoryEnd)
+            {
+                signalLimitedMa = territoryEnd;
+            }
+            if (signalLimitedMa < WaysideSettings.TerritoryStart)
+            {
+                signalLimitedMa = WaysideSettings.TerritoryStart;
+            }
 
             MovementAuthority = ma;
+            SignalLimitedMovementAuthority = signalLimitedMa;
             UpgradeBlockedBySignal = IsUpgradeBlockedBySignal(ma);
             UpdateBmMainAuthority();
         }
