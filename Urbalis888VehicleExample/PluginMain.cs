@@ -387,6 +387,8 @@ namespace Urbalis888.VehicleExample
             SetPanel(panel, config.PanelDoorOpenAllowed, openAllowed);
             SetPanel(panel, config.PanelDoorOpen, fullyOpen);
             SetPanel(panel, config.PanelDoorClose, fullyClosed);
+            SetPanel(panel, config.PanelKeySwitch, keySwitchOn);
+            SetPanel(panel, config.PanelDoorBypass, bypassOn);
         }
 
         private static bool AnyDoorTargetOpen(DoorSet doors)

@@ -1822,11 +1822,8 @@ namespace Urbalis888 {
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
             WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);
             WritePanel(panel, Config.PanelATB, PanelATBOutput);
-            // 门模式开关 / 钥匙 / 门使能旁路开关：预留原版输出，默认索引 -1 不输出。
+            // 门模式开关属于 ATC 车载输出；钥匙/门使能旁路由车辆侧插件输出。
             WritePanel(panel, Config.PanelDoorMode, doorMode == DoorMode.MM ? 0 : 1);
-            WritePanel(panel, Config.PanelKeySwitch, VehicleInterface.KeySwitchOn ? 1 : 0);
-            WritePanel(panel, Config.PanelDoorBypass, VehicleInterface.DoorEnableBypass ? 1 : 0);
-
             SetEnabled(ButtonIds.Up, upbuttonClickable);
             SetEnabled(ButtonIds.Down, downbuttonClickable);
             SetEnabled(ButtonIds.Menu, true);

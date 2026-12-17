@@ -29,6 +29,8 @@ namespace Urbalis888.VehicleExample
         public int PanelDoorOpenAllowed = 0;
         public int PanelDoorOpen = 1;
         public int PanelDoorClose = 2;
+        public int PanelKeySwitch = -1;
+        public int PanelDoorBypass = -1;
 
         public int SoundButtonPress = 16;
         public int SoundButtonRelease = 17;
@@ -81,6 +83,8 @@ namespace Urbalis888.VehicleExample
             config.PanelDoorOpenAllowed = GetInt(values, "panel.door_open_allowed", config.PanelDoorOpenAllowed);
             config.PanelDoorOpen = GetInt(values, "panel.door_open", config.PanelDoorOpen);
             config.PanelDoorClose = GetInt(values, "panel.door_close", config.PanelDoorClose);
+            config.PanelKeySwitch = GetInt(values, "panel.key", config.PanelKeySwitch);
+            config.PanelDoorBypass = GetInt(values, "panel.bypass", config.PanelDoorBypass);
             config.SoundButtonPress = GetInt(values, "sounds.button_press", config.SoundButtonPress);
             config.SoundButtonRelease = GetInt(values, "sounds.button_release", config.SoundButtonRelease);
             config.SoundKeyOn = GetInt(values, "sounds.key_on", config.SoundKeyOn);

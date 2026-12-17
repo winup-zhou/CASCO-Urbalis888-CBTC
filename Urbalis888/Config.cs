@@ -91,11 +91,8 @@ namespace Urbalis888 {
         public static int PanelATO = 40;
         public static int PanelCBTC = 28;
         public static int PanelATB = 30;
-        /// <summary>以下三项为预留原版面板输出，默认 -1 暂不输出。</summary>
+        /// <summary>门模式开关原版面板输出；-1 表示不输出。</summary>
         public static int PanelDoorMode = -1;
-        public static int PanelKeySwitch = -1;
-        public static int PanelDoorBypass = -1;
-
         /// <summary>速度表量程（km/h）可选值。</summary>
         public static readonly int[] DialSpeedMaxOptions = { 100, 120, 140, 160, 180 };
         /// <summary>速度表量程（km/h），仅支持 100/120/140/160/180。</summary>
@@ -268,10 +265,8 @@ namespace Urbalis888 {
             dict.Cfg("panel.rm", ref PanelRM);
             dict.Cfg("panel.ato", ref PanelATO);
             dict.Cfg("panel.cbtc", ref PanelCBTC);
-            dict.Cfg("panel.atb", ref PanelATB);
-            dict.Cfg("panel.doormode", ref PanelDoorMode);
-            dict.Cfg("panel.key", ref PanelKeySwitch);
-            dict.Cfg("panel.bypass", ref PanelDoorBypass);
+        dict.Cfg("panel.atb", ref PanelATB);
+        dict.Cfg("panel.doormode", ref PanelDoorMode);
             AtoKey1 = dict.CfgAtsKey("keys.ato1", AtsKeyName.A1);
             AtoKey2 = dict.CfgAtsKey("keys.ato2", AtsKeyName.B1);
             var atoMode = "dual";

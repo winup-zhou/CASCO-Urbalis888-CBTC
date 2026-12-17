@@ -76,6 +76,8 @@ door_open_complete_ms = 3000
 door_open_allowed = 0
 door_open = 1
 door_close = 2
+key = -1
+bypass = -1
 
 [sounds]
 button_press = 16
@@ -85,6 +87,8 @@ key_off = 19
 bypass_toggle = 20
 ```
 
+- `[panel] key` / `bypass`：钥匙、门使能旁路开关的原版面板输出索引；默认 `-1` 不输出。
+  门模式开关的原版输出由 ATC 插件配置。
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
 - 默认 `initial_on = false`，进入场景后先按 `K` 打开钥匙，否则手柄被联锁在中立/紧急制动侧。
 - 换向器切换联锁：
