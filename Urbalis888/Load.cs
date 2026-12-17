@@ -431,6 +431,7 @@ namespace Urbalis888
             atbActivationRequestTime = -1;
             atbActivationInitStarted = false;
             driverEbRequested = false;
+            manualEbLatched = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
 
@@ -569,6 +570,7 @@ namespace Urbalis888
             atbActivationRequestTime = -1;
             atbActivationInitStarted = false;
             driverEbRequested = false;
+            manualEbLatched = false;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
         autoDoorOpenZeroSpeedSince = -1;

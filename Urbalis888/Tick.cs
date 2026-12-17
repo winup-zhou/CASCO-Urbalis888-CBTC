@@ -11,8 +11,9 @@ namespace Urbalis888 {
 
         internal static SpeedLimit nextLimit;
 
-        public static SpeedLimit movementEndpoint = SpeedLimit.inf;
-        public static bool driverEbRequested;
+public static SpeedLimit movementEndpoint = SpeedLimit.inf;
+public static bool driverEbRequested;
+static bool manualEbLatched;
 
         public static string AutoDoorOpenDebugText()
         {
@@ -1028,12 +1029,24 @@ namespace Urbalis888 {
                     UrbalisState.EbState = 0;
                     handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
                 }
-                else if (ebState == EbState.Triggered)
-                {
-                    // 司机手动施加 EB：只保持制动，不显示 ATC 干预的红针/红色块
-                    UrbalisState.EbLevel = EbLevelState.None;
-                    UrbalisState.EbState = 0;
-                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+        else if (ebState == EbState.Triggered)
+        {
+            if (manualEbLatched && !driverEmergencyBrake && !ebCauseActive)
+            {
+                // 手动紧急制动允许中途缓解：司机离开 EB 位后立即解除，
+                // 不要求列车先停稳。
+                manualEbLatched = false;
+                ebState = EbState.None;
+                UrbalisState.EbLevel = EbLevelState.None;
+                UrbalisState.EbState = 0;
+            }
+            else
+            {
+                // 手动 EB 仍保持时只保持制动，不显示 ATC 干预的红针/红色块
+                UrbalisState.EbLevel = EbLevelState.None;
+                UrbalisState.EbState = 0;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            }
                 }
                 else if (rmrSpeed > Math.Max(0, rmrMax - Config.CsmWarningOffset))
                 {
@@ -1534,8 +1547,16 @@ namespace Urbalis888 {
                 UrbalisState.SpecialState = SpecialStateKind.Normal;
             }
 
-            //手动EB,只能停车后缓解
-            if (driverEmergencyBrake) ebCauseActive = true;
+            // 手动 EB 允许中途缓解；离开 EB 位后不再维持手动 EB 原因。
+            if (driverEmergencyBrake)
+            {
+                manualEbLatched = true;
+                ebCauseActive = true;
+            }
+            else if (manualEbLatched)
+            {
+                manualEbLatched = false;
+            }
             if (handles.BrakeNotch == vehicleSpec.BrakeNotches + 1 && state.Speed != 0) ebState = EbState.Triggered;
             else if (handles.BrakeNotch == vehicleSpec.BrakeNotches + 1 && state.Speed == 0) { UrbalisState.EbState = 0; }
 
