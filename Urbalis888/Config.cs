@@ -59,6 +59,8 @@ namespace Urbalis888 {
         public static double BMSafetyDistance = 20;
         public static double StationStartDistance = 100;
         public static double StationEndDistance = 5;
+        /// <summary>ATB 有效图标/按钮/激活允许的最大速度 [km/h]。</summary>
+        public static double AtbValidSpeed = 5;
         /// <summary>目标速度/距离条按距离显示的最大距离 [m]。</summary>
         public static double TargetSpeedShowDistance = 1000;
         /// <summary>玩家列车长度 [m]；不使用 BVE 车辆长度，0 时按 160m 兜底。</summary>
@@ -230,6 +232,8 @@ namespace Urbalis888 {
 
             dict.Cfg("safety.stationstartdistance", ref StationStartDistance);
             dict.Cfg("safety.stationenddistance", ref StationEndDistance);
+            dict.Cfg("safety.atbvalidspeed", ref AtbValidSpeed);
+            if (AtbValidSpeed < 0) AtbValidSpeed = 0;
             dict.Cfg("safety.targetspeedshowdistance", ref TargetSpeedShowDistance);
 
             dict.Cfg("safety.trainlength", ref TrainLength);

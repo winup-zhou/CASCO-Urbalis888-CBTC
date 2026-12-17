@@ -1354,6 +1354,7 @@ static bool manualEbLatched;
                     UrbalisState.AutoTurnbackAvailable = localised
                         && signalMode == OperationLevel.CBTC
                         && UrbalisState.IdentityAvailable
+                        && Math.Abs(state.Speed) <= Config.AtbValidSpeed
                         && !StationManager.Departed
                         && hasStop && !nextStation.Pass && !nextStation.Virtual
                         && mapPlugin != null
@@ -1368,13 +1369,14 @@ static bool manualEbLatched;
                     if (UrbalisState.AutoTurnbackAvailable != lastAutoTurnbackAvailable)
                     {
                         lastAutoTurnbackAvailable = UrbalisState.AutoTurnbackAvailable;
-                    var atbMessage = $"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
-                        + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
-                        + $"识别={UrbalisState.IdentityAvailable} 站台={currentPlatformOccupied} "
-                        + $"进路开放={mapPlugin?.RouteOpen} 扣车={mapPlugin?.TrainHold} "
-                        + $"车门={doorOpen} 站台门={UrbalisState.PlatformDoorOpen} "
-                        + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
-                        + $"ATB范围={mapPlugin?.WaysideStationAtbValidDistance:F1} "
+                        var atbMessage = $"ATB 有效={UrbalisState.AutoTurnbackAvailable}: 站={mapPlugin?.WaysideStationId} "
+                                         + $"站支持={nextStation.AutoTurnback} 级别={signalMode} "
+                                         + $"识别={UrbalisState.IdentityAvailable} 站台={currentPlatformOccupied} "
+                                         + $"速度={Math.Abs(state.Speed):F1} 允许速度={Config.AtbValidSpeed:F1} "
+                                         + $"进路开放={mapPlugin?.RouteOpen} 扣车={mapPlugin?.TrainHold} "
+                                         + $"车门={doorOpen} 站台门={UrbalisState.PlatformDoorOpen} "
+                                         + $"位置={location:F1} 出站信号={mapPlugin?.WaysideStationDepartureSignalLocation:F1} "
+                                         + $"ATB范围={mapPlugin?.WaysideStationAtbValidDistance:F1} "
                             + $"驾驶={UrbalisState.Driving} 驾驶室激活={UrbalisState.CabActive} OFF={UrbalisState.OffMode}";
                         Log(atbMessage);
                         PluginLog.Write(atbMessage);

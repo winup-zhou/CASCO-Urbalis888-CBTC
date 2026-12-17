@@ -267,7 +267,9 @@ BVE 跳站会重置 ATC 初始化状态，并按 `Started` 传入的初始制动
 
 - ATB 仅在 **CBTC** 等级有效。
 - 列车位于支持 ATB 的车站（`autoTurnback`）站台区域、车头未越过该站出站信号机，
-  且当前站进路已开放、未处于扣车时，DMI M3 图标绿色闪烁；此时 ATB 视为有效。
+  当前站进路已开放、未处于扣车，且速度不超过车载
+  `UrbalisConfig.ini` 的 `[safety] atbvalidspeed`（默认 5 km/h）时，
+  DMI M3 图标绿色闪烁；此时 ATB 视为有效。
 - 车门或站台门开关不会改变 M3 图标的 ATB 有效闪烁状态。
 - 驾驶室退激活且车门/站台门全部关闭后，如果 ATB 有效，ATB 按钮灯点亮（车辆激活或车门未关闭时该灯不亮）。
 - ATB 不能在车门/站台门关闭前建立；关门并退激活后按压 ATB 按钮才会进入 ATB。
@@ -517,6 +519,7 @@ acceleration = 0:3.3
 bmsafetydistance = 20
 stationstartdistance = 100
 stationenddistance = 5
+atbvalidspeed = 5
 doorenablewindow = 1
 targetspeedshowdistance = 1000
 trainlength = 120
