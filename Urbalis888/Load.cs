@@ -122,6 +122,8 @@ namespace Urbalis888
         private static bool atoInitInitialHandlesNeb;
         private static bool atoInitFirstActivationHandled;
         private static bool atoInitTestCompleted;
+        private static bool atoInitDirectStartPending;
+        private static bool atoInitDirectSuccessPending;
 
         // ───────────────────────────── BveEX 侧对象 ─────────────────────────────
 
@@ -420,6 +422,8 @@ namespace Urbalis888
             atoInitTestTriggered = false;
             atoInitFirstActivationHandled = false;
             atoInitTestCompleted = false;
+            atoInitDirectStartPending = false;
+            atoInitDirectSuccessPending = false;
             atoInitSuccessShown = false;
             atoInitTestStartTime = 0;
             scenarioReadyForJumpDetection = true;
@@ -527,6 +531,8 @@ namespace Urbalis888
             atoInitTestStartTime = 0;
             atoInitFirstActivationHandled = false;
             atoInitTestCompleted = false;
+            atoInitDirectStartPending = false;
+            atoInitDirectSuccessPending = false;
             atoInitInitialHandlesKnown = false;
             atoInitInitialHandlesNeb = false;
             atoInitScenarioIsJump = false;
@@ -1123,7 +1129,13 @@ namespace Urbalis888
             // ATB 建立本身视为 ATC 初始化已处理；退出 ATB 时不再触发初始化测试。
             atoInitFirstActivationHandled = true;
             atoInitTestTriggered = true;
-            atoInitTestCompleted = true;
+            if (!atoInitSuccessShown && !atoInitTestCompleted
+                && !atoInitDirectStartPending && !atoInitDirectSuccessPending)
+            {
+                // 若尚无初始化信息，按直接完成流程依次给出“进行中”和“成功”。
+                atoInitSuccessShown = false;
+                atoInitDirectStartPending = true;
+            }
             modeAvailableMessageShown = true;
             Log("ATB 已激活");
             PluginLog.Write("ATB 已激活");
@@ -1144,8 +1156,11 @@ namespace Urbalis888
             // 退出 ATB 后只提示一次 CM/AM 模式可用，不再执行 ATC 初始化测试。
             atoInitFirstActivationHandled = true;
             atoInitTestTriggered = true;
-            atoInitSuccessShown = true;
-            atoInitTestCompleted = true;
+            if (!atoInitDirectStartPending && !atoInitDirectSuccessPending)
+            {
+                atoInitSuccessShown = true;
+                atoInitTestCompleted = true;
+            }
             modeAvailableMessageShown = false;
             if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             Log("ATB 已退出");

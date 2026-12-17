@@ -202,8 +202,8 @@ namespace Urbalis888 {
                 jumpInitDirectCompleted = false;
                 Messages.Clear();
                 AddInfoMessage(stateTime, 12);
-                Log("ATC 初始化测试开始（跳站初始手柄不在换向 N + 紧急制动位）");
-                PluginLog.Write("ATC 初始化测试开始（跳站初始手柄不在换向 N + 紧急制动位）");
+                Log("ATC 初始化测试进行中（跳站初始手柄不在换向 N + 紧急制动位）");
+                PluginLog.Write("ATC 初始化测试进行中（跳站初始手柄不在换向 N + 紧急制动位）");
                 atoInitTestStartTime = stateTime;
                 atoInitSuccessShown = false;
                 atoInitTestTriggered = true;
@@ -214,11 +214,33 @@ namespace Urbalis888 {
             {
                 jumpInitDirectSuccessPending = false;
                 AddInfoMessage(stateTime, 13);
-                Log("ATC 初始化测试完成（跳站直接完成）");
-                PluginLog.Write("ATC 初始化测试完成（跳站直接完成）");
+                Log("ATC 初始化测试成功（跳站直接完成）");
+                PluginLog.Write("ATC 初始化测试成功（跳站直接完成）");
                 atoInitSuccessShown = true;
                 atoInitSuccessJustShown = true;
                 atoInitTestCompleted = true;
+            }
+            if (atoInitDirectStartPending)
+            {
+                atoInitDirectStartPending = false;
+                AddInfoMessage(stateTime, 12);
+                Log("ATC 初始化测试进行中");
+                PluginLog.Write("ATC 初始化测试进行中");
+                atoInitTestTriggered = true;
+                atoInitSuccessShown = false;
+                atoInitSuccessJustShown = false;
+                atoInitDirectSuccessPending = true;
+            }
+            else if (atoInitDirectSuccessPending)
+            {
+                atoInitDirectSuccessPending = false;
+                AddInfoMessage(stateTime, 13);
+                Log("ATC 初始化测试成功");
+                PluginLog.Write("ATC 初始化测试成功");
+                atoInitSuccessShown = true;
+                atoInitSuccessJustShown = true;
+                atoInitTestCompleted = true;
+                if (!UrbalisState.AtbActive) modeAvailableMessageShown = false;
             }
             if (!atoInitScenarioIsJump && !atoInitInitialHandlesKnown)
             {
@@ -232,15 +254,6 @@ namespace Urbalis888 {
                         initialHandles.ReverserPosition == ReverserPosition.N
                         && initialHandles.BrakeNotch == initialNotch.EmergencyBrakeNotch;
                 }
-            }
-            if (!atoInitScenarioIsJump && !atoInitFirstActivationHandled
-                && !atoInitTestTriggered
-                && atoInitInitialHandlesKnown && !atoInitInitialHandlesNeb)
-            {
-                // 初始手柄不是 N+EB：不执行完整初始化测试，但直接标记测试已完成。
-                atoInitFirstActivationHandled = true;
-                atoInitTestCompleted = true;
-                PluginLog.Write("ATC 初始化测试标记完成（初始手柄非 N + EB）");
             }
             if (UrbalisState.CabActive)
             {
@@ -281,29 +294,33 @@ namespace Urbalis888 {
                 if (runFullInitTest)
                 {
                     AddInfoMessage(stateTime, 12);
-                    Log("ATC 初始化测试开始");
-                    PluginLog.Write("ATC 初始化测试开始");
+                    Log("ATC 初始化测试进行中");
+                    PluginLog.Write("ATC 初始化测试进行中");
                     atoInitTestStartTime = stateTime;
                     atoInitSuccessShown = false;
                     atoInitTestTriggered = true;
                 }
                 else if (!atoInitScenarioIsJump)
                 {
-                    // 首次激活时初始手柄不是 N + EB：跳过测试，只按已就绪处理。
+                    // 首次激活时初始手柄不是 N + EB：不等待完整测试时长，但仍依次给出
+                    // “进行中”和“成功”信息，随后才可用 CM/AM。
                     atoInitTestTriggered = true;
-                    atoInitSuccessShown = true;
-                    atoInitTestCompleted = true;
+                    atoInitSuccessShown = false;
+                    atoInitTestCompleted = false;
+                    atoInitDirectStartPending = true;
                 }
             }
-            if (atoInitTestTriggered && !atoInitSuccessShown && !jumpInitDirectSuccessPending)
+            if (atoInitTestTriggered && !atoInitSuccessShown
+                && !jumpInitDirectSuccessPending
+                && !atoInitDirectStartPending && !atoInitDirectSuccessPending)
             {
                 int delayMs = (int)Math.Round(Config.AtcInitSeconds * 1000);
                 if (delayMs < 0) delayMs = 0;
                 if (TimeOfDay.ElapsedMs(atoInitTestStartTime, time) >= delayMs)
                 {
                     AddInfoMessage(stateTime, 13);
-                    Log("ATC 初始化测试完成");
-                    PluginLog.Write("ATC 初始化测试完成");
+                    Log("ATC 初始化测试成功");
+                    PluginLog.Write("ATC 初始化测试成功");
                     atoInitSuccessShown = true;
                     atoInitSuccessJustShown = true;
                     atoInitTestCompleted = true;
@@ -709,10 +726,10 @@ namespace Urbalis888 {
                                     && hasValidMovementAuthority;
             UrbalisState.CmAmAvailable = cmAmBaseAvailable
                                          && atoInitSuccessShown;
-            if (atoInitSuccessShown && !atoInitSuccessJustShown
-                && !modeAvailableMessageShown
-                && localised && deviceCapability != DeviceCapability.None
-                && hasValidMovementAuthority)
+            if (UrbalisState.CabActive
+                && UrbalisState.CmAmAvailable
+                && !atoInitSuccessJustShown
+                && !modeAvailableMessageShown)
             {
                 if (Messages.Count > 0 && Messages[Messages.Count - 1].Item3 > 0)
                 {
