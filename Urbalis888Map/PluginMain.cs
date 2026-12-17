@@ -397,13 +397,15 @@ namespace Urbalis888.Map
                     && scenario.Trains.TryGetValue(MapConfig.PreTrainName, out var train))
                 {
                     preTrain = train;
-                    if (sectionManager != null)
-                    {
-                        preTrainPatch = Extensions.GetExtension<IPreTrainPatchFactory>().Patch(
-                            nameof(UrbalisMapPlugin) + ".PreTrain",
-                            sectionManager,
-                            new PreTrainLocationConverter(preTrain, sectionManager));
-                    }
+                }
+                // 即使场景没有实际前车，也建立先行列车补丁，用于站台门打开时
+                // 在出站信号机闭塞内模拟一辆占用列车，保持 BVE 的闭塞联动关系。
+                if (sectionManager != null)
+                {
+                    preTrainPatch = Extensions.GetExtension<IPreTrainPatchFactory>().Patch(
+                        nameof(UrbalisMapPlugin) + ".PreTrain",
+                        sectionManager,
+                        new PreTrainLocationConverter(this, preTrain, sectionManager));
                 }
 
                 // 信号机点灯/灭灯补丁：在 CBTC 区域内统一输出 0/1/2 或灭灯索引
@@ -743,28 +745,10 @@ namespace Urbalis888.Map
             {
                 return 0;
             }
-            // 站台门打开时，在非 CBTC 灭灯状态下：
-            // 当前车站出站信号机显示禁行红灯；其余闭塞继续按 BVE 自身的占用关系变灯。
-            var cbtcDark = CbtcSignalMode
-                           && WaysideSettings.SignalScheme == SignalLightingScheme.Dark
-                           && !IsInAlwaysLitZone(section.Location);
-            if (PsdOpen && !cbtcDark)
-            {
-                if (IsPlatformDoorDepartureSignal(section)) return 0;
-                if (UsesStandardAspectIndexes(section)) return source;
-            }
             if (!IsInCBTCTerritory(section.Location)) return source;
 
-            int display;
-            if (UsesStandardAspectIndexes(section))
-            {
-                display = GetStandardSchemeSignal(section, source);
-            }
-            else
-            {
-                var original = NormalizeSignalAspect(source);
-                display = GetSchemeSignal(section, original);
-            }
+            var original = NormalizeSignalAspect(source);
+            var display = GetSchemeSignal(section, original);
 
             // 扣车站的信号机如果是点亮状态，必须是红灯
             if (display != WaysideSettings.SignalCancelIndex && IsHoldStationSignal(section))
@@ -772,26 +756,6 @@ namespace Urbalis888.Map
                 display = 0;
             }
             return display;
-        }
-
-        private bool IsPlatformDoorDepartureSignal(Section section)
-        {
-            if (section == null || !PsdOpen || currentWaysideStation == null) return false;
-            if (!currentWaysideStation.HasPlatformDoors || currentWaysideStation.Virtual) return false;
-            if (WaysideStationDepartureSignalLocation <= 0) return false;
-            return Math.Abs(section.Location - WaysideStationDepartureSignalLocation) <= 0.01;
-        }
-
-        /// <summary>判断该闭塞是否使用 BVE 标准的 0/2/4 现示编号（红/黄/绿）。</summary>
-        private static bool UsesStandardAspectIndexes(Section section)
-        {
-            var indexes = section?.SignalIndexes;
-            if (indexes == null) return false;
-            for (var i = 0; i < indexes.Length; i++)
-            {
-                if (indexes[i] >= 4) return true;
-            }
-            return false;
         }
 
         private static int NormalizeSignalAspect(int source)
@@ -854,49 +818,6 @@ namespace Urbalis888.Map
             }
         }
 
-        /// <summary>
-        /// 新版信号现示编号：0 禁行、2 注意、4 开放。
-        /// 保持 BVE 自身的闭塞占用与信号现示联动。
-        /// </summary>
-        private int GetStandardSchemeSignal(Section section, int source)
-        {
-            var alwaysLit = IsInAlwaysLitZone(section.Location);
-            var selfCbtc = CbtcSignalMode;
-
-            switch (WaysideSettings.SignalScheme)
-            {
-                case SignalLightingScheme.Dark:
-                    if (alwaysLit) return source;
-                    if (selfCbtc) return WaysideSettings.SignalCancelIndex;
-                    if (section.Location > SelfTrainLocation
-                        && section.Location <= SelfTrainLocation + WaysideSettings.SignalApproachDistance)
-                    {
-                        return source;
-                    }
-                    return WaysideSettings.SignalCancelIndex;
-
-                case SignalLightingScheme.LitApproachDark:
-                    if (!selfCbtc) return source;
-                    if (alwaysLit) return source;
-                    if (section.Location < SelfTrainLocation) return 0;
-                    if (section.Location < MovementAuthority) return WaysideSettings.SignalCancelIndex;
-                    return source;
-
-                case SignalLightingScheme.Lit:
-                    if (!selfCbtc) return source;
-                    if (alwaysLit) return source;
-                    if (section.Location < SelfTrainLocation) return source;
-                    return MovementAuthority > section.Location ? 4 : 0;
-
-                case SignalLightingScheme.LitSpecial:
-                    if (selfCbtc) return WaysideSettings.SignalSpecialIndex;
-                    return source;
-
-                default:
-                    return source;
-            }
-        }
-
         private bool IsHoldStationSignal(Section section)
         {
             if (section == null) return false;
@@ -928,6 +849,41 @@ namespace Urbalis888.Map
                 return candidate;
             }
             return null;
+        }
+
+        /// <summary>
+        /// 非 CBTC 点灯状态下站台门打开时，返回位于出站信号机闭塞内的模拟先行列车位置，
+        /// 让 BVE 按正常闭塞占用关系计算出站信号机及其后方信号机。
+        /// </summary>
+        private bool TryGetPlatformDoorPhantom(out PreTrainLocation location)
+        {
+            location = null;
+            if (!PsdOpen || CbtcSignalMode) return false;
+            if (currentWaysideStation == null
+                || !currentWaysideStation.HasPlatformDoors
+                || currentWaysideStation.Virtual)
+            {
+                return false;
+            }
+            var departureSignal = WaysideStationDepartureSignalLocation;
+            if (departureSignal <= 0) return false;
+            var sections = sectionManager?.Sections;
+            if (sections == null) return false;
+
+            var sectionIndex = -1;
+            for (var i = 0; i < sections.Count; i++)
+            {
+                if (Math.Abs(sections[i].Location - departureSignal) <= 0.01)
+                {
+                    sectionIndex = i;
+                    break;
+                }
+            }
+            if (sectionIndex < 0) return false;
+
+            // 模拟列车车头位于出站信号机后的闭塞内。
+            location = new PreTrainLocation(departureSignal + 0.01, sectionIndex);
+            return true;
         }
 
         // ───────────────────────────── 车站 / 扣车 ─────────────────────────────
@@ -1402,9 +1358,7 @@ namespace Urbalis888.Map
             if (original == 0) return false;
             if (!IsInCBTCTerritory(section.Location)) return true;
 
-            var display = UsesStandardAspectIndexes(section)
-                ? GetStandardSchemeSignal(section, original)
-                : GetSchemeSignal(section, original);
+            var display = GetSchemeSignal(section, original);
             if (display != WaysideSettings.SignalCancelIndex && IsHoldStationSignal(section))
             {
                 display = 0;
@@ -1478,17 +1432,24 @@ namespace Urbalis888.Map
 
         private class PreTrainLocationConverter : IPreTrainLocationConverter
         {
+            private readonly UrbalisMapPlugin Owner;
             private readonly Train SourceTrain;
             private readonly SectionManager SectionManager;
 
-            public PreTrainLocationConverter(Train sourceTrain, SectionManager sectionManager)
+            public PreTrainLocationConverter(UrbalisMapPlugin owner, Train sourceTrain,
+                SectionManager sectionManager)
             {
+                Owner = owner;
                 SourceTrain = sourceTrain;
                 SectionManager = sectionManager;
             }
 
             public PreTrainLocation Convert(PreTrainLocation source)
             {
+                if (Owner != null && Owner.TryGetPlatformDoorPhantom(out var phantom))
+                {
+                    return phantom;
+                }
                 if (SourceTrain == null) return source;
                 if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
                     && SourceTrain.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) return source;
