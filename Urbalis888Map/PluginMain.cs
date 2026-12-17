@@ -1402,7 +1402,9 @@ namespace Urbalis888.Map
             if (original == 0) return false;
             if (!IsInCBTCTerritory(section.Location)) return true;
 
-            var display = GetSchemeSignal(section, original);
+            var display = UsesStandardAspectIndexes(section)
+                ? GetStandardSchemeSignal(section, original)
+                : GetSchemeSignal(section, original);
             if (display != WaysideSettings.SignalCancelIndex && IsHoldStationSignal(section))
             {
                 display = 0;
