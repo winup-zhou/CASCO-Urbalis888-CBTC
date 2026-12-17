@@ -5,6 +5,7 @@
 
 **不兼容 OpenBVE。**
 
+- [BVE 6 矮型 LED 信号机、进路表示器和站台 TDT 模型](Samples/Signals/README.md)
 - 玩家安装、按键和操作说明：[PLAYER_GUIDE.md](PLAYER_GUIDE.md)
 - 线路 / 轨旁 JSON 设定说明：[UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)
 - 车辆侧插件接口示例：[Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)
