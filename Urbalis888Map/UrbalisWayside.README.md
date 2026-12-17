@@ -22,6 +22,7 @@
   "signalLightingScheme": "Dark",
   "signalSpecialIndex": 3,
   "signalApproachDistance": 1000,
+  "atbValidDistance": 40,
   "minTrainLength": 160,
   "stationMotionEndpoint": 5,
   "radioZones": [
@@ -85,7 +86,7 @@
   - `LitSpecial`：3.2.2 有特殊灯位的点灯方式
 - `signalSpecialIndex`：`LitSpecial` 方案下 CBTC 列车运行时使用的特殊灯位索引
 - `signalApproachDistance`：`Dark` 方案中非 CBTC 车接近时的点灯距离 [m]
-- `atbValidDistance`：ATB 有效状态在出站信号机前多少米开始显示 [m]；全局默认 0，
+- `atbValidDistance`：ATB 有效状态在出站信号机前多少米开始显示 [m]；全局默认 40，
   0 表示沿用平台占用范围；车站对象中可单独覆盖
 - `passDisplayDistance`：跳停图标显示范围（距跳停车站停车点多少米）[m]；全局默认 300，
   车站对象中可单独覆盖

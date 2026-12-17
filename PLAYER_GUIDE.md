@@ -599,9 +599,10 @@ file = UrbalisWayside.json
   "stationMotionEndpoint": 5,
   "signalCancelIndex": 255,
   "signalLightingScheme": "Dark",
-  "signalSpecialIndex": 3,
-  "signalApproachDistance": 1000,
-  "minTrainLength": 160,
+"signalSpecialIndex": 3,
+"signalApproachDistance": 1000,
+"atbValidDistance": 40,
+"minTrainLength": 160,
   "radioZones": [
     { "start": 0, "end": 3000 },
     { "start": 3200, "end": 8000 }
@@ -702,7 +703,7 @@ file = UrbalisWayside.json
 
 - `platformLength`：站台长度；
 - `autoTurnback`：是否支持 ATB/自动折返；
-- `atbValidDistance`：出站信号机前多少米开始显示 ATB 有效状态；未配置或为 0 时沿用平台占用范围；
+- `atbValidDistance`：出站信号机前多少米开始显示 ATB 有效状态；默认 40m，设为 0 时沿用平台占用范围；
 - `passDisplayDistance`：跳停图标显示范围（距停车点多少米）；未配置时使用顶层值，默认 300m；
 - `hasPlatformDoors`：是否设置站台门；
   - `psdOpenDelay` / `psdCloseDelay` / `psdRandomRange`：站台门动作模拟参数，单位为毫秒。

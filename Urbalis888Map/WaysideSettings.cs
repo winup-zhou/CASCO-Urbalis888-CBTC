@@ -115,7 +115,7 @@ namespace Urbalis888.Map
         /// <summary>常态灭灯方案中非 CBTC 车接近时的点灯距离 [m]。</summary>
         public static double SignalApproachDistance = 1000;
         /// <summary>ATB 有效显示范围默认值：出站信号机前多少米；0 表示沿用平台占用范围。</summary>
-        public static double AtbValidDistance = 0;
+        public static double AtbValidDistance = 40;
         /// <summary>跳停图标显示范围默认值：距停车点多少米；默认 300m。</summary>
         public static double PassDisplayDistance = 300;
         /// <summary>扣车/进路未开放时，移动授权终点在停车点后的附加距离 [m]。</summary>
@@ -146,7 +146,7 @@ namespace Urbalis888.Map
             SignalScheme = SignalLightingScheme.Dark;
             SignalSpecialIndex = 3;
             SignalApproachDistance = 1000;
-            AtbValidDistance = 0;
+            AtbValidDistance = 40;
             PassDisplayDistance = 300;
             StationMotionEndpoint = 5;
             MinTrainLength = 160;
@@ -207,7 +207,7 @@ namespace Urbalis888.Map
                     var distance = document.AtbValidDistance.Value;
                     if (double.IsNaN(distance) || double.IsInfinity(distance) || distance < 0)
                     {
-                        MapLog.Write($"Wayside: atbValidDistance 非法（{distance}），兜底为 0（沿用平台占用范围）");
+                        MapLog.Write($"Wayside: atbValidDistance 非法（{distance}），兜底为 40m");
                     }
                     else
                     {
