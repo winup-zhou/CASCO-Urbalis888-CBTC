@@ -733,8 +733,7 @@ namespace Urbalis888 {
                                     && hasValidMovementAuthority;
             UrbalisState.CmAmAvailable = cmAmBaseAvailable
                                          && atoInitSuccessShown;
-            if (cmAmPromptAfterOffPending
-                && UrbalisState.CabActive && UrbalisState.OffMode)
+            if (cmAmPromptAfterOffPending && UrbalisState.CabActive)
             {
                 cmAmPromptAfterOffSeenOff = true;
             }
