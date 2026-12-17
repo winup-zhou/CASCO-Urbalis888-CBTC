@@ -242,19 +242,6 @@ namespace Urbalis888 {
                 atoInitTestCompleted = true;
                 if (!UrbalisState.AtbActive) modeAvailableMessageShown = false;
             }
-            if (!atoInitScenarioIsJump && !atoInitInitialHandlesKnown)
-            {
-                // OnStarted 时若尚无法读取初始手柄，则用首帧输入补记一次。
-                var initialHandles = atsPlugin?.Handles;
-                var initialNotch = initialHandles?.NotchInfo;
-                if (initialHandles != null && initialNotch != null)
-                {
-                    atoInitInitialHandlesKnown = true;
-                    atoInitInitialHandlesNeb =
-                        initialHandles.ReverserPosition == ReverserPosition.N
-                        && initialHandles.BrakeNotch == initialNotch.EmergencyBrakeNotch;
-                }
-            }
             if (UrbalisState.CabActive)
             {
                 if (!UrbalisState.OffMode) cabOffScreenWakeStart = -1;
@@ -263,10 +250,19 @@ namespace Urbalis888 {
             {
                 if (atoInitScenarioIsJump)
                 {
-                    // 跳站流程保持原有行为：重新允许初始化测试。
-                    atoInitTestTriggered = false;
-                    atoInitSuccessShown = false;
-                    atoInitTestStartTime = 0;
+                    if (!(atoInitSuccessShown || atoInitTestCompleted))
+                    {
+                        // 尚未完成初始化时，跳站流程保持原有行为：重新允许初始化测试。
+                        atoInitTestTriggered = false;
+                        atoInitSuccessShown = false;
+                        atoInitTestStartTime = 0;
+                    }
+                    else
+                    {
+                        modeAvailableMessageShown = false;
+                        cmAmPromptAfterOffPending = true;
+                        cmAmPromptAfterOffSeenOff = false;
+                    }
                 }
                 else
                 {

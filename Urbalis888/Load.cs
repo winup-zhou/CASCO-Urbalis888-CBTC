@@ -118,7 +118,6 @@ namespace Urbalis888
         private static bool jumpInitDirectCompleted;
         private static bool jumpInitDirectSuccessPending;
         private static bool atoInitScenarioIsJump;
-        private static bool atoInitInitialHandlesKnown;
         private static bool atoInitInitialHandlesNeb;
         private static bool atoInitFirstActivationHandled;
         private static bool atoInitTestCompleted;
@@ -333,36 +332,35 @@ namespace Urbalis888
             // 首次场景启动时 OnStarted 先于 ScenarioCreated；ScenarioCreated 之后
             // 再次收到 Started 就是 BVE 跳站（或重新初始化）。
             bool isJump = scenarioReadyForJumpDetection;
+            bool preserveAtoInit = isJump && (atoInitSuccessShown || atoInitTestCompleted);
             // 对应旧 ATS 插件的 Initialize(int brake)
             ResetState();
             atoInitScenarioIsJump = isJump;
+            if (preserveAtoInit)
+            {
+                // ATC 初始化已完成时，跳站到中间站不应再次执行完整初始化流程。
+                atoInitFirstActivationHandled = true;
+                atoInitTestTriggered = true;
+                atoInitSuccessShown = true;
+                atoInitTestCompleted = true;
+                modeAvailableMessageShown = false;
+            }
             if (isJump)
             {
-                var handles = AtsPlugin?.Handles;
-                var notchInfo = handles?.NotchInfo;
-                if (handles != null && notchInfo != null)
+                // 初始手柄是否 N+EB 由 OnStarted 传入的初始制动位置决定。
+                bool atOffPosition = e.DefaultBrakePosition == BrakePosition.Emergency;
+                if (!preserveAtoInit)
                 {
-                    bool atOffPosition = handles.ReverserPosition == ReverserPosition.N
-                        && handles.BrakeNotch == notchInfo.EmergencyBrakeNotch;
                     jumpInitDirectCompleted = !atOffPosition;
-                    PluginLog.Write($"BVE跳站: 初始手柄 换向={handles.ReverserPosition}, "
-                        + $"制动={handles.BrakeNotch}, 紧急制动位={notchInfo.EmergencyBrakeNotch}, "
-                        + $"ATC初始化直接完成={jumpInitDirectCompleted}");
                 }
-                else
-                {
-                    PluginLog.Write("BVE跳站: 初始手柄不可用，按正常 ATC 初始化测试处理");
-                }
+                PluginLog.Write($"BVE跳站: 初始制动={e.DefaultBrakePosition}, "
+                    + $"ATC初始化直接完成={jumpInitDirectCompleted}, 保留已完成初始化={preserveAtoInit}");
             }
             else
             {
-                var handles = AtsPlugin?.Handles;
-                var notchInfo = handles?.NotchInfo;
-                atoInitInitialHandlesKnown = handles != null && notchInfo != null;
-                atoInitInitialHandlesNeb = atoInitInitialHandlesKnown
-                    && handles.ReverserPosition == ReverserPosition.N
-                    && handles.BrakeNotch == notchInfo.EmergencyBrakeNotch;
-                PluginLog.Write($"ATC初始化: 场景启动 初始N+EB={atoInitInitialHandlesNeb}");
+                atoInitInitialHandlesNeb = e.DefaultBrakePosition == BrakePosition.Emergency;
+                PluginLog.Write($"ATC初始化: 场景启动 初始制动={e.DefaultBrakePosition}, "
+                    + $"初始N+EB={atoInitInitialHandlesNeb}");
             }
             // Native.Opened 可能在插件 Load 之前已经触发过，这里再订阅一次确保 ATS 按键可用
             SubscribeKeys();
@@ -542,7 +540,6 @@ namespace Urbalis888
             atoInitBlockedByAtb = false;
             cmAmPromptAfterOffPending = false;
             cmAmPromptAfterOffSeenOff = false;
-            atoInitInitialHandlesKnown = false;
             atoInitInitialHandlesNeb = false;
             atoInitScenarioIsJump = false;
             reverseStartLocation = Config.LessInf;
