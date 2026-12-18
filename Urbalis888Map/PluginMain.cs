@@ -940,7 +940,7 @@ namespace Urbalis888.Map
             var current = CurrentTime.TotalMilliseconds;
             foreach (var station in WaysideSettings.Stations)
             {
-                if (IsStationPass(station)) continue;
+                if (station.Pass) continue;
                 if (station.RouteOpenTime <= 0) continue;
                 if (TimeOfDay.RemainingMs((int)current, station.RouteOpenTime) <= 0) continue;
                 var holdSignal = FindFirstSignalSectionAfter(station.StopPosition);
@@ -1294,7 +1294,9 @@ namespace Urbalis888.Map
                     ? TimeSpan.FromMilliseconds(station.DepartureTime)
                     : TimeSpan.Zero;
 
-                TrainHold = !NextStaPass
+                // 通过站在 BM/IXL 下只是 ATO 不知道跳停而仍按停车站停车，
+                // 不应因此被当作扣车车站。
+                TrainHold = !station.Pass
                             && SelfTrainLocation <= station.StopPosition + MapConfig.StationEndDistance
                             && IsStationHoldActive(station, CurrentTime.TotalMilliseconds);
                 return;
