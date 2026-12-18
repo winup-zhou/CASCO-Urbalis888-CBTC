@@ -494,6 +494,7 @@ static bool manualEbLatched;
 
             CalculatedLimit maximumCurve = null, targetCurve = null, recommendCurve = null;
             SpeedLimit dmiRecommendEndpoint = null;
+            bool bmInitialNoAuthority = false;
             var communicationBmAuthority = false;
             if (signalMode != OperationLevel.BM) communicationBmLossFallback = false;
 
@@ -512,16 +513,6 @@ static bool manualEbLatched;
                 case OperationLevel.BM:
                     // BM（点式）
                     if (driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;
-                    // CBTC 追车进入被前车占用的闭塞后再降级 BM：按越过信号机处理，
-                    // 保持紧急制动直到司机转 RM 确认。
-                    if (mapPlugin != null && mapPlugin.HasBmTrainBlockStop && !BMSignalOverrun)
-                    {
-                        BMSignalOverrun = true;
-                        if (!bmHeadIdentificationPending)
-                            ArmBmHeadIdentificationHold("BM 当前闭塞被前车占用");
-                        Log("通信 BM 当前闭塞仍被前车占用，按越过信号机处理");
-                        PluginLog.Write("通信 BM 当前闭塞仍被前车占用，按越过信号机处理");
-                    }
                     if (BMSignalOverrun)
                     {
                         // 越过关闭信号机后，无论应答器里的防护点在哪里都立即失去移动授权。
@@ -537,7 +528,15 @@ static bool manualEbLatched;
                     {
                         // 通信 BM：有无线时直接使用 Map 插件从前方下个信号机主应答器
                         // 的 SendData 解码出的停车点/防护点，不需要再刷应答器。
-                        if (mapPlugin.HasBmMainAuthority)
+                        if (mapPlugin.HasBmTrainBlockStop)
+                        {
+                            // 当前闭塞被前车占用时通信 BM 不授予向前的移动授权；
+                            // 这不是越过信号机，按普通失去授权/超速处理。
+                            var stop = Math.Min(location, mapPlugin.BmTrainBlockStopPosition);
+                            movementEndpoint = new SpeedLimit(0, stop);
+                            stoppingEndpoint = new SpeedLimit(0, stop);
+                        }
+                        else if (mapPlugin.HasBmMainAuthority)
                         {
                             stoppingEndpoint = new SpeedLimit(0, mapPlugin.BmMainStopPosition);
                             movementEndpoint = new SpeedLimit(0, mapPlugin.BmMainProtectionPosition);
@@ -581,6 +580,7 @@ static bool manualEbLatched;
                         // 未定位，或未识别且没有有效 BM 应答器授权时，没有移动授权。
                         movementEndpoint = new SpeedLimit(0, location);
                         stoppingEndpoint = new SpeedLimit(movementEndpoint.Limit, movementEndpoint.Location);
+                        bmInitialNoAuthority = true;
                     }
                     var bmStopLimit = stoppingEndpoint.Location > -Config.LessInf
                                       && stoppingEndpoint.Location < Config.LessInf
@@ -1145,8 +1145,8 @@ static bool manualEbLatched;
                         UpdateWarningLevel(false, stateTime, driveMode);
                     }
                 }
-            } else if (signalMode == OperationLevel.BM || BMSignalOverrun) {
-                // BM（点式）下冲出移动授权终点，或主应答器越过关闭信号机。
+            } else if (BMSignalOverrun) {
+                // 只有读到关闭信号机主应答器触发的紧急制动才按“越过信号机”处理。
                 if (state.Speed == 0) {
                     // 停稳后降级到RM模式。等待确认。
                     handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
@@ -1175,6 +1175,45 @@ static bool manualEbLatched;
                 UrbalisState.TargetDistanceM = 0;
                 UrbalisState.TargetSpeedKmh = 0;
                 handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            } else if (signalMode == OperationLevel.BM) {
+                if (bmInitialNoAuthority)
+                {
+                    // 改变模式进入 BM 后尚未取得有效授权：不是超速或越过信号机，
+                    // 显示无授权；若车辆仍有速度则施加 EB 保护，但不生成超速/越界信息。
+                    if (state.Speed != 0)
+                    {
+                        ebState = EbState.Automatic;
+                        ebCauseActive = true;
+                        UrbalisState.EbLevel = EbLevelState.Intervention;
+                        UrbalisState.EbState = 0;
+                        handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                    }
+                    ebSpeed = 3;
+                    recommendSpeed_on_dmi = 0;
+                    recommendSpeed = -10;
+                    targetSpeed = 0;
+                    targetDistance = -10;
+                    forceHideTargetInfo = true;
+                }
+                else
+                {
+                    // BM 其他失去移动授权或冲出停车点情况按正常超速处理。
+                    if (ebState == EbState.None) AddEbMessage(5);
+                    ebState = EbState.Automatic;
+                    ebCauseActive = true;
+                    UrbalisState.EbLevel = EbLevelState.Intervention;
+                    UrbalisState.EbState = 0;
+                    ebSpeed = 0;
+                    recommendSpeed_on_dmi = 0;
+                    recommendSpeed = -10;
+                    targetSpeed = 0;
+                    targetDistance = -10;
+                    forceHideTargetInfo = true;
+                    UrbalisState.TargetDistanceBar = 0;
+                    UrbalisState.TargetDistanceM = 0;
+                    UrbalisState.TargetSpeedKmh = 0;
+                    handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+                }
             } else if (UrbalisState.RadioFailure) {
                 // CBTC 中丢失无线 → 丢失 CBTC 移动授权 → 施加紧急制动到停车
                 ebState = EbState.Automatic;
@@ -1421,6 +1460,8 @@ static bool manualEbLatched;
             // 不需要等待实际车门打开后才显示 M5 未授权开门。
             if (VehicleInterface.DoorEnableBypass)
                 UrbalisState.DoorRelease = DoorReleaseState.Released;
+            if (bmInitialNoAuthority && !BMSignalOverrun)
+                UrbalisState.DoorRelease = DoorReleaseState.Released;
 
             // ATB 换端初始化期间：隐藏停车窗、发车指示和发车倒计时，短暂显示未授权开门。
             if (UrbalisState.AtbEndChange)
@@ -1480,6 +1521,13 @@ static bool manualEbLatched;
             {
                 // 扣车时无论车门是否关闭，EB 干预速度都保留到车辆严格零速后才归零。
                 ebSpeed = state.Speed == 0 ? 0 : 3;
+                forceHideTargetInfo = true;
+            }
+            if (bmInitialNoAuthority && !BMSignalOverrun)
+            {
+                // 与开门/站内停准的无授权显示一致：EB 干预速度 3 km/h、推荐速度 0。
+                recommendSpeed_on_dmi = 0;
+                ebSpeed = 3;
                 forceHideTargetInfo = true;
             }
 

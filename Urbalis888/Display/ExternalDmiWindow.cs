@@ -15,7 +15,10 @@ namespace Urbalis888.Display
         private readonly ExternalForm form;
         private readonly DmiCanvas canvas;
         private readonly Bitmap bitmap;
+        private readonly ContextMenuStrip contextMenu;
+        private readonly ToolStripMenuItem hideTitleItem;
         private bool disposed;
+        private bool titleHidden;
 
         public ExternalDmiWindow(int width, int height, bool topMost)
         {
@@ -36,6 +39,14 @@ namespace Urbalis888.Display
                 MinimizeBox = false,
             };
             form.Controls.Add(canvas);
+            contextMenu = new ContextMenuStrip();
+            hideTitleItem = new ToolStripMenuItem("隐藏标题");
+            hideTitleItem.Click += OnToggleTitle;
+            contextMenu.Items.Add(hideTitleItem);
+            contextMenu.Items.Add(new ToolStripSeparator());
+            var closeItem = new ToolStripMenuItem("关闭");
+            closeItem.Click += (sender, args) => form.Close();
+            contextMenu.Items.Add(closeItem);
             canvas.MouseDown += OnMouseDown;
             canvas.MouseMove += OnMouseMove;
             canvas.MouseUp += OnMouseUp;
@@ -64,6 +75,20 @@ namespace Urbalis888.Display
             canvas.Invalidate();
         }
 
+        private void OnToggleTitle(object sender, EventArgs e)
+        {
+            if (disposed || form == null || form.IsDisposed) return;
+            var center = new Point(form.Left + form.Width / 2, form.Top + form.Height / 2);
+            var clientSize = form.ClientSize;
+            titleHidden = !titleHidden;
+            form.SuspendLayout();
+            form.FormBorderStyle = titleHidden ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            form.ClientSize = clientSize;
+            form.ResumeLayout(false);
+            form.Location = new Point(center.X - form.Width / 2, center.Y - form.Height / 2);
+            hideTitleItem.Checked = titleHidden;
+        }
+
         private void OnMouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
@@ -86,6 +111,11 @@ namespace Urbalis888.Display
 
         private void OnMouseUp(object sender, MouseEventArgs e)
         {
+            if (e.Button == MouseButtons.Right)
+            {
+                contextMenu.Show(canvas, e.Location);
+                return;
+            }
             if (e.Button != MouseButtons.Left) return;
             Urbalis888Ats.ClearPressed();
             if (!TryMap(e.Location, out var x, out var y)) return;
@@ -132,6 +162,7 @@ namespace Urbalis888.Display
             {
                 // BVE 退出时窗口可能已经销毁，忽略
             }
+            contextMenu.Dispose();
             bitmap.Dispose();
         }
 
