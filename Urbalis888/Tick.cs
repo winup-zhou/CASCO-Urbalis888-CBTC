@@ -531,10 +531,11 @@ static bool manualEbLatched;
                         if (mapPlugin.HasBmTrainBlockStop)
                         {
                             // 当前闭塞被前车占用时通信 BM 不授予向前的移动授权；
-                            // 这不是越过信号机，按普通失去授权/超速处理。
+                            // 与 BM 初始无有效授权相同，按无授权显示处理，不按超速/越过信号机。
                             var stop = Math.Min(location, mapPlugin.BmTrainBlockStopPosition);
                             movementEndpoint = new SpeedLimit(0, stop);
                             stoppingEndpoint = new SpeedLimit(0, stop);
+                            bmInitialNoAuthority = true;
                         }
                         else if (mapPlugin.HasBmMainAuthority)
                         {
@@ -1521,9 +1522,10 @@ static bool manualEbLatched;
                 ebSpeed = state.Speed == 0 ? 0 : 3;
                 forceHideTargetInfo = true;
             }
-            if (bmInitialNoAuthority && !BMSignalOverrun)
+            if (bmInitialNoAuthority && !BMSignalOverrun && !doorOpen)
             {
-                // 与开门/站内停准的无授权显示一致：EB 干预速度 3 km/h、推荐速度 0。
+                // 初始无有效授权显示 EB 干预速度 3 km/h、推荐速度 0；
+                // 开门状态保持原有开门显示逻辑不变。
                 recommendSpeed_on_dmi = 0;
                 ebSpeed = 3;
                 forceHideTargetInfo = true;
