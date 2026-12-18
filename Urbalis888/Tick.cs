@@ -492,6 +492,7 @@ static bool manualEbLatched;
             }
 
             CalculatedLimit maximumCurve = null, targetCurve = null, recommendCurve = null;
+            SpeedLimit dmiRecommendEndpoint = null;
             var communicationBmAuthority = false;
             if (signalMode != OperationLevel.BM) communicationBmLossFallback = false;
 
@@ -582,6 +583,8 @@ static bool manualEbLatched;
                                       && stoppingEndpoint.Location < Config.LessInf
                         ? stoppingEndpoint
                         : movementEndpoint;
+                    // 推荐速度按停车点计算；目标速度和紧急制动干预速度按防护点计算。
+                    dmiRecommendEndpoint = bmStopLimit;
                     maximumCurve = CalculatedLimit.Calculate(location,
                         Config.EbPatternDeceleration, Config.RecommendSpeedOffset, movementEndpoint, trackLimit);
                     // BM 的目标速度始终按防护点计算，停车点只用于其他停车控制。
@@ -648,10 +651,10 @@ static bool manualEbLatched;
                     break;
             }
             // 黄色指针使用推荐速度曲线；它不使用司机最大常用制动曲线。
-            var dmiRecommendCurve = maximumCurve == null
-                ? null
-                : CalculatedLimit.Calculate(location, Config.RecommendDeceleration, 0,
-                    movementEndpoint, trackLimit);
+                var dmiRecommendCurve = maximumCurve == null
+                    ? null
+                    : CalculatedLimit.Calculate(location, Config.RecommendDeceleration, 0,
+                        dmiRecommendEndpoint ?? movementEndpoint, trackLimit);
             if (maximumCurve != null) {
                 // BM / CBTC 有速度曲线
                 ebSpeed = Math.Min(Config.MaxSpeed, Math.Max(0, maximumCurve.CurrentTarget));

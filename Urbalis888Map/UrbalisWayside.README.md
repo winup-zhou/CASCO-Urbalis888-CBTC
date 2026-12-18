@@ -192,8 +192,9 @@ ATB 有效状态的速度上限由车载 `UrbalisConfig.ini` 的 `[safety] atbva
   `SignalLimitedMovementAuthority`，只用于通信 BM 缺少主/填充应答器时的兜底。
   CBTC 模式下通信 BM 的主/填充应答器数据不参与移动授权计算。
 - 通信 BM 在定位且完成识别后可直接原地升级 BM，不等待下一主/填充应答器；升级仍受近处信号机
-  升级保护限制。前方信号机实际显示禁止（含扣车站强制红灯）时，通信 BM 不能越过该信号机，
-  Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protect=...`。
+升级保护限制。前方信号机实际显示禁止（含扣车站强制红灯）时，通信 BM 不能越过该信号机，
+Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protect=...`。
+- BM 的推荐速度按停车点计算，目标速度和紧急制动干预速度按防护点计算。
 - IXL/BM 升级 CBTC 要求 CBTC 移动授权有效、终点在当前位置前方，且未被近处信号机升级保护阻止；
   不再额外要求进路开放或非通过站扣车状态。CBTC 移动授权
   随前车车尾防护连续变化，不会因为前车占用闭塞导致固定闭塞信号机红灯而停在
