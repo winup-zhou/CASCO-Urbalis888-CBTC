@@ -455,7 +455,8 @@ static bool manualEbLatched;
                 }
                 UrbalisState.TrainIdentified = mapPlugin.TrainIdentified;
                 if (mapPlugin.CanUpgradeToCBTC && signalMode < OperationLevel.CBTC && localised
-                    && !bmHeadIdentificationPending && !(BMstatus && BMforced))
+                    && !bmHeadIdentificationPending && !BMSignalOverrun
+                    && !(BMstatus && BMforced))
                 {
                     signalMode = OperationLevel.CBTC;
                     RMstatus = false;
@@ -516,6 +517,8 @@ static bool manualEbLatched;
                     if (mapPlugin != null && mapPlugin.HasBmTrainBlockStop && !BMSignalOverrun)
                     {
                         BMSignalOverrun = true;
+                        if (!bmHeadIdentificationPending)
+                            ArmBmHeadIdentificationHold("BM 当前闭塞被前车占用");
                         Log("通信 BM 当前闭塞仍被前车占用，按越过信号机处理");
                         PluginLog.Write("通信 BM 当前闭塞仍被前车占用，按越过信号机处理");
                     }

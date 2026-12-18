@@ -83,6 +83,7 @@ namespace Urbalis888
                 // RM 模式按钮：RM 指示灯点亮（速度低于 RM 限速且接近移动授权终点）时才可进入 RM
                 if (UrbalisState.RMButtonLit)
                 {
+                    var wasSignalOverrun = BMSignalOverrun;
                     ebState = EbState.None;
                     signalMode = OperationLevel.IXL;
                     driveMode = DrivingMode.RM;
@@ -92,8 +93,13 @@ namespace Urbalis888
                     BMPreselectedInRm = false;
                     BMsel = false;
                     BMSignalOverrun = false;
-                    bmHeadIdentificationPending = false;
-                    bmHeadIdentificationSignalLocation = double.NaN;
+                    if (wasSignalOverrun)
+                    {
+                        // 越过信号机后转 RM 只确认越界；仍须通过前方信号机并重新识别，
+                        // 不能因为转 RM 就立即自动升级回 CBTC。
+                        if (!bmHeadIdentificationPending)
+                            ArmBmHeadIdentificationHold("BM 越过信号机");
+                    }
                     UrbalisState.EbLevel = EbLevelState.None;
                     UrbalisState.RadioFailure = false;
                     FixIncompatibleModes();
@@ -284,6 +290,8 @@ namespace Urbalis888
                             // 主应答器在信号关闭时被越过：立即视为越过信号机。
                             // 应答器里的防护点可能包含 Overlap，不能据此继续延伸授权。
                             BMSignalOverrun = true;
+                            if (!bmHeadIdentificationPending)
+                                ArmBmHeadIdentificationHold("BM 主应答器越过关闭信号机");
                             ApplyBmPoints(location, location, "BM主应答器(信号关闭，越过信号机)");
                             Log("越过关闭信号机的主应答器，触发紧急制动");
                         }
