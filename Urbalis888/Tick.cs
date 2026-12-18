@@ -1522,6 +1522,16 @@ static bool manualEbLatched;
                 ebSpeed = state.Speed == 0 ? 0 : 3;
                 forceHideTargetInfo = true;
             }
+            // 未定位或未识别时不具备 CBTC/BM 初始移动授权，扣车/车门状态不能把
+            // 该初始无授权显示压成 0；与 CBTC/BM 初始无授权形态保持一致。
+            if (signalMode > OperationLevel.IXL
+                && (!localised || !UrbalisState.TrainIdentified)
+                && !BMSignalOverrun)
+            {
+                recommendSpeed_on_dmi = 0;
+                ebSpeed = 3;
+                forceHideTargetInfo = true;
+            }
             if (bmInitialNoAuthority && !BMSignalOverrun && !doorOpen)
             {
                 // 初始无有效授权显示 EB 干预速度 3 km/h、推荐速度 0；
