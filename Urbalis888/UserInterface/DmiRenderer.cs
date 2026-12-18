@@ -665,11 +665,17 @@ namespace Urbalis888.Display
                                        && !UrbalisState.RMRMode;
             // 车次号/目的地也必须完成定位、识别且通信有效后才显示。
             var vehicleInfoAvailable = identityAvailable;
+            // 虚拟站台在 CBTC 下以 TDT 点亮作为解除占位符的时机。
+            var virtualTdtRevealed = stationInfoAvailable
+                                     && UrbalisState.Level == OperationLevel.CBTC
+                                     && StationManager.NextStation.Virtual
+                                     && Urbalis888Ats.mapPlugin?.TdtVisible == true;
             // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
             var cbtcStopPlaceholder = stationInfoAvailable
                                       && UrbalisState.Level == OperationLevel.CBTC
                                       && StationManager.Stopped
-                                      && !StationManager.Arrived;
+                                      && !StationManager.Arrived
+                                      && !virtualTdtRevealed;
             DrawStationNameCentered(dc,
                 stationInfoAvailable && !cbtcStopPlaceholder ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
             DrawTextCenter(dc,
@@ -677,7 +683,9 @@ namespace Urbalis888.Display
                     ? "---"
                     : stationInfoAvailable ? FormatTerminal(Urbalis888Ats.destination) : "---",
                 topCol2, 39, 20, White);
-            if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
+            if (!RightDialogOpen
+                && (UrbalisState.ShowDepartureCountdown
+                    || (virtualTdtRevealed && StationManager.NextStation.DepartureTime > 0)))
             {
                 var depTop = TimeSpan.FromMilliseconds(StationManager.NextStation.DepartureTime);
                 DrawTextCenter(dc,

@@ -1082,7 +1082,10 @@ namespace Urbalis888.Map
         {
             var sections = sectionManager?.Sections;
             if (sections == null || sections.Count == 0) return false;
-            var index = GetSectionIndex(station.StopPosition, sections);
+            // 停车点恰好位于区段边界时（如虚拟终点站），站台在停车点后方，
+            // 应取含站台的上一闭塞，而不是从停车点刚开始的下一闭塞。
+            var index = GetSectionIndex(station.StopPosition - 0.01, sections);
+            if (index < 0) index = GetSectionIndex(station.StopPosition, sections);
             if (index < 0) return false;
             var start = sections[index].Location;
             var end = SectionEnd(index, sections);
