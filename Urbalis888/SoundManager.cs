@@ -55,6 +55,7 @@ namespace Urbalis888
         private static bool lastEbActive;
         private static bool lastWarning;
         private static bool lastBmPrompt;
+        private static bool lastTargetShown;
         private static double lastTargetSpeed = double.NaN;
         private static bool lastDepartureAllowed;
         private static int lastMessageCount;
@@ -75,6 +76,7 @@ namespace Urbalis888
             lastEbActive = false;
             lastWarning = false;
             lastBmPrompt = false;
+            lastTargetShown = false;
             lastTargetSpeed = double.NaN;
             lastDepartureAllowed = false;
             lastMessageCount = 0;
@@ -134,7 +136,8 @@ namespace Urbalis888
                 lastWarning = UrbalisState.EbLevel == EbLevelState.Warning;
                 SetWarning(lastWarning);
                 lastBmPrompt = Urbalis888Ats.BMsel;
-                lastTargetSpeed = UrbalisState.ShowTargetInfo
+                lastTargetShown = UrbalisState.ShowTargetInfo;
+                lastTargetSpeed = lastTargetShown
                     ? (Urbalis888Ats.nextLimit?.Limit ?? double.NaN)
                     : double.NaN;
                 // 场景开始时消息列表已清空；首帧新增的低/高优先级消息仍需触发提示音。
@@ -168,8 +171,9 @@ namespace Urbalis888
             var targetSpeedChanged = targetSpeedValid
                                      && (double.IsNaN(lastTargetSpeed)
                                          || Math.Abs(targetSpeed - lastTargetSpeed) > 0.5);
-            if (targetSpeedChanged) Play("target");
-            // 只记录真正显示过的目标速度，避免消失后同速重新出现时再响一次。
+            // 目标消失的那一帧不响；消失后重新出现（即使速度相同）应再次播放。
+            if (targetSpeedValid && (!lastTargetShown || targetSpeedChanged)) Play("target");
+            lastTargetShown = targetSpeedValid;
             if (targetSpeedValid) lastTargetSpeed = targetSpeed;
 
             // 新消息：优先级 2 为高优先级，优先级 1 为低优先级
