@@ -1460,8 +1460,6 @@ static bool manualEbLatched;
             // 不需要等待实际车门打开后才显示 M5 未授权开门。
             if (VehicleInterface.DoorEnableBypass)
                 UrbalisState.DoorRelease = DoorReleaseState.Released;
-            if (bmInitialNoAuthority && !BMSignalOverrun)
-                UrbalisState.DoorRelease = DoorReleaseState.Released;
 
             // ATB 换端初始化期间：隐藏停车窗、发车指示和发车倒计时，短暂显示未授权开门。
             if (UrbalisState.AtbEndChange)

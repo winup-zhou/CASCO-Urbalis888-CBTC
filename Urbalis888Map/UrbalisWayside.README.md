@@ -187,8 +187,8 @@ ATB 有效状态的速度上限由车载 `UrbalisConfig.ini` 的 `[safety] atbva
   按普通失去移动授权/超速处理，不提示“越过信号机”；只有 BM 读到关闭信号机主应答器
   才按越过信号机处理。Map 日志输出
   `BmBlock: currentBlock=... occupied by preceding train, ...`。
-- 进入 BM 时若尚未取得有效移动授权，不按超速/越过信号机处理，显示与开门无授权相同的
-  无授权状态（EB 干预速度 3 km/h、推荐速度 0）。
+- 进入 BM 时若尚未取得有效移动授权，不按超速/越过信号机处理：EB 干预速度显示
+  3 km/h、推荐速度 0，但不显示“无 ATC 授权开门”图标。
 - CBTC 移动授权按前车车尾防护、扣车/防护点和 CBTC 区域边界计算，不再被固定闭塞
   信号机的原始红灯截断；固定闭塞信号机限制值单独保存在
   `SignalLimitedMovementAuthority`，只用于通信 BM 缺少主/填充应答器时的兜底。
