@@ -82,6 +82,10 @@ namespace Urbalis888 {
 
         /// <summary>DMI 在驾驶台面板上的四边形，未配置时不显示。</summary>
         public static Quad? HmiQuad = null;
+        /// <summary>是否启用独立外置 DMI 窗口（鼠标点击同样可操作 DMI）。</summary>
+        public static bool ExternalWindow = false;
+        /// <summary>外置 DMI 窗口是否置顶。</summary>
+        public static bool ExternalWindowTopMost = false;
 
         /// <summary>RM 按钮点亮：距移动授权终点小于该值（米）。</summary>
         public static double RMButtonDistance = 200;
@@ -294,6 +298,8 @@ namespace Urbalis888 {
             if (AutoBrightnessMax < AutoBrightnessMin) AutoBrightnessMax = AutoBrightnessMin;
 
             HmiQuad = dict.CfgQuad("display.hmiquad");
+            dict.Cfg("display.externalwindow", ref ExternalWindow);
+            dict.Cfg("display.externalwindowtopmost", ref ExternalWindowTopMost);
 
             var accelText = "0:3.3";
             dict.Cfg("operation.acceleration", ref accelText);

@@ -28,6 +28,7 @@ namespace Urbalis888.Display
         private GraphicsDevice device;
         private DmiRenderer renderer;
         private ScreenSurface hmiSurface;
+        private ExternalDmiWindow externalWindow;
         private Scenario scenario;
         private bool disposed;
         private bool pendingAttach;
@@ -73,6 +74,30 @@ namespace Urbalis888.Display
             renderer = renderer ?? new DmiRenderer(device);
 
             AttachSurface(ref hmiSurface, "DMI", new Size(Config.HmiWidth, Config.HmiHeight), Config.HmiQuad);
+
+            if (Config.ExternalWindow)
+            {
+                try
+                {
+                    externalWindow = new ExternalDmiWindow(
+                        Config.HmiWidth, Config.HmiHeight, Config.ExternalWindowTopMost);
+                    PluginLog.Write($"External DMI window: visible={externalWindow.IsAvailable}");
+                }
+                catch (Exception ex)
+                {
+                    externalWindow = null;
+                    PluginLog.Exception("External DMI window", ex);
+                    Urbalis888Ats.Log("创建外置 DMI 窗口失败: " + ex.Message);
+                }
+            }
+
+            if (hmiSurface == null && Config.ExternalWindow)
+            {
+                // 未配置驾驶台屏幕但启用了外置窗口：创建纯离屏画布用于回读。
+                hmiSurface = new ScreenSurface(device, "DMI",
+                    new Size(Config.HmiWidth, Config.HmiHeight), new Quad());
+                PluginLog.Write("DMI: offscreen surface for external window created");
+            }
 
             if (hmiSurface == null)
             {
@@ -144,7 +169,8 @@ namespace Urbalis888.Display
 
             // 窗口最小化 / 隐藏时 D3D9 设备处于丢失状态，继续写纹理会抛
             // D3DERR_INVALIDCALL 并把 BVE 打崩，这里直接跳过整个绘制循环。
-            if (MainForm != null &&
+            var externalVisible = externalWindow != null && externalWindow.IsAvailable;
+            if (!externalVisible && MainForm != null &&
                 (MainForm.IsDisposed || !MainForm.Visible ||
                  MainForm.WindowState == FormWindowState.Minimized))
             {
@@ -163,7 +189,9 @@ namespace Urbalis888.Display
                 {
                     try
                     {
-                        hmiSurface.Render((dc, size) => renderer.DrawDmi(dc, size, state));
+                        var capture = externalVisible ? externalWindow.Bitmap : null;
+                        hmiSurface.Render((dc, size) => renderer.DrawDmi(dc, size, state), capture);
+                        externalWindow?.RefreshWindow();
                     }
                     catch (Exception ex)
                     {
@@ -319,6 +347,15 @@ namespace Urbalis888.Display
                 }
 
                 hmiSurface = null;
+                try
+                {
+                    externalWindow?.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    Urbalis888Ats.Log("释放外置 DMI 窗口失败: " + ex.Message);
+                }
+                externalWindow = null;
 
                 renderer?.Dispose();
                 renderer = null;

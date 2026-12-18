@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.Numerics;
 
 using BveTypes.ClassWrappers;
@@ -93,6 +94,8 @@ namespace Urbalis888.Display
         /// <summary>确保 D3D9 纹理存在，且在 BVE 重建设备后能自动刷新。</summary>
         private void EnsureD3D9Texture()
         {
+            // 只外置显示、未挂到驾驶台的离屏界面不需要 D3D9 纹理。
+            if (panelModel == null) return;
             Device currentDevice;
             try
             {
@@ -231,22 +234,24 @@ namespace Urbalis888.Display
         /// <summary>
         /// 重绘整块屏幕，并把结果同步到 BVE 使用的 D3D9 纹理。
         /// </summary>
-        public void Render(Action<ID2D1DeviceContext, Size> draw)
+        public void Render(Action<ID2D1DeviceContext, Size> draw, Bitmap capture = null)
         {
             if (disposed || d2dTarget == null || draw == null) return;
 
             EnsureD3D9Texture();
-            if (d3d9Texture == null) return;
 
             // 最小化/失去焦点过程中 BVE 的 D3D9 设备可能已经进入 lost 状态
-            try
+            if (d3d9Texture != null)
             {
-                var currentDevice = Direct3DProvider.Instance?.Device;
-                if (currentDevice == null || currentDevice.TestCooperativeLevel().IsFailure) return;
-            }
-            catch
-            {
-                return;
+                try
+                {
+                    var currentDevice = Direct3DProvider.Instance?.Device;
+                    if (currentDevice == null || currentDevice.TestCooperativeLevel().IsFailure) return;
+                }
+                catch
+                {
+                    return;
+                }
             }
 
             var context = Device.D2D1Context;
@@ -268,30 +273,60 @@ namespace Urbalis888.Display
             var mapped = Device.D3D11Context.Map(stagingTexture, 0);
             try
             {
-                SlimDX.DataRectangle locked;
+                SlimDX.DataRectangle locked = default;
+                var d3d9Locked = false;
+                if (d3d9Texture != null)
+                {
+                    try
+                    {
+                        locked = d3d9Texture.LockRectangle(0, LockFlags.None);
+                        d3d9Locked = true;
+                    }
+                    catch
+                    {
+                        // 设备在检查之后瞬间丢失：丢弃纹理，恢复时由 EnsureD3D9Texture 重建
+                        DisposeD3D9Texture();
+                    }
+                }
                 try
                 {
-                    locked = d3d9Texture.LockRectangle(0, LockFlags.None);
-                }
-                catch
-                {
-                    // 设备在检查之后瞬间丢失：丢弃纹理，恢复时由 EnsureD3D9Texture 重建
-                    DisposeD3D9Texture();
-                    return;
-                }
-                try
-                {
-                    PanelMeshFactory.CopyRows(
-                        mapped.DataPointer,
-                        locked.Data.DataPointer,
-                        (int)mapped.RowPitch,
-                        locked.Pitch,
-                        ContentSize.Width,
-                        ContentSize.Height);
+                    if (d3d9Locked)
+                    {
+                        PanelMeshFactory.CopyRows(
+                            mapped.DataPointer,
+                            locked.Data.DataPointer,
+                            (int)mapped.RowPitch,
+                            locked.Pitch,
+                            ContentSize.Width,
+                            ContentSize.Height);
+                    }
+                    if (capture != null)
+                    {
+                        var rect = new Rectangle(0, 0, ContentSize.Width, ContentSize.Height);
+                        var bits = capture.LockBits(rect, ImageLockMode.WriteOnly,
+                            System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        try
+                        {
+                            PanelMeshFactory.CopyRows(
+                                mapped.DataPointer,
+                                bits.Scan0,
+                                (int)mapped.RowPitch,
+                                bits.Stride,
+                                ContentSize.Width,
+                                ContentSize.Height);
+                        }
+                        finally
+                        {
+                            capture.UnlockBits(bits);
+                        }
+                    }
                 }
                 finally
                 {
-                    try { d3d9Texture?.UnlockRectangle(0); } catch { }
+                    if (d3d9Locked)
+                    {
+                        try { d3d9Texture?.UnlockRectangle(0); } catch { }
+                    }
                 }
             }
             finally

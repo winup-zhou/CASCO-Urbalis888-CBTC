@@ -583,10 +583,12 @@ static bool manualEbLatched;
                         : movementEndpoint;
                     maximumCurve = CalculatedLimit.Calculate(location,
                         Config.EbPatternDeceleration, Config.RecommendSpeedOffset, movementEndpoint, trackLimit);
+                    // BM 的目标速度始终按防护点计算，停车点只用于其他停车控制。
                     targetCurve = CalculatedLimit.Calculate(location,
-                        Config.EbPatternDeceleration, 0, bmStopLimit, trackLimit);
+                        Config.EbPatternDeceleration, 0, movementEndpoint, trackLimit);
                     recommendCurve = CalculatedLimit.Calculate(location,
-                        Config.RecommendDeceleration, 0, StationManager.RecommendCurve(), bmStopLimit, trackLimit);
+                        Config.RecommendDeceleration, 0, StationManager.RecommendCurve(),
+                        bmStopLimit, trackLimit);
                     break;
                 case OperationLevel.CBTC:
                     // CBTC（连续式）
@@ -852,6 +854,9 @@ static bool manualEbLatched;
             var cbtcDoorControl = !UrbalisState.OffMode && !UrbalisState.RMRMode
                                   && signalMode == OperationLevel.CBTC;
             var automaticDoorCloseMode = cbtcDoorControl && doorMode == DoorMode.AA;
+            var atbTransientPending = UrbalisState.AtbActive
+                && (!atbActivationInitStarted
+                    || (mapPlugin != null && mapPlugin.AtbMaRetracted));
             if (!cbtcDoorControl)
             {
                 // OFF/RMR/BM/IXL 下不保留自动门输出，避免切换模式时残留触发。
@@ -873,7 +878,8 @@ static bool manualEbLatched;
                     } else if (StationManager.NextStation.DepartureTime > 0
                                && TimeOfDay.IsAtOrAfter(time, StationManager.NextStation.DepartureTime)
                                && !doorOpen && !UrbalisState.PlatformDoorOpen && StationManager.Arrived
-                               && !holdIndication) {
+                               && !holdIndication
+                               && !atbTransientPending) {
                         UrbalisState.DepartureIndication = DepartureIndicationState.Allowed;
                     } else if (holdIndication) {
                         UrbalisState.DepartureIndication = DepartureIndicationState.Waiting;
@@ -1404,8 +1410,9 @@ static bool manualEbLatched;
                 }
             }
 
-            // 门使能旁路开门时，Urbalis 不掌握 ATC 开门授权，M5 显示未授权开门。
-            if (doorOpen && VehicleInterface.DoorEnableBypass)
+            // 门使能旁路短接的是门状态触点：旁路一打开即视为未获 ATC 授权开门，
+            // 不需要等待实际车门打开后才显示 M5 未授权开门。
+            if (VehicleInterface.DoorEnableBypass)
                 UrbalisState.DoorRelease = DoorReleaseState.Released;
 
             // ATB 换端初始化期间：隐藏停车窗、发车指示和发车倒计时，短暂显示未授权开门。

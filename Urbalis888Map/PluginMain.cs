@@ -92,10 +92,6 @@ namespace Urbalis888.Map
         /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
         public bool CanUpgradeToCBTC =>
             TrainIdentified && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
-            && RouteOpen
-            // 通过站在 BM/IXL 下会先按普通停车站扣车；不能因此阻止升级 CBTC，
-            // 否则通过站永远无法进入 CBTC 来生效跳停。
-            && (!TrainHold || (currentWaysideStation != null && currentWaysideStation.Pass))
             && MovementAuthority > SelfTrainLocation + 0.01
             && !UpgradeBlockedBySignal;
         /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未识别/无无线时仍按非 CBTC 点灯）。</summary>
@@ -217,20 +213,27 @@ namespace Urbalis888.Map
                 if (!Localised || !RadioAvailable) return false;
                 var sections = sectionManager?.Sections;
                 if (sections == null || sections.Count == 0) return true;
-                var nextSectionStart = MapConfig.LessInf;
+                var firstNextIndex = -1;
                 var nextSectionIndex = -1;
                 for (var i = 0; i < sections.Count; i++)
                 {
-                    if (sections[i].Location > SelfTrainLocation)
+                    if (sections[i].Location <= SelfTrainLocation) continue;
+                    if (firstNextIndex < 0) firstNextIndex = i;
+                    if (!IsIdentificationSectionEligible(i, sections))
                     {
-                        nextSectionStart = sections[i].Location;
-                        nextSectionIndex = i;
-                        break;
+                        // 小于最小车长且位于 CBTC 区域外的计轴区段不能用于列车识别。
+                        continue;
                     }
+                    nextSectionIndex = i;
+                    break;
                 }
-                if (nextSectionStart >= MapConfig.LessInf - 1) return true;
-                return IsSectionFree(nextSectionIndex, sections)
-                       && nextSectionStart - SelfTrainLocation < WaysideSettings.MinTrainLength;
+                if (nextSectionIndex < 0) return true;
+                for (var i = firstNextIndex; i <= nextSectionIndex; i++)
+                {
+                    if (!IsSectionFree(i, sections)) return false;
+                }
+                return sections[nextSectionIndex].Location - SelfTrainLocation
+                       < WaysideSettings.MinTrainLength;
             }
         }
         /// <summary>有效无线可用（设备具备无线电且在无线覆盖区段内）。</summary>
@@ -261,7 +264,7 @@ namespace Urbalis888.Map
             {
                 if (!(sections[i] is Section section)) continue;
                 if (Math.Abs(section.Location - signalLocation) > 1.0) continue;
-                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) return true;
+                if (!SectionHasSignal(section)) return true;
                 return IsSignalEffectivelyOpenForBm(section);
             }
             return true;
@@ -277,7 +280,7 @@ namespace Urbalis888.Map
             for (var i = 0; i < sections.Count; i++)
             {
                 if (!(sections[i] is Section section)) continue;
-                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) continue;
+                if (!SectionHasSignal(section)) continue;
                 if (section.Location <= fromLocation + 1.0) continue;
                 if (section.Location >= toSignalLocation - 1.0) continue;
                 if (!IsSignalEffectivelyOpenForBm(section)) return false;
@@ -440,6 +443,7 @@ namespace Urbalis888.Map
                     for (var i = 0; i < sectionManager.Sections.Count; i++)
                     {
                         if (!(sectionManager.Sections[i] is Section section)) continue;
+                        if (!SectionHasSignal(section)) continue;
                         var captured = section;
                         signalPatches.Add(factory.Patch(
                             nameof(UrbalisMapPlugin) + ".Signal." + i,
@@ -663,7 +667,8 @@ namespace Urbalis888.Map
                 var nextSectionLocation = MapConfig.LessInf;
                 for (var i = 0; i < sections.Count; i++)
                 {
-                    if (sections[i].Location > SelfTrainLocation)
+                    if (sections[i].Location > SelfTrainLocation
+                        && IsIdentificationSectionEligible(i, sections))
                     {
                         nextSectionLocation = sections[i].Location;
                         break;
@@ -710,6 +715,78 @@ namespace Urbalis888.Map
                 }
             }
             return true;
+        }
+
+        private bool SectionHasSignal(Section section)
+        {
+            if (section == null) return false;
+            var indexes = section.SignalIndexes;
+            if (indexes == null || indexes.Length == 0) return false;
+            // 没有信号机的计轴区段不会配置红灯索引（通常全为 2）。
+            // 信号机之间可能跨越多个计轴区段，信号机所在 Section.Begin 可有多个 0，
+            // 以此作为是否有信号机的判断依据，不读取 Structure/Signal 模型。
+            foreach (var index in indexes)
+            {
+                if (index == 0) return true;
+            }
+            return false;
+        }
+
+        private bool IsIdentificationSectionEligible(int sectionIndex, MapFunctionList sections)
+        {
+            if (sections == null || sectionIndex < 0 || sectionIndex >= sections.Count) return false;
+            var start = sections[sectionIndex].Location;
+            if (IsInCBTCTerritory(start)) return true;
+            var end = SectionEnd(sectionIndex, sections);
+            return end - start >= WaysideSettings.MinTrainLength;
+        }
+
+        /// <summary>判断某个闭塞是否被前行列车的整个车长范围（车尾到车头）占用。</summary>
+        private bool IsSectionOccupiedByPrecedingTrain(Section section)
+        {
+            if (section == null) return false;
+            var sections = sectionManager?.Sections;
+            if (sections == null) return false;
+            var index = GetSectionIndex(section.Location, sections);
+            if (index < 0) return false;
+            var start = section.Location;
+            var end = SectionEnd(index, sections);
+            var trains = scenario?.Trains;
+            if (trains == null) return false;
+            foreach (var pair in trains)
+            {
+                var train = pair.Value;
+                if (train == null || !train.IsEnabled) continue;
+                if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                    && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) continue;
+                var trainHead = train.Location;
+                var trainTail = trainHead - MapConfig.PreTrainLength;
+                if (trainTail < end && trainHead > start) return true;
+            }
+            return false;
+        }
+
+        /// <summary>前方最近他列车的车尾位置；没有前方列车时返回 false。</summary>
+        private bool TryGetPrecedingTrainTail(out double tail)
+        {
+            tail = MapConfig.LessInf;
+            var trains = scenario?.Trains;
+            if (trains == null) return false;
+            var nearestHead = double.MaxValue;
+            var found = false;
+            foreach (var pair in trains)
+            {
+                var train = pair.Value;
+                if (train == null || !train.IsEnabled) continue;
+                if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                    && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) continue;
+                if (train.Location <= SelfTrainLocation) continue;
+                if (train.Location >= nearestHead) continue;
+                nearestHead = train.Location;
+                tail = train.Location - MapConfig.PreTrainLength;
+                found = true;
+            }
+            return found;
         }
 
         private int GetSectionPointer(double location)
@@ -774,6 +851,9 @@ namespace Urbalis888.Map
             {
                 return 0;
             }
+            // BVE 的先行列车补丁只给出一个车尾位置；信号机红灯范围要覆盖
+            // 前行列车整个车长（车尾到车头）经过的所有闭塞。
+            if (IsSectionOccupiedByPrecedingTrain(section)) source = 0;
             if (!IsInCBTCTerritory(section.Location)) return source;
 
             var original = NormalizeSignalAspect(source);
@@ -839,7 +919,14 @@ namespace Urbalis888.Map
 
                 // 3.2.2 有特殊灯位的点灯：CBTC 列车运行时使用特殊灯位
                 case SignalLightingScheme.LitSpecial:
-                    if (selfCbtc) return WaysideSettings.SignalSpecialIndex;
+                    if (selfCbtc)
+                    {
+                        if (IsSectionOccupiedByPrecedingTrain(section)) return 0;
+                        // 特殊控制范围不得超过前方最近列车的车尾。
+                        if (TryGetPrecedingTrainTail(out var precedingTail)
+                            && section.Location > precedingTail) return original;
+                        return WaysideSettings.SignalSpecialIndex;
+                    }
                     return original;
 
                 default:
@@ -874,7 +961,7 @@ namespace Urbalis888.Map
             {
                 if (!(sections[i] is Section candidate)) continue;
                 if (candidate.Location <= location + 0.001) continue;
-                if (candidate.SignalIndexes == null || candidate.SignalIndexes.Length == 0) continue;
+                if (!SectionHasSignal(candidate)) continue;
                 return candidate;
             }
             return null;
@@ -925,19 +1012,29 @@ namespace Urbalis888.Map
         {
             bool overtime = false;
             var now = CurrentTime.TotalMilliseconds;
-            if (DoorOpen)
+            if (tdtStation == null)
             {
                 var station = FindTdtStation();
-                if (station != null && !IsStationPass(station)
-                    && (tdtStation == null || tdtStation.Id != station.Id))
+                if (station != null && !IsStationPass(station))
                 {
-                    tdtStation = station;
-                    var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
-                    tdtDepartureSignalLocation = departureSignal != null
-                        ? departureSignal.Location
-                        : station.StopPosition + Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
-                    TdtVisible = true;
-                    MapLog.Write($"TDT: 站台 {station.Id} 点亮，出站信号机 {tdtDepartureSignalLocation:F0}m");
+                    // 非 CBTC 及虚拟站台：列车完整压入站台所在闭塞分区即点亮；
+                    // CBTC 实体站台：等待车门打开后点亮。
+                    var virtualOrNonCbtc = station.Virtual || OBCULevel < 2;
+                    var tdtReady = virtualOrNonCbtc
+                        ? IsTrainFullyInStationSection(station)
+                        : DoorOpen;
+                    if (tdtReady)
+                    {
+                        tdtStation = station;
+                        var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
+                        tdtDepartureSignalLocation = departureSignal != null
+                            ? departureSignal.Location
+                            : station.StopPosition + Math.Max(station.PlatformLength, MapConfig.StationEndDistance);
+                        TdtVisible = true;
+                        MapLog.Write($"TDT: 站台 {station.Id} 点亮，出站信号机 {tdtDepartureSignalLocation:F0}m, "
+                                     + $"level={OBCULevel}, virtual={station.Virtual}, door={DoorOpen}, "
+                                     + $"fullSection={IsTrainFullyInStationSection(station)}");
+                    }
                 }
             }
 
@@ -978,6 +1075,20 @@ namespace Urbalis888.Map
             }
 
             tdtTextures?.Update(TdtVisible && tdtStation != null ? TdtText : "", overtime);
+        }
+
+        /// <summary>列车车头与车尾都位于站台停车点所在闭塞分区内。</summary>
+        private bool IsTrainFullyInStationSection(WaysideStation station)
+        {
+            var sections = sectionManager?.Sections;
+            if (sections == null || sections.Count == 0) return false;
+            var index = GetSectionIndex(station.StopPosition, sections);
+            if (index < 0) return false;
+            var start = sections[index].Location;
+            var end = SectionEnd(index, sections);
+            var length = SelfTrainLength > 0 ? SelfTrainLength : WaysideSettings.MinTrainLength;
+            var tail = SelfTrainLocation - length;
+            return SelfTrainLocation <= end && tail >= start;
         }
 
         private WaysideStation FindTdtStation()
@@ -1260,7 +1371,7 @@ namespace Urbalis888.Map
                 {
                     if (!(sections[i] is Section signalSection)) continue;
                     if (signalSection.Location <= SelfTrainLocation) continue;
-                    if (signalSection.SignalIndexes == null || signalSection.SignalIndexes.Length == 0) continue;
+                    if (!SectionHasSignal(signalSection)) continue;
                     RouteOpen = GetOriginalSignalIndex(signalSection) != 0;
                     break;
                 }
@@ -1269,6 +1380,7 @@ namespace Urbalis888.Map
                 {
                     if (!(sections[i] is Section section)) continue;
                     if (section.Location <= SelfTrainLocation) continue;
+                    if (!SectionHasSignal(section)) continue;
                     if (GetOriginalSignalIndex(section) == 0)
                     {
                         signalLimitedMa = Math.Min(signalLimitedMa,
@@ -1465,7 +1577,7 @@ namespace Urbalis888.Map
             {
                 if (!(sections[i] is Section section)) continue;
                 if (section.Location <= SelfTrainLocation) continue;
-                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) continue;
+                if (!SectionHasSignal(section)) continue;
                 return section;
             }
             return null;
@@ -1479,7 +1591,7 @@ namespace Urbalis888.Map
             {
                 if (!(sections[i] is Section section)) continue;
                 if (section.Location <= SelfTrainLocation) continue;
-                if (section.SignalIndexes == null || section.SignalIndexes.Length == 0) continue;
+                if (!SectionHasSignal(section)) continue;
                 var beforeSignal = Math.Abs(ma - (section.Location - MapConfig.SafetyDistance)) <= 1.0
                                    || Math.Abs(ma - section.Location) <= 1.0;
                 if (!beforeSignal) continue;

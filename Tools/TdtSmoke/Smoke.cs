@@ -111,6 +111,7 @@ class Smoke
         t.GetField("DepartureTime").SetValue(s, dep);
         t.GetField("RouteOpenTime").SetValue(s, dep-33000);
         Tick(dep-60000,"");
+        Set("OBCULevel",2); // CBTC physical station: TDT lights when doors open
         Set("DoorOpen",true);
         Tick(dep-33001,"H");
         Tick(dep-33000,"033");
