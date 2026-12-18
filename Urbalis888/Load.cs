@@ -803,6 +803,9 @@ namespace Urbalis888
                     else BMPreselectedInRm = true;
                     FixIncompatibleModes();
                     BMsel = false;
+                    // 强制 BM 不参与下一次头部识别的 CBTC 自动升级门控。
+                    bmHeadIdentificationPending = false;
+                    bmHeadIdentificationSignalLocation = double.NaN;
                 }
                 else if (DmiLayout.BMNormalRect.Contains(x, y))
                 {
@@ -819,6 +822,7 @@ namespace Urbalis888
                     else BMPreselectedInRm = true;
                     FixIncompatibleModes();
                     BMsel = false;
+                    ArmBmHeadIdentificationHold();
                 }
             }
             else if (CREWIDsel)
@@ -1021,6 +1025,22 @@ namespace Urbalis888
                 }
                 return;
             }
+        }
+
+        /// <summary>
+        /// 非强制 BM 选择时立即记录前方信号机；即使选择时处于 IXL/RM，
+        /// 也必须通过该信号机并重新完成头部识别后才允许升级 CBTC。
+        /// </summary>
+        private static void ArmBmHeadIdentificationHold()
+        {
+            if (mapPlugin == null) return;
+            var nextSignal = mapPlugin.NextSignalLocation;
+            if (nextSignal <= -Config.LessInf + 1 || nextSignal >= Config.LessInf - 1) return;
+            bmHeadIdentificationPending = true;
+            bmHeadIdentificationSignalLocation = nextSignal;
+            var message = $"选择非强制 BM：等待通过前方信号机 {nextSignal:F1} 并重新完成头部识别";
+            Log(message);
+            PluginLog.Write(message);
         }
 
         private static void HandleCrewClick(int x, int y)

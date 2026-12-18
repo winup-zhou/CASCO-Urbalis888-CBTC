@@ -92,6 +92,8 @@ namespace Urbalis888
                     BMPreselectedInRm = false;
                     BMsel = false;
                     BMSignalOverrun = false;
+                    bmHeadIdentificationPending = false;
+                    bmHeadIdentificationSignalLocation = double.NaN;
                     UrbalisState.EbLevel = EbLevelState.None;
                     UrbalisState.RadioFailure = false;
                     FixIncompatibleModes();

@@ -429,7 +429,8 @@ static bool manualEbLatched;
                     && signalMode == OperationLevel.BM
                     && BMstatus && !BMforced
                     && deviceCapability == DeviceCapability.Full
-                    && radioNow && !UrbalisState.RadioFailure)
+                    && radioNow && !UrbalisState.RadioFailure
+                    && !bmHeadIdentificationPending)
                 {
                     // 有通信时选择非强制 BM：进入通信 BM，保留当前识别结果，
                     // 等通过下一信号机并完成下一次头部识别后再升级 CBTC。

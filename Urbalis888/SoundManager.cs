@@ -55,7 +55,6 @@ namespace Urbalis888
         private static bool lastEbActive;
         private static bool lastWarning;
         private static bool lastBmPrompt;
-        private static bool lastTargetShown;
         private static double lastTargetSpeed = double.NaN;
         private static bool lastDepartureAllowed;
         private static int lastMessageCount;
@@ -76,7 +75,6 @@ namespace Urbalis888
             lastEbActive = false;
             lastWarning = false;
             lastBmPrompt = false;
-            lastTargetShown = false;
             lastTargetSpeed = double.NaN;
             lastDepartureAllowed = false;
             lastMessageCount = 0;
@@ -136,8 +134,9 @@ namespace Urbalis888
                 lastWarning = UrbalisState.EbLevel == EbLevelState.Warning;
                 SetWarning(lastWarning);
                 lastBmPrompt = Urbalis888Ats.BMsel;
-                lastTargetShown = UrbalisState.ShowTargetInfo;
-                lastTargetSpeed = Urbalis888Ats.nextLimit?.Limit ?? double.NaN;
+                lastTargetSpeed = UrbalisState.ShowTargetInfo
+                    ? (Urbalis888Ats.nextLimit?.Limit ?? double.NaN)
+                    : double.NaN;
                 // 场景开始时消息列表已清空；首帧新增的低/高优先级消息仍需触发提示音。
                 lastMessageCount = 0;
                 lastDepartureAllowed = UrbalisState.DepartureIndication == DepartureIndicationState.Allowed;
@@ -164,12 +163,14 @@ namespace Urbalis888
             // 目标速度变化时播放一次 s_target；仅目标距离变化而目标速度不变时不重复播放
             var targetShown = UrbalisState.ShowTargetInfo;
             var targetSpeed = Urbalis888Ats.nextLimit?.Limit ?? double.NaN;
-            var targetSpeedChanged = !double.IsNaN(targetSpeed)
+            // 目标速度消失/目标不显示时不能触发提示音；仅在目标有效显示且速度变化时播放。
+            var targetSpeedValid = targetShown && !double.IsNaN(targetSpeed) && targetSpeed >= 0;
+            var targetSpeedChanged = targetSpeedValid
                                      && (double.IsNaN(lastTargetSpeed)
                                          || Math.Abs(targetSpeed - lastTargetSpeed) > 0.5);
-            if (targetShown && (!lastTargetShown || targetSpeedChanged)) Play("target");
-            lastTargetShown = targetShown;
-            lastTargetSpeed = targetSpeed;
+            if (targetSpeedChanged) Play("target");
+            // 只记录真正显示过的目标速度，避免消失后同速重新出现时再响一次。
+            if (targetSpeedValid) lastTargetSpeed = targetSpeed;
 
             // 新消息：优先级 2 为高优先级，优先级 1 为低优先级
             var messages = Urbalis888Ats.Messages;
