@@ -15,6 +15,9 @@ namespace Urbalis888
         /// <summary>门使能旁路开关是否激活。激活时车辆侧可无视 Urbalis 门使能直接开门。</summary>
         public static bool DoorEnableBypass { get; set; }
 
+        /// <summary>车辆侧紧急制动请求。Urbalis 仅据此显示 EB 图标并播放原有 EB 提示音；实际制动由车辆侧插件输出。</summary>
+        public static bool EmergencyBrakeRequest { get; set; }
+
         // ───────────────────────── Urbalis → 车辆侧插件 ─────────────────────────
 
         /// <summary>左侧车门使能。</summary>

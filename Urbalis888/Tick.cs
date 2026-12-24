@@ -144,7 +144,9 @@ static bool manualEbLatched;
                 ConstantSpeedMode = ConstantSpeedMode.Continue,
             };
             var driverEmergencyBrake = handles.BrakeNotch == vehicleSpec.BrakeNotches + 1;
-            driverEbRequested = driverEmergencyBrake;
+            // 车辆侧请求只复用原有 EB 图标和提示音；不修改 Urbalis 的制动 HandleSet。
+            var vehicleEmergencyBrakeRequest = VehicleInterface.EmergencyBrakeRequest;
+            driverEbRequested = driverEmergencyBrake || vehicleEmergencyBrakeRequest;
             var ebCauseActive = false;
 
             // 掰到后退位即进入 RMR（限制人工后退）模式
@@ -988,7 +990,7 @@ static bool manualEbLatched;
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
             bool atoControlling = UrbalisState.ATOActive && ebState == EbState.None;
             VehicleInterface.AtbActive = UrbalisState.AtbActive;
-            VehicleInterface.ATOValid = atoControlling;
+            VehicleInterface.ATOValid = driveMode == DrivingMode.AM;
             if (atoControlling)
             {
                 var atoNotch = ATO.outputNotch;
@@ -1864,7 +1866,7 @@ static bool manualEbLatched;
             }
 
             // M8 紧急信息图标优先级（从上到下）：EB > 打滑 > PSD 未关闭 > PSD 状态未知 > 其它
-            if (ebState != EbState.None || driverEmergencyBrake)
+            if (ebState != EbState.None || driverEmergencyBrake || vehicleEmergencyBrakeRequest)
             {
                 UrbalisState.EbState = 0;
             }
@@ -1893,7 +1895,8 @@ static bool manualEbLatched;
             }
 
             // DMI 提示音（EB / 警告 / BM 提示 / 目标 / 消息 / 发车）
-        SoundManager.Update(driverEmergencyBrake, atbArrivalEmergencyBrake || atbActivationEbFlash);
+            SoundManager.Update(driverEmergencyBrake || vehicleEmergencyBrakeRequest,
+                atbArrivalEmergencyBrake || atbActivationEbFlash);
 
             // 刷新 DMI / TDT，刷新间隔由 renderinterval 配置（默认 200ms）
             if (lastDrawTime == 0
