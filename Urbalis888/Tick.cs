@@ -990,7 +990,7 @@ static bool manualEbLatched;
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
             bool atoControlling = UrbalisState.ATOActive && ebState == EbState.None;
             VehicleInterface.AtbActive = UrbalisState.AtbActive;
-            VehicleInterface.ATOValid = atoControlling;
+            VehicleInterface.ATOValid = driveMode == DrivingMode.AM;
             if (atoControlling)
             {
                 var atoNotch = ATO.outputNotch;
