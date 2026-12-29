@@ -1975,11 +1975,11 @@ static bool manualEbLatched;
             // 只保留真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
             // ATO 启动按钮：已接通常亮；AM 未退出但尚未接通时保持常亮，
             // 重新具备接通条件后闪烁；其他模式下按原有“可用闪烁、不可用熄灭”处理。
-            var atoAvailable = !UrbalisState.OffMode && UrbalisState.CabActive
-                && !UrbalisState.AtbActive && ATO.IsAvailable();
-            var atoNotEngagedInAm = !UrbalisState.OffMode && UrbalisState.CabActive
-                && !UrbalisState.AtbActive && driveMode == DrivingMode.AM
-                && !UrbalisState.ATOActive;
+            var atoEligibleContext = !UrbalisState.OffMode
+                && (UrbalisState.CabActive || UrbalisState.AtbActive);
+            var atoAvailable = atoEligibleContext && ATO.IsAvailable();
+            var atoNotEngagedInAm = atoEligibleContext
+                && driveMode == DrivingMode.AM && !UrbalisState.ATOActive;
             var atoSteady = UrbalisState.ATOActive
                 || (atoNotEngagedInAm && !atoAvailable);
             var atoBlinking = atoAvailable && !UrbalisState.ATOActive && time % 1000 < 500;
