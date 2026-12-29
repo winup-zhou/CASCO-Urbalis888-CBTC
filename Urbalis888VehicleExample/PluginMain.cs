@@ -208,6 +208,11 @@ namespace Urbalis888.VehicleExample
                 if (leftOpenKeyHeld) return;
                 leftOpenKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝开门: 驾驶室未激活"); return; }
+                if (VehicleInterface.AutomaticDoorOpenMode)
+                {
+                    Log("忽略开门按钮: 当前为自动开门模式");
+                    return;
+                }
                 QueueAtsSound(config.SoundButtonPress);
                 TryOpenDoor(DoorSide.Left, false);
             }
@@ -216,6 +221,11 @@ namespace Urbalis888.VehicleExample
                 if (leftCloseKeyHeld) return;
                 leftCloseKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝关门: 驾驶室未激活"); return; }
+                if (VehicleInterface.AutomaticDoorCloseMode)
+                {
+                    Log("忽略关门按钮: 当前为自动关门模式");
+                    return;
+                }
                 QueueAtsSound(config.SoundButtonPress);
                 CloseDoor(DoorSide.Left);
             }
@@ -224,6 +234,11 @@ namespace Urbalis888.VehicleExample
                 if (rightOpenKeyHeld) return;
                 rightOpenKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝开门: 驾驶室未激活"); return; }
+                if (VehicleInterface.AutomaticDoorOpenMode)
+                {
+                    Log("忽略开门按钮: 当前为自动开门模式");
+                    return;
+                }
                 QueueAtsSound(config.SoundButtonPress);
                 TryOpenDoor(DoorSide.Right, false);
             }
@@ -232,6 +247,11 @@ namespace Urbalis888.VehicleExample
                 if (rightCloseKeyHeld) return;
                 rightCloseKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝关门: 驾驶室未激活"); return; }
+                if (VehicleInterface.AutomaticDoorCloseMode)
+                {
+                    Log("忽略关门按钮: 当前为自动关门模式");
+                    return;
+                }
                 QueueAtsSound(config.SoundButtonPress);
                 CloseDoor(DoorSide.Right);
             }

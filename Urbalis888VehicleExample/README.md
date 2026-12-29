@@ -20,6 +20,8 @@
 ## 与 Urbalis 的接口
 
 接口类型为 `Urbalis888.VehicleInterface`，位于 Urbalis 车辆插件程序集。
+轨旁站台门状态可通过 `Urbalis888.Map.PsdInterface` 读取（位于
+`CASCO_Urbalis888_Map.dll`），包含当前车站的站台门开关和未知状态。
 
 ### 车辆侧写入 Urbalis
 
@@ -42,6 +44,12 @@ Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使�
 | `ATOValid` | ATO 当前正在控制车辆；未接通、ATO 脱开或 ATP 干预时为无效 |
 | `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为级位数，不是百分比 |
 | `ATOBrakeNotch` | ATO 当前输出的制动级位，直接为级位数，不是百分比 |
+| `AutomaticDoorOpenMode` | 当前 CBTC 门控有效且车门模式为自动开门（AM/AA） |
+| `AutomaticDoorCloseMode` | 当前 CBTC 门控有效且车门模式为自动关门（AA） |
+
+示例车辆插件在 `AutomaticDoorOpenMode` 为真时忽略手动开门按钮，在
+`AutomaticDoorCloseMode` 为真时忽略手动关门按钮；BM/IXL 下自动门控不执行，手动按钮
+仍按原逻辑工作。
 
 Urbalis 的车门模式由车载 ATS 键 `UrbalisConfig.ini` 的 `[keys] doormode` 循环切换
 （MM/AM/AA），不再从 `UrbalisWayside.json` 读取 `doorMode`。

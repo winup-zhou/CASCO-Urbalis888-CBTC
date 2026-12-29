@@ -482,6 +482,7 @@ namespace Urbalis888.Map
                 currentWaysideStation = null;
                 PsdOpen = false;
                 PsdStatusUnknown = false;
+                PsdInterface.Reset();
                 TdtVisible = false;
                 TdtText = "";
                 tdtStation = null;
@@ -543,6 +544,7 @@ namespace Urbalis888.Map
             TdtVisible = false;
             TdtText = "";
             tdtStation = null;
+            PsdInterface.Reset();
             scenario = null;
             sectionManager = null;
         }
@@ -563,6 +565,7 @@ namespace Urbalis888.Map
             DisposeScenarioObjects();
             tdtTextures?.Dispose();
             tdtTextures = null;
+            PsdInterface.Reset();
             scenario = null;
             sectionManager = null;
         }
@@ -577,6 +580,7 @@ namespace Urbalis888.Map
             try
             {
                 UpdatePlatformDoorSimulation(CurrentTime.TotalMilliseconds);
+                SyncPsdInterface();
                 UpdateTdt();
 
                 // CC 与 ZC 通信周期：ZC 侧输出（识别/移动授权/站台扣车）按通信周期刷新
@@ -592,6 +596,7 @@ namespace Urbalis888.Map
 
                 UpdateSectionsAndUpgrade();
                 UpdateStationAndHold();
+                SyncPsdInterface();
                 UpdateMovementAuthority();
                 var level = OBCULevel >= 2 ? "CBTC" : OBCULevel == 1 ? "BM" : "IXL";
                 if (level != lastObcuLevel || UpgradeBlockedBySignal != lastUpgradeBlocked)
@@ -859,8 +864,10 @@ namespace Urbalis888.Map
             var original = NormalizeSignalAspect(source);
             var display = GetSchemeSignal(section, original);
 
-            // 扣车站的信号机如果是点亮状态，必须是红灯
-            if (display != WaysideSettings.SignalCancelIndex && IsHoldStationSignal(section))
+            // 扣车站或站台门开启时，点亮状态下的出站信号机必须显示红灯；
+            // 与 BM 模式下站台门占用的结果保持一致。
+            if (display != WaysideSettings.SignalCancelIndex
+                && (IsHoldStationSignal(section) || IsPlatformDoorOpenStationSignal(section)))
             {
                 display = 0;
             }
@@ -951,6 +958,20 @@ namespace Urbalis888.Map
                 }
             }
             return false;
+        }
+
+        private bool IsPlatformDoorOpenStationSignal(Section section)
+        {
+            if (!PsdOpen || !CbtcSignalMode) return false;
+            var station = currentWaysideStation;
+            if (station == null || station.Virtual || station.Pass
+                || !station.HasPlatformDoors)
+            {
+                return false;
+            }
+            var departureSignal = FindFirstSignalSectionAfter(station.StopPosition);
+            return departureSignal != null
+                   && Math.Abs(departureSignal.Location - section.Location) < 0.01;
         }
 
         private Section FindFirstSignalSectionAfter(double location)
@@ -1226,6 +1247,12 @@ namespace Urbalis888.Map
             }
         }
 
+        private void SyncPsdInterface()
+        {
+            PsdInterface.Update(WaysideStationId, WaysideStationHasPlatformDoors,
+                PsdOpen, PsdStatusUnknown);
+        }
+
         private bool IsPrecedingTrainOnPlatform(WaysideStation station)
         {
             // 只有轨旁实际追踪的前车（pretrain.name/trackkey）才参与该判断
@@ -1332,6 +1359,17 @@ namespace Urbalis888.Map
             if (TrainHold && !NextStaPass)
             {
                 ma = Math.Min(ma, StationLocation + WaysideSettings.StationMotionEndpoint);
+            }
+
+            // 开门（含站台门）或扣车状态下，MA 回撤到当前站出站信号机前；
+            // 与信号机点灯方案无关（Dark/LitApproachDark/Lit/LitSpecial 均适用）；
+            // 初始未定位/未识别本身不触发该回撤。
+            if ((DoorOpen || PsdOpen || TrainHold)
+                && currentWaysideStation != null
+                && WaysideStationDepartureSignalLocation > SelfTrainLocation)
+            {
+                ma = Math.Min(ma,
+                    WaysideStationDepartureSignalLocation - MapConfig.SafetyDistance);
             }
 
             // 前车 AP 尾部防护（最近的前方他列车）

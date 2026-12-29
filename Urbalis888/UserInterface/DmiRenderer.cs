@@ -311,7 +311,7 @@ namespace Urbalis888.Display
             if (RightDialogOpen) return;
 
             // 工号按钮（仅壳体；文字在文字层绘制）
-            if (!UrbalisState.AtbEndChange)
+            if (!UrbalisState.AtbEndChange && UrbalisState.CabActive)
             {
                 DrawButtonShell(dc, DmiLayout.CrewButtonRect, ButtonStyle.Gray,
                     Urbalis888Ats.IsPressed(Urbalis888Ats.ButtonIds.Crew));
@@ -612,10 +612,10 @@ namespace Urbalis888.Display
             {
                 DrawMenu(dc);
             }
-            else if (Urbalis888Ats.CREWIDsel)
-            {
-                DrawCrewDialog(dc);
-            }
+        else if (Urbalis888Ats.CREWIDsel && UrbalisState.CabActive)
+        {
+            DrawCrewDialog(dc);
+        }
             else if (Urbalis888Ats.BMsel)
             {
                 DrawBMSelection(dc);
@@ -723,8 +723,11 @@ namespace Urbalis888.Display
                 : UrbalisState.Level == OperationLevel.CBTC
                     ? (int)OperationLevel.CBTC
                     : (int)OperationLevel.IXL;
-            // M4：已定位且有设备能力时由 StopWindow 状态控制；未定位时状态本身为 None
-            var m4Frame = (int)UrbalisState.StopWindow;
+            // M4：已定位且有设备能力时由 StopWindow 状态控制；未定位时状态本身为 None。
+            // RMF（向前限制人工驾驶）不显示停车图标。
+            var m4Frame = UrbalisState.Driving == DrivingMode.RM && !UrbalisState.RMRMode
+                ? 0
+                : (int)UrbalisState.StopWindow;
             // 右侧状态图标；右侧面板打开时不绘制
             if (!RightDialogOpen)
             {
@@ -796,9 +799,9 @@ namespace Urbalis888.Display
                 // 无线状态始终显示：0=无线不可用/故障，1=无线可用。
                 DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
                     UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
-                // 门模式显示的是门模式开关位置；RM/OFF/EUM 不显示。
+                // 门模式显示的是门模式开关位置；RM/OFF/EUM/ATB 不显示。
                 if (!UrbalisState.OffMode && UrbalisState.Driving != DrivingMode.RM
-                    && UrbalisState.Driving != DrivingMode.EUM)
+                    && UrbalisState.Driving != DrivingMode.EUM && !UrbalisState.AtbActive)
                     DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
                 // 驾驶模式与控制级别是基本模式信息，不依赖识别/定位状态；OFF 时不显示。
                 if (!UrbalisState.OffMode)
@@ -921,7 +924,7 @@ namespace Urbalis888.Display
                 93, 565, 20, GreyText);
 
             // 司机号按钮文字
-            if (!RightDialogOpen && !UrbalisState.AtbEndChange)
+            if (!RightDialogOpen && !UrbalisState.AtbEndChange && UrbalisState.CabActive)
             {
                 var crew = Urbalis888Ats.CrewID.Count > 0
                     ? string.Concat(Urbalis888Ats.CrewID)

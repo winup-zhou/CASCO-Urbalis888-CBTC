@@ -1253,7 +1253,9 @@ namespace Urbalis888
             if (arrival && activation) return "ATB到达+激活瞬态";
             if (arrival) return "ATB到达";
             if (activation) return "ATB激活瞬态";
-            if (Urbalis888Ats.driverEbRequested) return "司机";
+            if (Urbalis888Ats.otherPluginEbRequested) return "其他插件";
+            if (Urbalis888Ats.manualEbRequested) return "司机";
+            if (Urbalis888Ats.driverEbRequested) return "车辆侧";
             if (Urbalis888Ats.ebState != EbState.None) return "ATP";
             return "无";
         }

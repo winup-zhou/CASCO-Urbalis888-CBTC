@@ -431,6 +431,8 @@ namespace Urbalis888
             atbActivationRequestTime = -1;
             atbActivationInitStarted = false;
             driverEbRequested = false;
+            manualEbRequested = false;
+            otherPluginEbRequested = false;
             manualEbLatched = false;
 
             PluginLog.Write($"===== ScenarioCreated {DateTime.Now:yyyy-MM-dd HH:mm:ss} =====");
@@ -570,6 +572,8 @@ namespace Urbalis888
             atbActivationRequestTime = -1;
             atbActivationInitStarted = false;
             driverEbRequested = false;
+            manualEbRequested = false;
+            otherPluginEbRequested = false;
             manualEbLatched = false;
         autoDoorOpenStopPosition = double.NaN;
         autoDoorOpenHandled = false;
@@ -730,7 +734,7 @@ namespace Urbalis888
                 return ButtonIds.None;
             }
 
-            if (CREWIDsel)
+            if (CREWIDsel && UrbalisState.CabActive)
             {
                 if (DmiLayout.CrewClearRect.Contains(x, y)) return ButtonIds.CrewClear;
                 for (var i = 0; i < DmiLayout.CrewKeyLabels.Length; i++)
@@ -757,7 +761,7 @@ namespace Urbalis888
                 return ButtonIds.None;
             }
 
-            if (DmiLayout.CrewButtonRect.Contains(x, y)) return ButtonIds.Crew;
+            if (UrbalisState.CabActive && DmiLayout.CrewButtonRect.Contains(x, y)) return ButtonIds.Crew;
             if (DmiLayout.MenuButtonRectMain.Contains(x, y)) return ButtonIds.Menu;
             if (DmiLayout.UpButtonRect.Contains(x, y)) return ButtonIds.Up;
             if (DmiLayout.DownButtonRect.Contains(x, y)) return ButtonIds.Down;
@@ -822,7 +826,6 @@ namespace Urbalis888
                     else BMPreselectedInRm = true;
                     FixIncompatibleModes();
                     BMsel = false;
-                    ArmBmHeadIdentificationHold();
                 }
             }
             else if (CREWIDsel)
@@ -892,7 +895,8 @@ namespace Urbalis888
                 }
 
                 // T3 工号按钮（右上角）
-                else if (!UrbalisState.AtbEndChange && DmiLayout.CrewButtonRect.Contains(x, y))
+                else if (UrbalisState.CabActive
+                         && !UrbalisState.AtbEndChange && DmiLayout.CrewButtonRect.Contains(x, y))
                 {
                     MarkPressed(ButtonIds.Crew);
                     Touch = true;
@@ -1028,10 +1032,10 @@ namespace Urbalis888
         }
 
         /// <summary>
-        /// 非强制 BM 选择时立即记录前方信号机；即使选择时处于 IXL/RM，
-        /// 也必须通过该信号机并重新完成头部识别后才允许升级 CBTC。
+        /// BM 在关闭信号机主应答器处越界后，记录前方信号机；
+        /// 通过该信号机并重新完成头部识别前，不允许升级 CBTC。
         /// </summary>
-        private static void ArmBmHeadIdentificationHold(string reason = "选择非强制 BM")
+        private static void ArmBmHeadIdentificationHold(string reason = "BM 越过信号机")
         {
             if (mapPlugin == null) return;
             var nextSignal = mapPlugin.NextSignalLocation;
@@ -1046,6 +1050,11 @@ namespace Urbalis888
         private static void HandleCrewClick(int x, int y)
         {
             Touch = false;
+            if (!UrbalisState.CabActive)
+            {
+                CREWIDsel = false;
+                return;
+            }
             if (DmiLayout.CrewClearRect.Contains(x, y))
             {
                 MarkPressed(ButtonIds.CrewClear);

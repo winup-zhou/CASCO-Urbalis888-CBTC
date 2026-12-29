@@ -138,6 +138,22 @@ BM（无论是否有通信）和 IXL 下 ATO 不知道本站要跳停，仍按�
   - `psdCloseDelay`：车门关闭后延迟多少毫秒关闭 PSD
   - `psdRandomRange`：PSD 开/关门动作的随机波动范围（±毫秒）
 
+## 其他插件接口：站台门状态
+
+轨旁插件通过 `Urbalis888.Map.PsdInterface`（位于 `CASCO_Urbalis888_Map.dll`）向其他插件
+提供当前玩家列车所在车站的站台门状态。其他插件引用该 DLL 后可直接读取：
+
+| 属性 | 含义 |
+| --- | --- |
+| `HasPlatformDoors` | 当前车站是否配置站台门；虚拟车站为 `false` |
+| `IsOpen` | 站台门是否处于打开状态 |
+| `IsClosed` | 配置了站台门且已确认完全关闭 |
+| `StatusUnknown` | 站台门状态尚未取得反馈 |
+| `StationId` | 当前状态对应的车站 ID；没有车站时为 0 |
+
+接口每个轨旁 Tick 更新；未加载轨旁插件或未创建场景时为安全默认值（无站台门、未打开）。
+虚拟车站不输出 PSD 状态。该接口只读，外部插件不能反写轨旁站台门模拟状态。
+
 ## 时间输入校验与兜底
 
 MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeRequestTime`，
@@ -237,6 +253,11 @@ Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protec
   灭灯状态下保持灭灯。
 - `Lit` 方案下，CBTC 移动授权终点跨过信号机时，即使下一闭塞有车占用、原始信号为红灯，
   也应把轨旁信号机升级为开放显示（直股 `2` / 侧股 `1`），保持与车载授权一致。
+- `Lit` 方案下，站台门开启时对应车站出站信号机强制显示红灯（与 BM 模式下
+  站台门占用闭塞的效果一致），站台门关闭后再按 CBTC 移动授权恢复显示。
+- 车门/站台门开启或扣车时，CBTC 移动授权回撤到当前站出站信号机前；
+  该 MA 回撤与 `signalLightingScheme` 无关，所有点灯方案均适用；
+  初始未定位/未识别状态本身不触发该回撤。
   IXL 升级 BM/CBTC 时，若 CBTC 移动授权恰好在近处信号机前（安全距离或信号机位置），
   且列车距该信号机不超过 `signalApproachDistance`，则暂缓升级并保留 IXL，直到授权越过该信号机。
 - `LitSpecial` 方案下，CBTC 信号机特殊灯位控制范围不超过前方最近列车的车尾；

@@ -62,6 +62,12 @@ namespace Urbalis888
         /// <summary>ATB 当前已激活；车辆侧在此期间不应再用钥匙退激活联锁覆盖 ATB 的手柄输出。</summary>
         public static bool AtbActive { get; internal set; }
 
+        /// <summary>当前车门模式是否执行自动开门（AM/AA，且当前 CBTC 门控有效）。</summary>
+        public static bool AutomaticDoorOpenMode { get; internal set; }
+
+        /// <summary>当前车门模式是否执行自动关门（AA，且当前 CBTC 门控有效）。</summary>
+        public static bool AutomaticDoorCloseMode { get; internal set; }
+
         internal static void ResetOutputs()
         {
             DoorEnableLeft = false;
@@ -74,6 +80,8 @@ namespace Urbalis888
             ATOPowerNotch = 0;
             ATOBrakeNotch = 0;
             AtbActive = false;
+            AutomaticDoorOpenMode = false;
+            AutomaticDoorCloseMode = false;
         }
     }
 }

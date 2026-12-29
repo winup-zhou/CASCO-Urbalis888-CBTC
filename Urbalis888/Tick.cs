@@ -13,6 +13,10 @@ namespace Urbalis888 {
 
 public static SpeedLimit movementEndpoint = SpeedLimit.inf;
 public static bool driverEbRequested;
+/// <summary>手动手柄（BveEX Handles，仅手动输入）是否在紧急制动位。</summary>
+public static bool manualEbRequested;
+/// <summary>最终 AtsHandles 中存在、但不是 ATC 自身施加的紧急制动。</summary>
+public static bool otherPluginEbRequested;
 static bool manualEbLatched;
 
         public static string AutoDoorOpenDebugText()
@@ -49,7 +53,7 @@ static bool manualEbLatched;
         static bool lastAutoTurnbackAvailable;
         /// <summary>通信 BM 丢失无线后，保留既有 BM 授权并转入点式 BM 的降级标志。</summary>
         static bool communicationBmLossFallback;
-        /// <summary>CBTC 下选择非强制 BM 后，等待通过下一信号机并完成下一次头部识别。</summary>
+/// <summary>BM 越过关闭信号机后，等待通过前方信号机并完成下一次头部识别。</summary>
         static bool bmHeadIdentificationPending;
         static double bmHeadIdentificationSignalLocation = double.NaN;
         static bool atoInitSuccessJustShown;
@@ -146,7 +150,19 @@ static bool manualEbLatched;
             var driverEmergencyBrake = handles.BrakeNotch == vehicleSpec.BrakeNotches + 1;
             // 车辆侧请求只复用原有 EB 图标和提示音；不修改 Urbalis 的制动 HandleSet。
             var vehicleEmergencyBrakeRequest = VehicleInterface.EmergencyBrakeRequest;
-            driverEbRequested = driverEmergencyBrake || vehicleEmergencyBrakeRequest;
+            // BveEX 的 Handles 只包含手动输入；AtsHandles 才是包含其他插件影响的最终状态。
+            // 只有不由手动、车辆侧请求或 ATC 自身状态解释的 AtsHandles EB 才归为其他插件 EB。
+            var combinedEmergencyBrake = atsPlugin?.AtsHandles?.BrakeNotch
+                                         == vehicleSpec.BrakeNotches + 1;
+            var otherPluginEmergencyBrake = combinedEmergencyBrake
+                && !driverEmergencyBrake
+                && !vehicleEmergencyBrakeRequest
+                && !UrbalisState.AtbActive
+                && ebState == EbState.None;
+            manualEbRequested = driverEmergencyBrake;
+            otherPluginEbRequested = otherPluginEmergencyBrake;
+            driverEbRequested = driverEmergencyBrake || vehicleEmergencyBrakeRequest
+                                 || otherPluginEmergencyBrake;
             var ebCauseActive = false;
 
             // 掰到后退位即进入 RMR（限制人工后退）模式
@@ -182,6 +198,13 @@ static bool manualEbLatched;
             }
             UrbalisState.OffMode = (int)handles.ReverserPosition == 0 && !UrbalisState.AtbActive;
             UrbalisState.CabActive = VehicleInterface.KeySwitchOn;
+            if (!UrbalisState.CabActive && CREWIDsel)
+            {
+                // 只有驾驶室激活时才允许显示和输入司机号；退激活时关闭输入框，
+                // 未确认的输入恢复到打开前的已保存值。
+                CREWIDsel = false;
+                CrewID = new List<int>(lastCrewID);
+            }
             if (UrbalisState.AtbActive && !atbActivationInitStarted
                 && atbActivationRequestTime >= 0
                 && TimeOfDay.ElapsedMs(atbActivationRequestTime, stateTime)
@@ -427,24 +450,6 @@ static bool manualEbLatched;
                 mapPlugin.DoorOpen = doorOpen;
                 radioNow = mapPlugin.RadioAvailable;
 
-                if (previousSignalMode == OperationLevel.CBTC
-                    && signalMode == OperationLevel.BM
-                    && BMstatus && !BMforced
-                    && deviceCapability == DeviceCapability.Full
-                    && radioNow && !UrbalisState.RadioFailure
-                    && !bmHeadIdentificationPending)
-                {
-                    // 有通信时选择非强制 BM：进入通信 BM，保留当前识别结果，
-                    // 等通过下一信号机并完成下一次头部识别后再升级 CBTC。
-                    var nextSignal = mapPlugin.NextSignalLocation;
-                    if (nextSignal > -Config.LessInf + 1 && nextSignal < Config.LessInf - 1)
-                    {
-                        bmHeadIdentificationPending = true;
-                        bmHeadIdentificationSignalLocation = nextSignal;
-                        Log($"选择非强制 BM：进入通信 BM，通过信号机 {nextSignal:F1} 后等待下一次头部识别");
-                        PluginLog.Write($"选择非强制 BM：进入通信 BM，通过信号机 {nextSignal:F1} 后等待下一次头部识别");
-                    }
-                }
                 if (bmHeadIdentificationPending
                     && location > bmHeadIdentificationSignalLocation + 0.01)
                 {
@@ -863,6 +868,9 @@ static bool manualEbLatched;
             // 自动开门/关门只在当前真实处于 CBTC 时执行；OFF、RMR 不执行。
             var cbtcDoorControl = !UrbalisState.OffMode && !UrbalisState.RMRMode
                                   && signalMode == OperationLevel.CBTC;
+            VehicleInterface.AutomaticDoorOpenMode = cbtcDoorControl
+                && (doorMode == DoorMode.AM || doorMode == DoorMode.AA);
+            VehicleInterface.AutomaticDoorCloseMode = cbtcDoorControl && doorMode == DoorMode.AA;
             var automaticDoorCloseMode = cbtcDoorControl && doorMode == DoorMode.AA;
             var atbTransientPending = UrbalisState.AtbActive
                 && (!atbActivationInitStarted
@@ -1459,9 +1467,8 @@ static bool manualEbLatched;
                 }
             }
 
-            // 门使能旁路短接的是门状态触点：旁路一打开即视为未获 ATC 授权开门，
-            // 不需要等待实际车门打开后才显示 M5 未授权开门。
-            if (VehicleInterface.DoorEnableBypass)
+            // 门使能旁路开门时，Urbalis 不掌握 ATC 开门授权，M5 显示未授权开门。
+            if (doorOpen && VehicleInterface.DoorEnableBypass)
                 UrbalisState.DoorRelease = DoorReleaseState.Released;
 
             // ATB 换端初始化期间：隐藏停车窗、发车指示和发车倒计时，短暂显示未授权开门。
@@ -1552,6 +1559,47 @@ static bool manualEbLatched;
                 targetSpeed = 0;
                 targetDistance = -10;
                 forceHideTargetInfo = true;
+            }
+
+            // 最终 ATP 干预速度为 0，或扣车站内列车开始移动时，由 ATC 自己施加并保持 EB。
+            // 司机、车辆侧或其他插件已经施加的 EB 单独识别，不冒充 ATC 自动 EB。
+            var externalEmergencyBrake = driverEmergencyBrake
+                || vehicleEmergencyBrakeRequest || otherPluginEmergencyBrake;
+            var holdAtStopMoving = holdIndication && StationManager.NextStation != null
+                && state.Speed > 0
+                && Math.Abs(StationManager.NextStation.StopPosition - location)
+                   < Config.DoorEnableWindow;
+            var movementAuthorityOverrun = movementEndpoint.Location > -Config.LessInf + 1
+                && movementEndpoint.Location < Config.LessInf - 1
+                && location > movementEndpoint.Location + 0.01
+                && signalMode > OperationLevel.IXL
+                && driveMode < DrivingMode.RM
+                && !UrbalisState.OffMode;
+            if (!externalEmergencyBrake
+                && !UrbalisState.OffMode && !UrbalisState.RMRMode
+                && driveMode < DrivingMode.RM
+                && signalMode > OperationLevel.IXL
+                && state.Speed > 0
+                && (ebSpeed <= 0 || holdAtStopMoving || movementAuthorityOverrun)
+                && ebState == EbState.None)
+            {
+                AddEbMessage(5);
+                ebState = EbState.Automatic;
+                ebCauseActive = true;
+                UrbalisState.EbLevel = EbLevelState.Intervention;
+                UrbalisState.EbState = 0;
+                recommendSpeed_on_dmi = 0;
+                recommendSpeed = -10;
+                targetSpeed = 0;
+                targetDistance = -10;
+                forceHideTargetInfo = true;
+                handles.BrakeNotch = vehicleSpec.BrakeNotches + 1;
+            }
+            // 已越过移动授权终点时，EB 原因仍在；即使列车已经停稳，
+            // 也不能因为当前干预速度变成 0 就自动解除。
+            if (movementAuthorityOverrun && ebState == EbState.Automatic)
+            {
+                ebCauseActive = true;
             }
 
             if (forceHideTargetInfo)
@@ -1645,8 +1693,10 @@ static bool manualEbLatched;
             {
                 manualEbLatched = false;
             }
-            if (handles.BrakeNotch == vehicleSpec.BrakeNotches + 1 && state.Speed != 0) ebState = EbState.Triggered;
-            else if (handles.BrakeNotch == vehicleSpec.BrakeNotches + 1 && state.Speed == 0) { UrbalisState.EbState = 0; }
+            // 只把手动输入识别为司机 EB；不能用已经叠加 ATC 输出的 handles，
+            // 否则 ATC 自己施加的 EB 会被误判成手动 EB。
+            if (driverEmergencyBrake && state.Speed != 0) ebState = EbState.Triggered;
+            else if (driverEmergencyBrake && state.Speed == 0) { UrbalisState.EbState = 0; }
 
             UrbalisState.HmiPage = UrbalisState.OffMode ? 0
                 : UrbalisState.RMRMode ? 2 : driveMode == DrivingMode.RM ? 1 : 0;
@@ -1866,7 +1916,8 @@ static bool manualEbLatched;
             }
 
             // M8 紧急信息图标优先级（从上到下）：EB > 打滑 > PSD 未关闭 > PSD 状态未知 > 其它
-            if (ebState != EbState.None || driverEmergencyBrake || vehicleEmergencyBrakeRequest)
+            if (ebState != EbState.None || driverEmergencyBrake || vehicleEmergencyBrakeRequest
+                || otherPluginEmergencyBrake)
             {
                 UrbalisState.EbState = 0;
             }
@@ -1922,11 +1973,19 @@ static bool manualEbLatched;
             }
             // Urbalis 按钮灯（RM / BM / ATB / ATO启动）
             // 只保留真实面板灯输出（写到 BVE 面板数组 panel[]，HMI 不再走面板索引）
-            // ATO 启动按钮：不可用熄灭，可用但未接通闪烁，已接通常亮
-            var atoAvailable = !UrbalisState.OffMode && ATO.IsAvailable();
+            // ATO 启动按钮：已接通常亮；AM 未退出但尚未接通时保持常亮，
+            // 重新具备接通条件后闪烁；其他模式下按原有“可用闪烁、不可用熄灭”处理。
+            var atoAvailable = !UrbalisState.OffMode && UrbalisState.CabActive
+                && !UrbalisState.AtbActive && ATO.IsAvailable();
+            var atoNotEngagedInAm = !UrbalisState.OffMode && UrbalisState.CabActive
+                && !UrbalisState.AtbActive && driveMode == DrivingMode.AM
+                && !UrbalisState.ATOActive;
+            var atoSteady = UrbalisState.ATOActive
+                || (atoNotEngagedInAm && !atoAvailable);
             var atoBlinking = atoAvailable && !UrbalisState.ATOActive && time % 1000 < 500;
             PanelRMOutput = UrbalisState.RMButtonLit ? 1 : 0;
-            PanelATOOutput = !UrbalisState.OffMode && (UrbalisState.ATOActive || atoBlinking) ? 1 : 0;
+            PanelATOOutput = !UrbalisState.OffMode
+                && (atoSteady || atoBlinking) ? 1 : 0;
             PanelCBTCOutput = UrbalisState.Level == OperationLevel.CBTC ? 1 : 0;
             // ATB 按钮：车辆激活时熄灭；退激活后在 ATB 有效范围内点亮，进入 ATB 后保持点亮。
             PanelATBOutput = !UrbalisState.CabActive
