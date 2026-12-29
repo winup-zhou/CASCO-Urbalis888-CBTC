@@ -1052,6 +1052,7 @@ static bool manualEbLatched;
                 if (rmrSpeed > rmrMax + 0.01)
                 {
                     // RMR 限速 5 km/h：超过限速立即触发紧急制动
+                    if (ebState == EbState.None) AddEbMessage(5);
                     ebState = EbState.Automatic;
                     ebCauseActive = true;
                     UrbalisState.EbLevel = EbLevelState.Intervention;
