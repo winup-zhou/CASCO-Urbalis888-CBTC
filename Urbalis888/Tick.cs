@@ -38,6 +38,7 @@ static bool manualEbLatched;
         static bool waysideInitialLevelApplied;
         static bool atoEngaged;
         static bool atoWasMoving;
+        static bool lastAtoControllingLogged;
         static bool tractionCutoff;
         static bool reverseOverrunLatched;
         static double ebAccelLastSpeed;
@@ -997,6 +998,12 @@ static bool manualEbLatched;
             }
             UrbalisState.ATOActive = driveMode == DrivingMode.AM && atoEngaged;
             bool atoControlling = UrbalisState.ATOActive && ebState == EbState.None;
+            if (atoControlling != lastAtoControllingLogged)
+            {
+                lastAtoControllingLogged = atoControlling;
+                PluginLog.Write($"ATO控制状态: controlling={atoControlling}, driveMode={driveMode}, "
+                    + $"atoEngaged={atoEngaged}, ebState={ebState}, speed={state.Speed:F1}");
+            }
             VehicleInterface.AtbActive = UrbalisState.AtbActive;
             VehicleInterface.ATOValid = driveMode == DrivingMode.AM;
             if (atoControlling)

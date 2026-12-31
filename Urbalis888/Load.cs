@@ -585,6 +585,7 @@ namespace Urbalis888
         lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
+            lastAtoControllingLogged = false;
             tractionCutoff = false;
             ebAccelLastSpeed = 0;
             ebAccelLastTime = 0;

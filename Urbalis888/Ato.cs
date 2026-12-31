@@ -25,8 +25,10 @@ namespace Urbalis888 {
         private const double SpeedResponseSeconds = 1.6;
         private const double NotchUpdateIntervalMs = 120;
         private const double AccelerationDeadband = 0.08;
+        private const double DirectionSwitchThreshold = 0.20;
         private const double StopLookaheadSeconds = 0.10;
         private const double StopMarginMeters = 0.05;
+        private static int lastDriveDirection;
 
         public static void ResetCache() {
             lastRecSpeed = recAccel = 0;
@@ -34,6 +36,7 @@ namespace Urbalis888 {
             brakeNotchConfigLogged = false;
             powerNotchConfigLogged = false;
             powerFallbackLogged = false;
+            lastDriveDirection = 0;
         }
 
         /// <summary>
@@ -144,6 +147,7 @@ namespace Urbalis888 {
                 return outputNotch;
             }
             lastOutputTime = now;
+            var previousOutputNotch = outputNotch;
 
             var maxBrake = Math.Max(0.1, -Config.MaxServiceDeceleration);
             var maxTraction = Math.Max(0.05, GetMaxAccelAt(Math.Abs(speed)));
@@ -172,8 +176,15 @@ namespace Urbalis888 {
                 }
             }
 
+            // 牵引/制动方向切换滞回：从牵引切到制动需要更强的负加速度需求，
+            // 从制动切回牵引也需要更强的正加速度需求，避免在目标附近 120ms 级来回切换。
+            var brakeThreshold = -AccelerationDeadband;
+            var tractionThreshold = AccelerationDeadband;
+            if (lastDriveDirection > 0) brakeThreshold = -DirectionSwitchThreshold;
+            else if (lastDriveDirection < 0) tractionThreshold = DirectionSwitchThreshold;
+
             var desiredNotch = 0;
-            if (acceleration < -AccelerationDeadband)
+            if (acceleration < brakeThreshold)
             {
                 var brakeFraction = Math.Min(1.0, -acceleration / maxBrake);
                 if (!TryResolveBrakeNotch(brakeFraction, brakeNotches, out var brakeNotch))
@@ -183,8 +194,9 @@ namespace Urbalis888 {
                     brakeNotch = Math.Min(brakeNotches, brakeNotch);
                 }
                 desiredNotch = -brakeNotch;
+                lastDriveDirection = -1;
             }
-            else if (acceleration > AccelerationDeadband)
+            else if (acceleration > tractionThreshold)
             {
                 var powerFraction = Math.Min(1.0, acceleration / maxTraction);
                 if (!extendedTractionActive
@@ -204,6 +216,7 @@ namespace Urbalis888 {
                     powerNotch = Math.Min(manualPowerNotches, Math.Max(0, powerNotch));
                 }
                 desiredNotch = powerNotch;
+                lastDriveDirection = 1;
             }
 
             // 常规档位之间每次移动一个档位，避免在推荐速度附近反复横跳。
@@ -226,6 +239,11 @@ namespace Urbalis888 {
                 outputNotch = desiredNotch;
             }
 
+            if (outputNotch != previousOutputNotch)
+            {
+                PluginLog.Write($"ATO档位变化: speed={speed:F1}, rec={recSpeed:F1}, "
+                    + $"accel={acceleration:F2}, desired={desiredNotch}, output={outputNotch}");
+            }
             return outputNotch;
         }
 
@@ -455,7 +473,7 @@ namespace Urbalis888 {
                         var currentDifference = Math.Abs(currentForce - targetForce);
                         if (currentDifference <= bestDifference + 0.02 * maxForce)
                         {
-                            bestIndex = currentPowerNotch - 1;
+                            bestIndex = currentPowerNotch - firstPowerNotch;
                         }
                     }
                 }
