@@ -18,6 +18,14 @@ namespace Urbalis888
         /// <summary>车辆侧紧急制动请求。Urbalis 仅据此显示 EB 图标并播放原有 EB 提示音；实际制动由车辆侧插件输出。</summary>
         public static bool EmergencyBrakeRequest { get; set; }
 
+        /// <summary>
+        /// 是否屏蔽 Urbalis 对 BVE <c>AtsHandles</c> 的写入，用于新旧信号系统转换时让出最终手柄输出权。
+        /// 置 true 后 Urbalis 仍继续计算内部状态，DMI、面板输出和本接口的输出也照常更新，
+        /// 但不会写 <c>AtsHandles</c>（牵引、制动、换向、定速）；不会重置面板或内部状态。
+        /// 置回 false 后下一次 Tick 恢复写入。本属性由取得/交还输出权的系统选择逻辑负责切换。
+        /// </summary>
+        public static bool AtsOutputSuppressed { get; set; }
+
         // ───────────────────────── Urbalis → 车辆侧插件 ─────────────────────────
 
         /// <summary>左侧车门使能。</summary>

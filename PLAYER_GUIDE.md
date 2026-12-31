@@ -291,7 +291,7 @@ BVE 没有类似 `PressureRates` 的牵引压力比例接口。ATO 要使用比�
 
 - 第 `1..M` 条（`M = PowerNotchCount`）牵引曲线保持原手动 P1..PM 不变；第 `M+1..N` 条放 ATO 专用细档位曲线，与手动曲线完全隔离。
 - `RequiredNotch_Up = 2..N+1`、`RequiredNotch_Down = 0..N-1`；`powernotchtranslation` **留空**，手动 P1..PM 直接输出 1..M；ATO 只在 `M+1..N` 中选档，不会使用手动曲线。
-- 双系统/多插件共用车辆必须采用此布局。LCF100-DT 等车辆侧插件会按司机手柄和自身 ATP 改写 `AtsHandles`，不调用 Urbalis 的档位映射；扩展档位（如牵引 P6..P31、制动 B10..B40）只有 Urbalis 自己使用。同时运行多个系统时，仍需系统选择层保证同一时刻只有一个系统拥有最终 `AtsHandles` 输出权。
+- 双系统/多插件共用车辆必须采用此布局。LCF100-DT 等车辆侧插件会按司机手柄和自身 ATP 改写 `AtsHandles`，不调用 Urbalis 的档位映射；扩展档位（如牵引 P6..P31、制动 B10..B40）只有 Urbalis 自己使用。同时运行多个系统时，仍需系统选择层保证同一时刻只有一个系统拥有最终 `AtsHandles` 输出权；Urbalis 预留了 `Urbalis888.VehicleInterface.AtsOutputSuppressed`：置 `true` 只屏蔽 Urbalis 对 `AtsHandles` 的写入（不重置面板和内部状态），置回 `false` 恢复，详见 [车辆侧插件接口说明](Urbalis888VehicleExample/README.md)。
 - E217 扩展测试车采用此布局：1..5 为手动曲线，6..31 为 26 条独立 ATO 曲线；使用独立车辆和 `UrbalisTest_Extended*.txt` 场景。
 
 ```ini

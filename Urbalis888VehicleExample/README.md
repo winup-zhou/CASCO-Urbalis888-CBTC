@@ -30,9 +30,21 @@
 | `KeySwitchOn` | 车辆钥匙开关是否打开；默认 `true`（没有车辆侧插件时保持原行为） |
 | `DoorEnableBypass` | 门使能旁路开关是否打开；打开后车辆侧可以无视门使能直接开门 |
 | `EmergencyBrakeRequest` | 车辆侧紧急制动请求；Urbalis 仅据此显示 EB 图标并播放原有提示音，实际制动由车辆侧最终 ATS 输出实施 |
+| `AtsOutputSuppressed` | 新旧信号系统转换预留：置 `true` 时 Urbalis 不再写入 BVE `AtsHandles`，用于让出最终手柄输出权；默认 `false` |
 
 Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使能，也不触发自动开门。
 门使能旁路会显示在 Urbalis 调试窗口中，并抑制自动开门请求，由车辆侧手动操作。
+
+`AtsOutputSuppressed` 只屏蔽 Urbalis 对 `AtsHandles` 的最终写入（牵引、制动、换向、定速），
+**不重置面板、DMI、内部状态或车辆接口输出**；Urbalis 仍会继续计算自身状态，面板和
+上表“Urbalis 输出给车辆侧”的信号仍会照常更新。进入屏蔽时不会清空 `AtsHandles` 的当前值，
+关闭后下一次 Tick 恢复写入。系统选择插件在把最终输出权交给另一套信号系统前应置 `true`，
+交还 Urbalis 输出权时置回 `false`：
+
+```csharp
+Urbalis888.VehicleInterface.AtsOutputSuppressed = true;  // 屏蔽 Urbalis 写 AtsHandles
+Urbalis888.VehicleInterface.AtsOutputSuppressed = false; // 恢复写入
+```
 
 ### Urbalis 输出给车辆侧
 

@@ -2211,6 +2211,9 @@ static bool manualEbLatched;
 
         private static void ApplyHandles(AtsPlugin atsPlugin, HandleSet handles) {
             if (atsPlugin == null) return;
+            // 新旧信号系统转换预留：屏蔽期间只跳过最终 AtsHandles 写入，
+            // 不重置面板、DMI 或内部状态；面板和车辆接口输出仍照常更新。
+            if (VehicleInterface.AtsOutputSuppressed) return;
             var set = atsPlugin.AtsHandles;
             set.PowerNotch = handles.PowerNotch;
             set.BrakeNotch = handles.BrakeNotch;

@@ -9,7 +9,7 @@
 - 玩家安装、按键和操作说明：[PLAYER_GUIDE.md](PLAYER_GUIDE.md)
 - 配置项完整说明（所有 INI 键、默认值、单位）：[CONFIG_REFERENCE.md](CONFIG_REFERENCE.md)
 - 线路 / 轨旁 JSON 设定说明：[UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)
-- 车辆侧插件接口示例：[Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)
+- 车辆侧插件接口示例（含 `AtsOutputSuppressed` 输出屏蔽预留）：[Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)
 
 ---
 
