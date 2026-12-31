@@ -30,11 +30,15 @@ namespace Urbalis888.Map
         public bool HasPlatformDoors;
         /// <summary>虚拟车站：仅作为 ATB 停车点，不提供车门使能和 PSD 状态。</summary>
         public bool Virtual;
-        /// <summary>车门打开后，延迟多少秒打开站台门。</summary>
+        /// <summary>检测到车门打开后，延迟多少毫秒开始打开站台门。</summary>
         public double PsdOpenDelay;
-        /// <summary>车门关闭后，延迟多少秒关闭站台门。</summary>
+        /// <summary>检测到车门开始关闭后，延迟多少毫秒开始关闭站台门。</summary>
         public double PsdCloseDelay;
-        /// <summary>PSD 动作延迟的随机波动范围（±秒）。</summary>
+        /// <summary>站台门从开始打开到完全打开所需时间 [ms]。</summary>
+        public double PsdOpenDuration;
+        /// <summary>站台门从开始关闭到完全关闭所需时间 [ms]。</summary>
+        public double PsdCloseDuration;
+        /// <summary>PSD 开始动作延迟的随机波动范围（±毫秒）。</summary>
         public double PsdRandomRange;
     }
 
@@ -362,6 +366,8 @@ namespace Urbalis888.Map
                             Virtual = item.Virtual ?? false,
                             PsdOpenDelay = item.PsdOpenDelay ?? 0,
                             PsdCloseDelay = item.PsdCloseDelay ?? 0,
+                            PsdOpenDuration = item.PsdOpenDuration ?? 0,
+                            PsdCloseDuration = item.PsdCloseDuration ?? 0,
                             PsdRandomRange = item.PsdRandomRange ?? 0,
                         };
                         // 进路开放时间不得晚于发车时间；允许 time-of-day 跨 0 点的顺序。
@@ -627,6 +633,8 @@ namespace Urbalis888.Map
         public bool? Virtual { get; set; }
             public double? PsdOpenDelay { get; set; }
             public double? PsdCloseDelay { get; set; }
+            public double? PsdOpenDuration { get; set; }
+            public double? PsdCloseDuration { get; set; }
             public double? PsdRandomRange { get; set; }
         }
     }

@@ -780,7 +780,10 @@ file = UrbalisWayside.json
 - `atbValidDistance`：出站信号机前多少米开始显示 ATB 有效状态；默认 40m，设为 0 时沿用平台占用范围；
 - `passDisplayDistance`：跳停图标显示范围（距停车点多少米）；未配置时使用顶层值，默认 300m；
 - `hasPlatformDoors`：是否设置站台门；
-  - `psdOpenDelay` / `psdCloseDelay` / `psdRandomRange`：站台门动作模拟参数，单位为毫秒。
+  - `psdOpenDelay` / `psdCloseDelay`：检测到车门打开/开始关闭后，站台门开始动作前的延迟 [ms]；
+  - `psdOpenDuration` / `psdCloseDuration`：站台门从开始动作到完全打开/完全关闭的时长 [ms]，
+    未配置时为 0；
+  - `psdRandomRange`：`psdOpenDelay` / `psdCloseDelay` 开始动作延迟的随机波动范围 [±ms]。
   - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能和
     PSD 状态，仅作为 ATB 目标车站。
     使用 ATB 时，把出发站的 `nextStationId` 指向下一座虚拟车站；虚拟车站通常设 `nextStationId: 0`。

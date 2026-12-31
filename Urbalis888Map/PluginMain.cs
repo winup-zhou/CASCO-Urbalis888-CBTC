@@ -387,11 +387,13 @@ namespace Urbalis888.Map
         private readonly Random psdRandom = new Random();
         private bool psdTargetOpen;
         private bool lastDoorOpen;
-    private double psdActionTime = -1;
-    private double psdActionDelay;
+        private double psdActionTime = -1;
+        private double psdActionDelay;
+        private double psdActionDuration;
         private double psdStationStopPosition = MapConfig.LessInf;
         private bool psdStateKnown;
         private bool psdDoorClosingStarted;
+        private bool psdMoving;
         private WaysideStation tdtStation;
         private double tdtDepartureSignalLocation;
         private TdtTextureSet tdtTextures;
@@ -496,6 +498,8 @@ namespace Urbalis888.Map
                 psdTargetOpen = false;
                 lastDoorOpen = false;
                 psdActionTime = -1;
+                psdActionDuration = 0;
+                psdMoving = false;
                 psdStationStopPosition = MapConfig.LessInf;
                 psdStateKnown = false;
                 psdDoorClosingStarted = false;
@@ -1201,6 +1205,8 @@ namespace Urbalis888.Map
                 PsdStatusUnknown = false;
                 psdTargetOpen = false;
                 psdActionTime = -1;
+                psdActionDuration = 0;
+                psdMoving = false;
                 psdStateKnown = false;
                 psdDoorClosingStarted = false;
                 lastDoorOpen = DoorOpen;
@@ -1214,6 +1220,8 @@ namespace Urbalis888.Map
                 PsdStatusUnknown = false;
                 psdTargetOpen = false;
                 psdActionTime = -1;
+                psdActionDuration = 0;
+                psdMoving = false;
                 lastDoorOpen = false;
                 psdStateKnown = false;
                 psdDoorClosingStarted = false;
@@ -1257,6 +1265,7 @@ namespace Urbalis888.Map
                 PsdStatusUnknown = OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable
                                    && IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
                 PsdOpen = false;
+                psdMoving = false;
                 return;
             }
             PsdStatusUnknown = false;
@@ -1265,8 +1274,20 @@ namespace Urbalis888.Map
                 && TimeOfDay.ElapsedMs((int)Math.Round(psdActionTime), (int)Math.Round(now))
                     >= psdActionDelay)
             {
-                PsdOpen = psdTargetOpen;
-                psdActionTime = -1;
+                var elapsed = TimeOfDay.ElapsedMs((int)Math.Round(psdActionTime),
+                    (int)Math.Round(now));
+                if (elapsed >= psdActionDelay + psdActionDuration)
+                {
+                    PsdOpen = psdTargetOpen;
+                    psdActionTime = -1;
+                    psdMoving = false;
+                }
+                else
+                {
+                    // 已开始动作但尚未到位：站台门仍按“未完全关闭”处理。
+                    PsdOpen = true;
+                    psdMoving = true;
+                }
             }
         }
 
@@ -1276,10 +1297,14 @@ namespace Urbalis888.Map
             var range = Math.Max(0, station.PsdRandomRange);
             var jitter = range > 0 ? (psdRandom.NextDouble() * 2 - 1) * range : 0;
             var delay = Math.Max(0, baseDelay + jitter);
+            var duration = Math.Max(0,
+                targetOpen ? station.PsdOpenDuration : station.PsdCloseDuration);
             psdTargetOpen = targetOpen;
             psdActionTime = now;
             psdActionDelay = delay;
+            psdActionDuration = duration;
             psdStateKnown = true;
+            psdMoving = false;
         }
 
         private bool IsAnyCarDoorClosing()
@@ -1304,7 +1329,7 @@ namespace Urbalis888.Map
         private void SyncPsdInterface()
         {
             PsdInterface.Update(WaysideStationId, WaysideStationHasPlatformDoors,
-                PsdOpen, psdTargetOpen, PsdStatusUnknown);
+                PsdOpen, psdTargetOpen, PsdStatusUnknown, psdMoving);
         }
 
         private bool IsPrecedingTrainOnPlatform(WaysideStation station)
