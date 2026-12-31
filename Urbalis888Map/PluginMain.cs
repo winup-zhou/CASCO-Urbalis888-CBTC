@@ -391,6 +391,7 @@ namespace Urbalis888.Map
     private double psdActionDelay;
         private double psdStationStopPosition = MapConfig.LessInf;
         private bool psdStateKnown;
+        private bool psdDoorClosingStarted;
         private WaysideStation tdtStation;
         private double tdtDepartureSignalLocation;
         private TdtTextureSet tdtTextures;
@@ -497,6 +498,7 @@ namespace Urbalis888.Map
                 psdActionTime = -1;
                 psdStationStopPosition = MapConfig.LessInf;
                 psdStateKnown = false;
+                psdDoorClosingStarted = false;
                 lastCommunicationTime = -1;
                 lastHeadIdentified = false;
                 lastTrainIdentified = false;
@@ -1188,6 +1190,7 @@ namespace Urbalis888.Map
 
         /// <summary>
         /// 站台门模拟：依照每站设置的开/关门延迟及随机波动，由轨旁统一反馈 PSD 状态。
+        /// 关门从 BVE 车门开始关闭时起算延迟，不等待车门完全关闭。
         /// </summary>
         private void UpdatePlatformDoorSimulation(double now)
         {
@@ -1199,6 +1202,7 @@ namespace Urbalis888.Map
                 psdTargetOpen = false;
                 psdActionTime = -1;
                 psdStateKnown = false;
+                psdDoorClosingStarted = false;
                 lastDoorOpen = DoorOpen;
                 return;
             }
@@ -1212,19 +1216,38 @@ namespace Urbalis888.Map
                 psdActionTime = -1;
                 lastDoorOpen = false;
                 psdStateKnown = false;
+                psdDoorClosingStarted = false;
+            }
+
+            var doorClosing = IsAnyCarDoorClosing();
+            if (doorClosing)
+            {
+                if (!psdDoorClosingStarted && psdTargetOpen)
+                {
+                    SchedulePsdAction(false, now, station);
+                }
+                psdDoorClosingStarted = true;
+            }
+            else if (DoorOpen && psdDoorClosingStarted && !psdTargetOpen)
+            {
+                // 关门过程中车门重新打开：恢复站台门打开目标。
+                psdDoorClosingStarted = false;
+                SchedulePsdAction(true, now, station);
             }
 
             if (DoorOpen != lastDoorOpen)
             {
                 lastDoorOpen = DoorOpen;
-                var baseDelay = DoorOpen ? station.PsdOpenDelay : station.PsdCloseDelay;
-                var range = Math.Max(0, station.PsdRandomRange);
-                var jitter = range > 0 ? (psdRandom.NextDouble() * 2 - 1) * range : 0;
-                var delay = Math.Max(0, baseDelay + jitter);
-                psdTargetOpen = DoorOpen;
-                psdActionTime = now;
-                psdActionDelay = delay;
-                psdStateKnown = true;
+                if (DoorOpen)
+                {
+                    psdDoorClosingStarted = false;
+                    SchedulePsdAction(true, now, station);
+                }
+                else if (!psdDoorClosingStarted)
+                {
+                    // BVE 车门状态不可用或已瞬时关闭时，保留原有 DoorOpen 反馈兜底。
+                    SchedulePsdAction(false, now, station);
+                }
             }
 
             // PSD 状态尚未取得本车反馈时：仅在前车尚未出清站台时显示未知/未锁闭状态
@@ -1247,10 +1270,41 @@ namespace Urbalis888.Map
             }
         }
 
+        private void SchedulePsdAction(bool targetOpen, double now, WaysideStation station)
+        {
+            var baseDelay = targetOpen ? station.PsdOpenDelay : station.PsdCloseDelay;
+            var range = Math.Max(0, station.PsdRandomRange);
+            var jitter = range > 0 ? (psdRandom.NextDouble() * 2 - 1) * range : 0;
+            var delay = Math.Max(0, baseDelay + jitter);
+            psdTargetOpen = targetOpen;
+            psdActionTime = now;
+            psdActionDelay = delay;
+            psdStateKnown = true;
+        }
+
+        private bool IsAnyCarDoorClosing()
+        {
+            var doors = scenario?.Vehicle?.Doors;
+            if (doors == null) return false;
+            foreach (var side in new[] { DoorSide.Left, DoorSide.Right })
+            {
+                var sideDoors = doors.GetSide(side);
+                if (sideDoors?.CarDoors == null) continue;
+                foreach (var carDoor in sideDoors.CarDoors)
+                {
+                    if (carDoor != null && carDoor.TimeLeftToCompleteClosing > 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         private void SyncPsdInterface()
         {
             PsdInterface.Update(WaysideStationId, WaysideStationHasPlatformDoors,
-                PsdOpen, PsdStatusUnknown);
+                PsdOpen, psdTargetOpen, PsdStatusUnknown);
         }
 
         private bool IsPrecedingTrainOnPlatform(WaysideStation station)

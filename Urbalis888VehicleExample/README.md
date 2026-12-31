@@ -21,7 +21,7 @@
 
 接口类型为 `Urbalis888.VehicleInterface`，位于 Urbalis 车辆插件程序集。
 轨旁站台门状态可通过 `Urbalis888.Map.PsdInterface` 读取（位于
-`CASCO_Urbalis888_Map.dll`），包含当前车站的站台门开关和未知状态。
+`CASCO_Urbalis888_Map.dll`），包含当前车站的站台门开关、目标状态和未知状态。
 
 ### 车辆侧写入 Urbalis
 

@@ -12,6 +12,9 @@ namespace Urbalis888.Map
         /// <summary>当前站台门是否处于打开状态。</summary>
         public static bool IsOpen { get; private set; }
 
+        /// <summary>轨旁模拟的站台门目标状态。</summary>
+        public static bool TargetOpen { get; private set; }
+
         /// <summary>当前站台门状态是否尚未取得反馈。</summary>
         public static bool StatusUnknown { get; private set; }
 
@@ -21,11 +24,13 @@ namespace Urbalis888.Map
         /// <summary>当前状态对应的车站 ID；没有车站时为 0。</summary>
         public static int StationId { get; private set; }
 
-        internal static void Update(int stationId, bool hasPlatformDoors, bool isOpen, bool statusUnknown)
+        internal static void Update(int stationId, bool hasPlatformDoors, bool isOpen,
+            bool targetOpen, bool statusUnknown)
         {
             StationId = stationId;
             HasPlatformDoors = hasPlatformDoors;
             IsOpen = hasPlatformDoors && isOpen;
+            TargetOpen = hasPlatformDoors && targetOpen;
             StatusUnknown = hasPlatformDoors && statusUnknown;
         }
 
@@ -34,6 +39,7 @@ namespace Urbalis888.Map
             StationId = 0;
             HasPlatformDoors = false;
             IsOpen = false;
+            TargetOpen = false;
             StatusUnknown = false;
         }
     }
