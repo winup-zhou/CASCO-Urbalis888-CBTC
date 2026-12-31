@@ -573,13 +573,15 @@ BVE 没有类似制动 `PressureRates` 的牵引压力比例接口。ATO 要使�
 #### 兼容布局（推荐；双系统/多插件共用车辆应采用）
 
 - 第 `1..M` 条（`M = PowerNotchCount`）牵引曲线保持原手动 P1..PM 不变；
-- 第 `M+1..N` 条放置 ATO 专用细档位曲线；
+- 第 `M+1..N` 条放置 ATO 专用细档位曲线，形成与手动曲线完全隔离的 ATO 曲线组；
 - `RequiredNotch_Up = 2..N+1`、`RequiredNotch_Down = 0..N-1`；
 - `powernotchtranslation` **留空**：手动 P1..PM 直接输出 1..M，与 BVE 原始行为一致；
-- ATO 按牵引力曲线在 1..N 中选择档位，必要时使用 `M+1..N` 的细档。
+- ATO 只在 `M+1..N` 的 ATO 曲线中选择档位，不会使用 `1..M` 的手动曲线。
 
 E217 扩展测试车辆采用此布局：第 1..5 条曲线就是原手动 P1..P5，第 6..31 条是
-26 条 ATO 细档曲线。这样即使 Urbalis 输出被切除、改由 LCF100 或其他车辆侧插件接管，
+26 条独立的 ATO 曲线（沿原 5 档特性曲线插值，覆盖原 P1..P5 的牵引力范围）。
+手动手柄只能选 1..5，Urbalis ATO 只能选 6..31，**两者手柄与曲线完全不重叠**。
+这样即使 Urbalis 输出被切除、改由 LCF100 或其他车辆侧插件接管，
 手动 P1..P5 仍直接选中原牵引曲线，**不依赖 Urbalis 的档位映射**。
 E217r 原车文件保持不变；扩展测试使用独立车辆
 `Vehicle_UrbalisExtendedTest.txt` / `Vehicle_UrbalisExtendedExample.txt` 和场景
@@ -592,6 +594,10 @@ E217r 原车文件保持不变；扩展测试使用独立车辆
 另外，未来 LCF100 与 Urbalis 同时运行时，仍需系统选择层保证同一时刻只有一个系统
 拥有最终 `AtsHandles` 输出权，避免两个插件互相覆盖；手动档位曲线兼容本身不能替代
 系统切换授权逻辑。
+
+扩展测试车辆同时把 `Stepdelay_Down` 设为 `0`、`RequiredNotch_Down` 设为 `0..N-1`，
+以满足 ATO 直接选档且避免逐段降档延迟；手动降档会立即响应，过渡手感与原 E217
+`0,0,0,3,4` / `0.5s` 的原始降档参数略有不同，但手动曲线数值与牵引力完全保持原样。
 
 ```ini
 [operation]
@@ -618,8 +624,10 @@ powernotchtranslation = 1, 10, 22, 31
 各档的 `Force` 曲线，按目标牵引比例选择牵引力最接近的档位。只有确认车辆实际提供了
 比手动档位更多的牵引曲线时才启用扩展牵引；读取不到性能曲线或曲线不足时，保持原手动
 档位线性映射逻辑，不会输出车辆不存在的扩展档位。曲线数足够但取力失败时，回退到按
-`extendedpowernotches` 线性取整并记录日志。ATO 输出可能大于 `vehicleSpec.PowerNotches`
-的 `PowerNotch`，BVE 会使用对应扩展曲线；手动输入是否映射由 `powernotchtranslation` 决定，
+手动档位数线性取整并记录日志（不会在非单调布局下按扩展序号线性取整）。
+`powernotchtranslation` 留空时，ATO 仅评估 `M+1..N` 的独立 ATO 曲线；配置了映射的
+重排布局则评估全部 `1..N` 曲线。ATO 输出可能大于 `vehicleSpec.PowerNotches` 的
+`PowerNotch`，BVE 会使用对应扩展曲线；手动输入是否映射由 `powernotchtranslation` 决定，
 ATO 输出不再二次映射。
 
 与 bve-autopilot 配置的对应关系（仅供迁移参数；本插件不包含其代码或依赖）：
