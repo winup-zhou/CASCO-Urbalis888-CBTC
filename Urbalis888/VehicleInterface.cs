@@ -53,10 +53,16 @@ namespace Urbalis888
         /// <summary>ATO 当前正在控制车辆（AM 已接通、ATO 未脱开且无 ATP 紧急制动干预）。</summary>
         public static bool ATOValid { get; internal set; }
 
-        /// <summary>ATO 当前输出牵引级位（0 表示无牵引）。</summary>
+        /// <summary>ATO 当前输出牵引级位（0 表示无牵引），直接对应 BVE 牵引档位序号。</summary>
         public static int ATOPowerNotch { get; internal set; }
 
-        /// <summary>ATO 当前输出制动级位（0 表示无制动）。</summary>
+        /// <summary>
+        /// ATO 当前输出制动级位（0 表示无制动），直接对应 BVE 制动档位序号：
+        /// 1..BrakeNotchCount 为常规常用制动，BrakeNotchCount + 1 为非常制动（ATO 不会输出）；
+        /// 启用扩展制动档位时，BrakeNotchCount + 2 起为车辆 PressureRates 中定义的扩展档位，
+        /// 可能大于车辆手动制动档位数。车辆侧插件应直接透传/显示该值，
+        /// 不要截断到 EmergencyBrakeNotch 或 BrakeNotchCount。
+        /// </summary>
         public static int ATOBrakeNotch { get; internal set; }
 
         /// <summary>ATB 当前已激活；车辆侧在此期间不应再用钥匙退激活联锁覆盖 ATB 的手柄输出。</summary>

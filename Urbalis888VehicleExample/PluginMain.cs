@@ -39,6 +39,9 @@ namespace Urbalis888.VehicleExample
         private bool reverserInitialized;
         private ReverserPosition lastReverserPosition;
         private int lastReverserRejectLogMs = -1000;
+        private bool lastAtoValid;
+        private int lastAtoPowerNotch;
+        private int lastAtoBrakeNotch;
 
         private bool keySwitchOn;
         private bool bypassOn;
@@ -127,6 +130,9 @@ namespace Urbalis888.VehicleExample
             firstChanceIndexExceptionCount = 0;
             lastObservedLocation = double.NaN;
             reverserInitialized = false;
+            lastAtoValid = false;
+            lastAtoPowerNotch = 0;
+            lastAtoBrakeNotch = 0;
             LogBveStations(e.Scenario);
         Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
         }
@@ -153,6 +159,9 @@ namespace Urbalis888.VehicleExample
         lastBveStationIndex = int.MinValue;
             lastObservedLocation = double.NaN;
             reverserInitialized = false;
+            lastAtoValid = false;
+            lastAtoPowerNotch = 0;
+            lastAtoBrakeNotch = 0;
             previousAutoLeft = false;
             previousAutoRight = false;
             previousAutoCloseLeft = false;
@@ -324,6 +333,7 @@ namespace Urbalis888.VehicleExample
                 UpdatePanelOutputs();
                 UpdateLeverText();
                 UpdateAssistantText();
+                UpdateAtoObservation();
                 FlushAtsSounds();
             }
             catch (Exception ex)
@@ -581,6 +591,8 @@ namespace Urbalis888.VehicleExample
 
         private static int ResolveBrakeNotch(NotchInfo notchInfo, string setting)
         {
+            // 这里只解析车辆手动允许的 off_brake / reverser_brake 位置（N 或 EB）。
+            // ATO 的扩展制动档位（> EmergencyBrakeNotch）不属于手动档位，不参与联锁判定。
             var text = (setting ?? string.Empty).Trim().ToLowerInvariant();
             if (text == "n" || text == "neutral" || text == "coast" || text == "release" || text == "0")
                 return 0;
@@ -678,8 +690,46 @@ namespace Urbalis888.VehicleExample
             var enableLeft = VehicleInterface.DoorEnableLeft ? "1" : "0";
             var enableRight = VehicleInterface.DoorEnableRight ? "1" : "0";
             var ato = VehicleInterface.ATOValid ? "有效" : "无效";
+            var brake = VehicleInterface.ATOBrakeNotch;
+            var brakeLabel = IsExtendedAtoBrakeNotch(brake) ? $"B{brake}(扩展)" : $"B{brake}";
             assistantText.Text =
-                $"钥匙:{state} 旁路:{bypass} 门:L{enableLeft} R{enableRight} ATO:{ato} P{VehicleInterface.ATOPowerNotch} B{VehicleInterface.ATOBrakeNotch}";
+                $"钥匙:{state} 旁路:{bypass} 门:L{enableLeft} R{enableRight} ATO:{ato} P{VehicleInterface.ATOPowerNotch} {brakeLabel}";
+        }
+
+        /// <summary>
+        /// 判断 ATO 当前制动档位是否为扩展档位。
+        /// ATO 不使用非常制动档，因此大于 EmergencyBrakeNotch 的值就是扩展档位序号。
+        /// </summary>
+        private bool IsExtendedAtoBrakeNotch(int brakeNotch)
+        {
+            var notchInfo = BveHacker.Scenario?.Vehicle?.Instruments?.Cab?.Handles?.NotchInfo;
+            return notchInfo != null && brakeNotch > notchInfo.EmergencyBrakeNotch;
+        }
+
+        /// <summary>
+        /// 将 ATO 输出的牵引/制动档位变化写入示例日志，便于验证扩展制动档位是否实际生效。
+        /// </summary>
+        private void UpdateAtoObservation()
+        {
+            var valid = VehicleInterface.ATOValid;
+            var power = VehicleInterface.ATOPowerNotch;
+            var brake = VehicleInterface.ATOBrakeNotch;
+            if (valid == lastAtoValid && power == lastAtoPowerNotch
+                && brake == lastAtoBrakeNotch) return;
+
+            var wasValid = lastAtoValid;
+            lastAtoValid = valid;
+            lastAtoPowerNotch = power;
+            lastAtoBrakeNotch = brake;
+            if (!valid && !wasValid) return;
+            if (!valid)
+            {
+                Log("ATO 输出: 无效");
+                return;
+            }
+
+            var extended = IsExtendedAtoBrakeNotch(brake) ? " (扩展档位)" : string.Empty;
+            Log($"ATO 输出: P{power} B{brake}{extended}");
         }
 
         private void Log(string message)
