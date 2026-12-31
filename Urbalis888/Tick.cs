@@ -142,7 +142,7 @@ static bool manualEbLatched;
             };
             var handles = new HandleSet(notchInfo)
             {
-                PowerNotch = inputHandles?.PowerNotch ?? 0,
+                PowerNotch = ATO.TranslateManualPowerNotch(inputHandles?.PowerNotch ?? 0),
                 BrakeNotch = inputHandles?.BrakeNotch ?? 0,
                 ReverserPosition = inputHandles?.ReverserPosition ?? ReverserPosition.N,
                 ConstantSpeedMode = ConstantSpeedMode.Continue,

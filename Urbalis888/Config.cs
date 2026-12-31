@@ -47,6 +47,16 @@ namespace Urbalis888 {
         /// 填写时必须与车辆 Parameters.txt 的 PressureRates 完全一致（包含非常制动档和扩展档位）。
         /// </summary>
         public static double[] BrakePressureRates = null;
+        /// <summary>
+        /// ATO 使用的扩展牵引档位数（车辆功率性能表的档位总数）。
+        /// 0 表示只使用手动 PowerNotchCount；大于手动档位数且车辆提供更多功率曲线时启用扩展牵引。
+        /// </summary>
+        public static int ExtendedPowerNotches = 0;
+        /// <summary>
+        /// 手动牵引档位到 ATS 输出档位的映射（按手动 P1..PN 顺序排列）。
+        /// 扩展牵引启用时用于把手动档位映射到扩展功率曲线，保持手动驾驶牵引力。
+        /// </summary>
+        public static int[] PowerNotchTranslation = new int[0];
         public static List<KeyValuePair<int, double>> Acceleration = new List<KeyValuePair<int, double>>();
 
         public static double ReverseStepDistance = 5;
@@ -223,6 +233,11 @@ namespace Urbalis888 {
             var pressureRatesText = "";
             dict.Cfg("operation.brakepressurerates", ref pressureRatesText);
             BrakePressureRates = ParsePressureRates(pressureRatesText);
+            dict.Cfg("operation.extendedpowernotches", ref ExtendedPowerNotches);
+            if (ExtendedPowerNotches < 0) ExtendedPowerNotches = 0;
+            var powerTranslationText = "";
+            dict.Cfg("operation.powernotchtranslation", ref powerTranslationText);
+            PowerNotchTranslation = ParsePowerNotchTranslation(powerTranslationText);
             dict.Cfg("operation.ebpatterndeceleration", ref EbPatternDeceleration);
             dict.Cfg("operation.tractioncutofftime", ref TractionCutoffTime);
             dict.Cfg("operation.reactiontime", ref ReactionTime);
@@ -377,6 +392,29 @@ namespace Urbalis888 {
                 values.Add(value);
             }
             if (values.Count < 2 || Math.Abs(values[0]) > 1e-9) return null;
+            return values.ToArray();
+        }
+
+        /// <summary>
+        /// 解析手动牵引档位到扩展档位的映射。空字符串或格式错误/非严格递增时返回空数组，
+        /// 此时手动牵引档位不做转换。
+        /// </summary>
+        private static int[] ParsePowerNotchTranslation(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return new int[0];
+            var values = new List<int>();
+            foreach (var token in text.Split(new[] { ',', ';', ' ', '\t' },
+                         StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture,
+                        out var value)
+                    || value <= 0)
+                {
+                    return new int[0];
+                }
+                if (values.Count > 0 && value <= values[values.Count - 1]) return new int[0];
+                values.Add(value);
+            }
             return values.ToArray();
         }
 

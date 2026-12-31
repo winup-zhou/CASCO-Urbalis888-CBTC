@@ -42,7 +42,7 @@ Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使�
 | `AutomaticDoorOpenLeft` / `AutomaticDoorOpenRight` | 自动开门触发电平；车辆侧在 false→true 上升沿开门一次 |
 | `AutomaticDoorCloseLeft` / `AutomaticDoorCloseRight` | AA 自动开关门模式的关门触发电平；车辆侧在 false→true 上升沿关门一次 |
 | `ATOValid` | ATO 当前正在控制车辆；未接通、ATO 脱开或 ATP 干预时为无效 |
-| `ATOPowerNotch` | ATO 当前输出的牵引级位（0..`PowerNotchCount`），直接为级位数，不是百分比 |
+| `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为 BVE 牵引档位序号，不是百分比；`0` 为无牵引；启用扩展牵引时可能大于手动 `PowerNotchCount`（例如 E217 可输出到 P31） |
 | `ATOBrakeNotch` | ATO 当前输出的制动档位序号，直接为 BVE 档位序号，不是百分比；`0` 为缓解，`1..BrakeNotchCount` 为常规常用制动，`BrakeNotchCount+1` 为非常制动（ATO 不会输出）；启用扩展制动档位时从 `BrakeNotchCount+2` 起为扩展档位，可能大于手动档位数 |
 | `AutomaticDoorOpenMode` | 当前 CBTC 门控有效且车门模式为自动开门（AM/AA） |
 | `AutomaticDoorCloseMode` | 当前 CBTC 门控有效且车门模式为自动关门（AA） |
@@ -51,7 +51,13 @@ Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使�
 `AutomaticDoorCloseMode` 为真时忽略手动关门按钮；BM/IXL 下自动门控不执行，手动按钮
 仍按原逻辑工作。
 
-### ATO 输出档位与扩展制动档位
+### ATO 输出档位与扩展档位
+
+启用扩展牵引档位后，`ATOPowerNotch` 可能大于 `NotchInfo.PowerNotchCount`
+（例如 E217 手动 5 个牵引档、扩展为 31 条功率曲线时，ATO 可输出 P6..P31）。
+该值直接对应 BVE 的牵引档位序号；车辆侧插件如需显示或转发，应保留原始数值，
+不要截断到 `PowerNotchCount`。判断是否为扩展档位可用
+`powerNotch > notchInfo.PowerNotchCount`。
 
 启用扩展制动档位后，`ATOBrakeNotch` 可能大于 `NotchInfo.EmergencyBrakeNotch`
 （例如 E217 `BrakeNotchCount=8`、`EmergencyBrakeNotch=9` 时，扩展档位从 10 开始）。
@@ -61,9 +67,9 @@ Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使�
 
 示例插件当前行为：
 
-- 调试文字把扩展档位显示为 `B10(扩展)`；
+- 调试文字把扩展档位显示为 `P16(扩展)`、`B10(扩展)`；
 - 每次 ATO 有效状态或牵引/制动档位变化时写入 `urbalis888-vehicle-example.log`，
-  例如 `ATO 输出: P0 B10 (扩展档位)`，便于验证扩展档位是否实际生效；
+  例如 `ATO 输出: P16(扩展) B0` 或 `ATO 输出: P0 B10(扩展)`，便于验证扩展档位是否实际生效；
 - `off_brake` / `reverser_brake` 联锁仍只使用手动可用的 `N` 或 `EB`
   （`EmergencyBrakeNotch`），不会把 ATO 扩展档位当作手动档位。
 
@@ -170,4 +176,4 @@ bypass_toggle = 20
 ## 日志
 
 日志文件：插件目录同级的 `urbalis888-vehicle-example.log`。记录钥匙、旁路、开关门、
-门使能拒绝原因、ATO 有效状态与输出档位变化（含扩展制动档位）等。
+门使能拒绝原因、ATO 有效状态与输出档位变化（含扩展牵引/制动档位）等。

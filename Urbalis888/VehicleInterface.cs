@@ -53,7 +53,11 @@ namespace Urbalis888
         /// <summary>ATO 当前正在控制车辆（AM 已接通、ATO 未脱开且无 ATP 紧急制动干预）。</summary>
         public static bool ATOValid { get; internal set; }
 
-        /// <summary>ATO 当前输出牵引级位（0 表示无牵引），直接对应 BVE 牵引档位序号。</summary>
+        /// <summary>
+        /// ATO 当前输出牵引级位（0 表示无牵引），直接对应 BVE 牵引档位序号。
+        /// 启用扩展牵引档位时可能大于车辆手动 PowerNotchCount；车辆侧插件应直接透传/显示该值，
+        /// 不要截断到 PowerNotchCount。
+        /// </summary>
         public static int ATOPowerNotch { get; internal set; }
 
         /// <summary>

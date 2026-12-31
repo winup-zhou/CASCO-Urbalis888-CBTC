@@ -17,6 +17,8 @@ namespace Urbalis888 {
         public static int outputNotch, lastOutputTime;
         public static int lastRecTime;
         private static bool brakeNotchConfigLogged;
+        private static bool powerNotchConfigLogged;
+        private static bool powerFallbackLogged;
 
         // 控制器时间常数和档位变化限制。
         private const double TargetAccelFilterSeconds = 0.35;
@@ -30,6 +32,8 @@ namespace Urbalis888 {
             lastRecSpeed = recAccel = 0;
             lastRecTime = outputNotch = lastOutputTime = 0;
             brakeNotchConfigLogged = false;
+            powerNotchConfigLogged = false;
+            powerFallbackLogged = false;
         }
 
         /// <summary>
@@ -144,7 +148,22 @@ namespace Urbalis888 {
             var maxBrake = Math.Max(0.1, -Config.MaxServiceDeceleration);
             var maxTraction = Math.Max(0.05, GetMaxAccelAt(Math.Abs(speed)));
             var brakeNotches = Math.Max(1, Urbalis888Ats.vehicleSpec.BrakeNotches);
-            var powerNotches = Math.Max(1, Urbalis888Ats.vehicleSpec.PowerNotches);
+            var manualPowerNotches = Math.Max(1, Urbalis888Ats.vehicleSpec.PowerNotches);
+            var vehiclePowerSteps = Config.ExtendedPowerNotches > 0
+                ? GetVehiclePowerStepCount() : 0;
+            var tractionNotches = ResolveEffectiveTractionNotches(manualPowerNotches,
+                Config.ExtendedPowerNotches, vehiclePowerSteps, out var extendedTractionActive);
+            if (Config.ExtendedPowerNotches > 0)
+            {
+                if (!powerNotchConfigLogged)
+                {
+                    powerNotchConfigLogged = true;
+                    PluginLog.Write($"ATO牵引档位: 手动={manualPowerNotches}, "
+                        + $"车辆牵引曲线={vehiclePowerSteps}, 配置扩展={Config.ExtendedPowerNotches}, "
+                        + $"实际使用={tractionNotches}, 模式={(extendedTractionActive ? "扩展" : "常规")}, "
+                        + $"手动映射=[{string.Join(",", Config.PowerNotchTranslation)}]");
+                }
+            }
 
             var desiredNotch = 0;
             if (acceleration < -AccelerationDeadband)
@@ -161,15 +180,30 @@ namespace Urbalis888 {
             else if (acceleration > AccelerationDeadband)
             {
                 var powerFraction = Math.Min(1.0, acceleration / maxTraction);
-                desiredNotch = (int)Math.Round(powerFraction * powerNotches);
-                desiredNotch = Math.Min(powerNotches, Math.Max(0, desiredNotch));
+                if (!extendedTractionActive
+                    || !TryResolveTractionNotch(powerFraction, Math.Abs(speed),
+                        tractionNotches, out var powerNotch))
+                {
+                    if (extendedTractionActive && !powerFallbackLogged)
+                    {
+                        powerFallbackLogged = true;
+                        PluginLog.Write("ATO牵引档位: 车辆牵引特性曲线不可用或不足，回退线性档位映射");
+                    }
+                    powerNotch = (int)Math.Round(powerFraction * tractionNotches);
+                    powerNotch = Math.Min(tractionNotches, Math.Max(0, powerNotch));
+                }
+                desiredNotch = powerNotch;
             }
 
             // 常规档位之间每次移动一个档位，避免在推荐速度附近反复横跳。
             // 扩展制动档位位于非常制动之后，不能按档位序号逐级跨越非常制动位，
             // 因此涉及扩展档位时直接采用按压力比选出的目标档位。
+            // 扩展牵引档位数远多于手动档位，逐档爬升会过于迟缓，也直接采用目标档位；
+            // 车辆自身已有牵引电流/断流器响应，ATO 目标加速度也经过滤波。
             var currentNeedsDirect = outputNotch <= -(brakeNotches + 1);
             var desiredNeedsDirect = desiredNotch <= -(brakeNotches + 1);
+            if (outputNotch > manualPowerNotches) currentNeedsDirect = true;
+            if (desiredNotch > manualPowerNotches) desiredNeedsDirect = true;
             if (currentNeedsDirect || desiredNeedsDirect)
             {
                 outputNotch = desiredNotch;
@@ -272,6 +306,133 @@ namespace Urbalis888 {
             if (bestIndex < 0) return false;
             brakeNotch = bestIndex;
             return true;
+        }
+
+        /// <summary>
+        /// 把手动牵引档位映射为 ATS 输出档位，用于扩展牵引时保持原手动档位的牵引力。
+        /// 仅在启用扩展牵引且配置了映射时生效；未覆盖的档位保持在最后一个映射值。
+        /// </summary>
+        public static int TranslateManualPowerNotch(int manualNotch)
+        {
+            if (manualNotch <= 0 || Config.ExtendedPowerNotches <= 0) return Math.Max(0, manualNotch);
+            var manualPowerNotches = 1;
+            try
+            {
+                manualPowerNotches = Math.Max(1, Urbalis888Ats.vehicleSpec.PowerNotches);
+            }
+            catch
+            {
+                return Math.Max(0, manualNotch);
+            }
+            return TranslateManualPowerNotch(manualNotch, manualPowerNotches,
+                GetVehiclePowerStepCount());
+        }
+
+        /// <summary>
+        /// 在已知手动档位数与车辆功率曲线数时执行手动→扩展档位映射。
+        /// 只有扩展已配置且车辆确实提供多余功率曲线时才映射，避免在未扩展车辆上输出越界档位。
+        /// </summary>
+        internal static int TranslateManualPowerNotch(int manualNotch, int manualPowerNotches,
+            int vehiclePowerSteps)
+        {
+            if (manualNotch <= 0 || Config.ExtendedPowerNotches <= manualPowerNotches
+                || vehiclePowerSteps <= manualPowerNotches)
+                return Math.Max(0, manualNotch);
+            var map = Config.PowerNotchTranslation;
+            if (map == null || map.Length == 0) return manualNotch;
+            var effectiveMax = Math.Max(manualPowerNotches,
+                Math.Min(Config.ExtendedPowerNotches, vehiclePowerSteps));
+            var index = Math.Min(manualNotch - 1, map.Length - 1);
+            return Math.Max(1, Math.Min(map[index], effectiveMax));
+        }
+
+        /// <summary>
+        /// 依据手动档位数、插件配置和车辆实际功率曲线数计算 ATO 可用牵引档位数。
+        /// 只有车辆功率曲线数大于手动档位数且配置启用扩展时才返回扩展后的档位数；
+        /// 否则返回手动档位数，保持原逻辑，避免向未扩展车辆输出不存在的档位。
+        /// </summary>
+        internal static int ResolveEffectiveTractionNotches(int manualPowerNotches,
+            int configuredExtendedPowerNotches, int vehiclePowerSteps,
+            out bool extendedTractionActive)
+        {
+            manualPowerNotches = Math.Max(1, manualPowerNotches);
+            extendedTractionActive = false;
+            if (configuredExtendedPowerNotches <= manualPowerNotches
+                || vehiclePowerSteps <= manualPowerNotches)
+                return manualPowerNotches;
+            var effective = Math.Max(manualPowerNotches,
+                Math.Min(configuredExtendedPowerNotches, vehiclePowerSteps));
+            extendedTractionActive = effective > manualPowerNotches;
+            return effective;
+        }
+
+        /// <summary>
+        /// 读取车辆当前功率性能表的档位曲线数量；无法读取时返回 0。
+        /// </summary>
+        private static int GetVehiclePowerStepCount()
+        {
+            try
+            {
+                var power = Urbalis888Ats.Scenario?.Vehicle?.Instruments?.Electricity?
+                    .Performance?.Power;
+                return power?.StepCount ?? 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        /// <summary>
+        /// 根据车辆功率性能表各档牵引力曲线，选择与目标牵引比例最接近的扩展档位。
+        /// 返回的手柄序号从 1 开始，对应 BVE 的第 1..tractionNotches 条牵引曲线。
+        /// 车辆性能表不可用或曲线异常时返回 false，由调用方回退到线性档位映射。
+        /// </summary>
+        private static bool TryResolveTractionNotch(double powerFraction, double speed,
+            int tractionNotches, out int powerNotch)
+        {
+            powerNotch = 0;
+            powerFraction = Math.Max(0, Math.Min(1, powerFraction));
+            if (powerFraction <= 0 || tractionNotches < 1) return false;
+
+            try
+            {
+                var power = Urbalis888Ats.Scenario?.Vehicle?.Instruments?.Electricity?
+                    .Performance?.Power;
+                if (power == null || power.StepCount < tractionNotches) return false;
+
+                var forces = new double[tractionNotches];
+                var maxForce = 0.0;
+                for (var i = 0; i < tractionNotches; i++)
+                {
+                    var force = power.GetStep(i)?.Force?.GetY(speed) ?? 0;
+                    if (double.IsNaN(force) || double.IsInfinity(force) || force < 0) force = 0;
+                    forces[i] = force;
+                    if (force > maxForce) maxForce = force;
+                }
+                if (maxForce <= 0) return false;
+
+                var targetForce = powerFraction * maxForce;
+                var bestIndex = -1;
+                var bestDifference = double.MaxValue;
+                for (var i = 0; i < tractionNotches; i++)
+                {
+                    if (forces[i] <= 0) continue;
+                    var difference = Math.Abs(forces[i] - targetForce);
+                    if (difference + 1e-9 < bestDifference)
+                    {
+                        bestDifference = difference;
+                        bestIndex = i;
+                    }
+                }
+                if (bestIndex < 0) return false;
+                powerNotch = bestIndex + 1;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         public static double GetMaxAccelAt(double speed) {

@@ -690,10 +690,21 @@ namespace Urbalis888.VehicleExample
             var enableLeft = VehicleInterface.DoorEnableLeft ? "1" : "0";
             var enableRight = VehicleInterface.DoorEnableRight ? "1" : "0";
             var ato = VehicleInterface.ATOValid ? "有效" : "无效";
+            var power = VehicleInterface.ATOPowerNotch;
             var brake = VehicleInterface.ATOBrakeNotch;
+            var powerLabel = IsExtendedAtoPowerNotch(power) ? $"P{power}(扩展)" : $"P{power}";
             var brakeLabel = IsExtendedAtoBrakeNotch(brake) ? $"B{brake}(扩展)" : $"B{brake}";
             assistantText.Text =
-                $"钥匙:{state} 旁路:{bypass} 门:L{enableLeft} R{enableRight} ATO:{ato} P{VehicleInterface.ATOPowerNotch} {brakeLabel}";
+                $"钥匙:{state} 旁路:{bypass} 门:L{enableLeft} R{enableRight} ATO:{ato} {powerLabel} {brakeLabel}";
+        }
+
+        /// <summary>
+        /// 判断 ATO 当前牵引档位是否为扩展档位（超过车辆手动 PowerNotchCount）。
+        /// </summary>
+        private bool IsExtendedAtoPowerNotch(int powerNotch)
+        {
+            var notchInfo = BveHacker.Scenario?.Vehicle?.Instruments?.Cab?.Handles?.NotchInfo;
+            return notchInfo != null && powerNotch > notchInfo.PowerNotchCount;
         }
 
         /// <summary>
@@ -728,8 +739,9 @@ namespace Urbalis888.VehicleExample
                 return;
             }
 
-            var extended = IsExtendedAtoBrakeNotch(brake) ? " (扩展档位)" : string.Empty;
-            Log($"ATO 输出: P{power} B{brake}{extended}");
+            var powerExtended = IsExtendedAtoPowerNotch(power) ? "(扩展)" : string.Empty;
+            var brakeExtended = IsExtendedAtoBrakeNotch(brake) ? "(扩展)" : string.Empty;
+            Log($"ATO 输出: P{power}{powerExtended} B{brake}{brakeExtended}");
         }
 
         private void Log(string message)

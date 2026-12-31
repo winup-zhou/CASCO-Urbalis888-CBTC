@@ -263,6 +263,9 @@ BVE 跳站会重置 ATC 初始化状态，并按 `Started` 传入的初始制动
   在 `[operation]` 中设置 `extendedbrakenotches` 后，会只使用非常制动档之后追加的
   扩展制动档位进行精细控制；未设置或车辆未定义时使用常规常用制动档位。
   详见 [ATO 扩展制动档位](#ato-扩展制动档位)。
+- ATO 牵引档位读取车辆功率性能表各档牵引力曲线选择档位；设置 `extendedpowernotches`
+  和 `powernotchtranslation` 后，可使用比手动 `PowerNotchCount` 更多的扩展牵引档位。
+  详见 [ATO 扩展牵引档位](#ato-扩展牵引档位)。
 - **CM**：受控人工驾驶。
 - **RM**：限制人工驾驶。
 - **RMR**：限制人工后退，换向手柄置于后退位时进入。
@@ -552,6 +555,85 @@ maxservicedeceleration = -3.5
 | `maxdeceleration` | `maxservicedeceleration` | 本插件使用负值，单位 km/h/s |
 | `effectlag`、`standbybrakerate`、`releasedelay` | 无 | bve-autopilot 内部算法参数，本插件无需填写 |
 
+### ATO 扩展牵引档位
+
+BVE 没有类似制动 `PressureRates` 的牵引压力比例接口。ATO 要使用比手动
+`PowerNotchCount` 更多的牵引档位，必须由车辆性能表提供更多牵引特性曲线：
+
+1. 车辆 `Notch\Notch.txt` 指向的功率性能表：
+   - 参数表（`P-Prmtr`）定义 N 条牵引曲线的列，`RequiredNotch_Up` 通常为
+     `2..N+1`、`RequiredNotch_Down` 为 `0..N-1`；
+   - `Force` / `MaxForce` / `Current` / `MaxCurrent` / `NoLoadCurrent` 表也要有对应的 N 列。
+2. 插件 `UrbalisConfig.ini` 的 `[operation]`：
+   - `extendedpowernotches = N`：扩展后的 ATO 牵引档位**总数**（含手动档位对应的曲线），
+     例如 E217 / tm10000 均为 `31`；`0` 表示保持原逻辑，只使用手动 `PowerNotchCount` 个档位；
+   - `powernotchtranslation = a, b, c, ...`：可选，手动 P1..PM 分别映射到的 ATS 输出档位序号；
+     严格递增，长度应覆盖手动档位数。是否填写取决于车辆曲线的排布，见下面的布局说明。
+
+#### 兼容布局（推荐；双系统/多插件共用车辆应采用）
+
+- 第 `1..M` 条（`M = PowerNotchCount`）牵引曲线保持原手动 P1..PM 不变；
+- 第 `M+1..N` 条放置 ATO 专用细档位曲线；
+- `RequiredNotch_Up = 2..N+1`、`RequiredNotch_Down = 0..N-1`；
+- `powernotchtranslation` **留空**：手动 P1..PM 直接输出 1..M，与 BVE 原始行为一致；
+- ATO 按牵引力曲线在 1..N 中选择档位，必要时使用 `M+1..N` 的细档。
+
+E217 扩展测试车辆采用此布局：第 1..5 条曲线就是原手动 P1..P5，第 6..31 条是
+26 条 ATO 细档曲线。这样即使 Urbalis 输出被切除、改由 LCF100 或其他车辆侧插件接管，
+手动 P1..P5 仍直接选中原牵引曲线，**不依赖 Urbalis 的档位映射**。
+E217r 原车文件保持不变；扩展测试使用独立车辆
+`Vehicle_UrbalisExtendedTest.txt` / `Vehicle_UrbalisExtendedExample.txt` 和场景
+`UrbalisTest_Extended.txt` / `UrbalisTest_Extended_ExampleVehicle.txt`，不影响
+`LCF100Test.txt` 等原场景。
+
+注意：LCF100-DT 等车辆侧插件会直接根据司机手柄和自身 ATP 防护改写 `AtsHandles`，
+不会调用 Urbalis 的手动档位映射。所以双系统共用车辆必须采用上述兼容布局；Urbalis
+扩展 ATO 生效时输出的扩展手柄（牵引 P6..P31、制动 B10..B40）只有 Urbalis 自己使用。
+另外，未来 LCF100 与 Urbalis 同时运行时，仍需系统选择层保证同一时刻只有一个系统
+拥有最终 `AtsHandles` 输出权，避免两个插件互相覆盖；手动档位曲线兼容本身不能替代
+系统切换授权逻辑。
+
+```ini
+[operation]
+extendedpowernotches = 31
+powernotchtranslation =
+```
+
+#### 重排布局（手动档位不是前 M 条曲线）
+
+tm10000 手动 4 档，但 31 条曲线是连续细分的，手动 P1..P4 默认只命中前 4 条很弱的曲线。
+这类车辆必须配置 `powernotchtranslation`（tm10000 为 `1, 10, 22, 31`）把手动档位
+映射到对应细档。注意：这种映射由 Urbalis ATS 输出实现；如果 Urbalis 输出会被切除而由
+LCF100 或纯手动接管，不要采用这种布局，除非另有始终运行的共享映射层。
+
+```ini
+[operation]
+extendedpowernotches = 31
+powernotchtranslation = 1, 10, 22, 31
+```
+
+#### 选档与保底
+
+插件读取 BVE 的 `Vehicle.Instruments.Electricity.Performance.Power` 档位数以及当前速度下
+各档的 `Force` 曲线，按目标牵引比例选择牵引力最接近的档位。只有确认车辆实际提供了
+比手动档位更多的牵引曲线时才启用扩展牵引；读取不到性能曲线或曲线不足时，保持原手动
+档位线性映射逻辑，不会输出车辆不存在的扩展档位。曲线数足够但取力失败时，回退到按
+`extendedpowernotches` 线性取整并记录日志。ATO 输出可能大于 `vehicleSpec.PowerNotches`
+的 `PowerNotch`，BVE 会使用对应扩展曲线；手动输入是否映射由 `powernotchtranslation` 决定，
+ATO 输出不再二次映射。
+
+与 bve-autopilot 配置的对应关系（仅供迁移参数；本插件不包含其代码或依赖）：
+
+| bve-autopilot | 本项目 `[operation]` | 说明 |
+| --- | --- | --- |
+| `[power] translation` | `powernotchtranslation` | 手动档位 → 扩展档位映射；兼容布局留空 |
+| `[acceleration]` 的档位数 | `extendedpowernotches` | 本插件不要求手填逐档加速度表，而是读取车辆牵引力曲线的相对大小选档 |
+| `[power] offdelay` | 无 | 本插件不使用该参数 |
+
+配置只在插件启动时读取一次，修改后需重启 BVE/场景。首次 ATO 牵引时会记录
+`ATO牵引档位: 手动=..., 车辆牵引曲线=..., 配置扩展=..., 实际使用=..., 模式=..., 手动映射=[...]`；
+若车辆曲线不可用会记录回退提示。
+
 ### 不连续 CBTC 区域
 
 可以在 JSON 中使用：
@@ -610,6 +692,10 @@ maxservicedeceleration = -4
 extendedbrakenotches = 0
 ; 可选：与车辆 PressureRates 完全一致的逗号分隔值；留空时自动读取 BVE 车辆
 brakepressurerates =
+; ATO 扩展牵引档位数：扩展后的总牵引档位数；0=只使用手动 PowerNotchCount
+extendedpowernotches = 0
+; 手动牵引档位 → ATS 输出档位（按 P1..PN 顺序）；扩展牵引时用于保持手动驾驶牵引力
+powernotchtranslation =
 ebpatterndeceleration = -3
 tractioncutofftime = 1200
 reactiontime = 2000
