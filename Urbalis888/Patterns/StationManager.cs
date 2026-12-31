@@ -29,6 +29,8 @@ namespace Urbalis888 {
             public double PassDisplayDistance = 0;
             public bool OpenLeftDoors { get { return DoorOpenType == 1 || DoorOpenType == 3; } }
             public bool OpenRightDoors { get { return DoorOpenType == 2 || DoorOpenType == 3; } }
+            /// <summary>该站是否要求列车开门（非跳停、非虚拟站，且配置了开门方向）。</summary>
+            public bool RequiresDoorOpen { get { return !Pass && !Virtual && (OpenLeftDoors || OpenRightDoors); } }
         }
 
         public static Station NextStation = new Station();
@@ -39,6 +41,12 @@ namespace Urbalis888 {
 
         /// <summary>停站完成、车门关闭后车辆已开始移动；直到更换车站或再次开门。</summary>
         public static bool Departed;
+
+        /// <summary>
+        /// 本次停站是否已在要求开门的车站开过至少一次门（须停准在车门允许范围内）。
+        /// M6“允许发车”只在此标记为 true 后显示；跳停站、虚拟站、无开门方向的车站不会置位。
+        /// </summary>
+        public static bool DoorOpenedAtStation;
 
         private const double DepartureMoveThreshold = 0.01;
 
@@ -55,6 +63,7 @@ namespace Urbalis888 {
             Stopped = false;
             Arrived = false;
             Departed = false;
+            DoorOpenedAtStation = false;
             LastStopPosition = Config.LessInf;
             LastStopPlatformLength = 0;
             LastPassStopPosition = Config.LessInf;
@@ -75,6 +84,7 @@ namespace Urbalis888 {
                 Stopped = false;
                 Arrived = false;
                 Departed = false;
+                DoorOpenedAtStation = false;
             }
 
             NextStation.StopPosition = stopPosition;
@@ -148,6 +158,12 @@ namespace Urbalis888 {
                     if (!Arrived) Urbalis888Ats.Log("已开门");
                     Arrived = true;
                     Departed = false;
+                    if (NextStation.RequiresDoorOpen
+                        && Math.Abs(state.Location - NextStation.StopPosition)
+                            <= Math.Max(1.0, Config.DoorEnableWindow))
+                    {
+                        DoorOpenedAtStation = true;
+                    }
                 }
                 if (Arrived && !doorState && !Departed
                     && Math.Abs(state.Speed) > DepartureMoveThreshold)
@@ -162,6 +178,7 @@ namespace Urbalis888 {
                     Stopped = false;
                     Arrived = false;
                     Departed = false;
+                    DoorOpenedAtStation = false;
                     Urbalis888Ats.Log("已出站");
                 }
             }
@@ -174,6 +191,7 @@ namespace Urbalis888 {
                     Stopped = false;
                     Arrived = false;
                     Departed = false;
+                    DoorOpenedAtStation = false;
                     Urbalis888Ats.Log("已出站");
                 }
             }
@@ -194,8 +212,13 @@ namespace Urbalis888 {
                 {
                     return SpeedLimit.inf;
                 }
-                else if (Stopped)
+                else if (Stopped
+                         && NextStation.StopPosition - Urbalis888Ats.location
+                            <= Math.Max(1.0, Config.DoorEnableWindow))
                 {
+                    // 已在停车点停准或停过站：不再给出停车曲线，允许发车。
+                    // 若只是停在停车点前（Stopped 的窗口为站内 100m），仍保留停车曲线，
+                    // 避免 ATO 把前方站台当成普通区间直接冲过。
                     return SpeedLimit.inf;
                 }
                 else

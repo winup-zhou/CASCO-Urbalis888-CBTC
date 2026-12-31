@@ -72,14 +72,14 @@ BVE ATS 原版声音数组索引（对应车辆 `Sound.cfg` 的 `[Ats]`）；`-1
 | `tractioncutofftime` | `1200` | 牵引切除并施加 EB 所需时间 [ms]；用于 EB 曲线提前量 |
 | `reactiontime` | `2000` | PM 模式司机反应时间 [ms]；由 EB 触发曲线推导警告曲线 |
 | `csmwarningoffset` | `2.5` | RM/RMR 警告限值相对 EB 干预限值的下调量 [km/h] |
-| `vwarningmin` | `110` | 警告速度裕量线性区间起始速度 [km/h] |
-| `vwarningmax` | `210` | 警告速度裕量线性区间终止速度 [km/h] |
-| `dvwarningmin` | `4` | 起点速度对应的警告速度裕量 [km/h] |
-| `dvwarningmax` | `5` | 终点速度对应的警告速度裕量 [km/h] |
-| `vebimin` | `110` | EB 干预裕量线性区间起始速度 [km/h] |
-| `vebimax` | `210` | EB 干预裕量线性区间终止速度 [km/h] |
-| `dvebimin` | `7.5` | 起点速度对应的 EB 干预裕量 [km/h] |
-| `dvebimax` | `15` | 终点速度对应的 EB 干预裕量 [km/h] |
+| `vwarningmin` | `110` | 警告侧速度裕量线性区间起始速度 [km/h] |
+| `vwarningmax` | `210` | 警告侧速度裕量线性区间终止速度 [km/h] |
+| `dvwarningmin` | `4` | 起点速度对应的警告侧裕量 [km/h] |
+| `dvwarningmax` | `5` | 终点速度对应的警告侧裕量 [km/h] |
+| `vebimin` | `110` | EB 侧速度裕量线性区间起始速度 [km/h]（仅参与警告计算） |
+| `vebimax` | `210` | EB 侧速度裕量线性区间终止速度 [km/h]（仅参与警告计算） |
+| `dvebimin` | `7.5` | 起点速度对应的 EB 侧裕量 [km/h]（仅参与警告计算） |
+| `dvebimax` | `15` | 终点速度对应的 EB 侧裕量 [km/h]（仅参与警告计算） |
 | `extendedbrakenotches` | `0` | ATO 扩展制动档位数（车辆 `PressureRates` 在非常制动档之后追加的条目数）；`0` 仅使用常规常用制动；详见 [ATO 扩展制动档位](PLAYER_GUIDE.md#ato-扩展制动档位) |
 | `brakepressurerates` | 空 | 可选回退：完整逗号分隔 `PressureRates`（含缓解、常规、非常及扩展档）；留空时优先读取 BVE 车辆实际 `PressureRates`，仅在读取失败时使用；填写须与车辆完全一致 |
 | `extendedpowernotches` | `0` | 扩展后的 ATO 牵引档位**总数**（含手动档位对应的曲线）；`0` 仅使用手动 `PowerNotchCount`；仅在车辆实际提供更多功率曲线且可读取时启用；详见 [ATO 扩展牵引档位](PLAYER_GUIDE.md#ato-扩展牵引档位) |
@@ -91,6 +91,72 @@ BVE ATS 原版声音数组索引（对应车辆 `Sound.cfg` 的 `[Ats]`）；`-1
 | `atcinitseconds` | `5` | ATC 初始化测试最短等待时间 [s]；`0` 可缩短测试 |
 | `doorcloserequestdelay` | `5` | 车门打开后至少等待多少秒才允许请求关门/显示请求关门图标；小于 5 时按 5 |
 | `autodooropendelay` | `1000` | 列车停稳后自动开门等待时间 [ms]；负值按 0 |
+| `departureallowleadseconds` | `5` | 发车倒计时剩余不超过该秒数时即显示 M6“允许发车”并播放发车音；`0` 表示仅在计划发车时刻到达后显示；范围 0..300。仅在该站要求开门且本次停站已开过至少一次门（停准在车门允许范围内）后生效；跳停站、虚拟站、`doorSide = 0` 站不会显示 |
+
+#### 警告与 EB 干预速度怎么算（openETCS 公式）
+
+`vwarningmin` / `vwarningmax` / `dvwarningmin` / `dvwarningmax`、
+`vebimin` / `vebimax` / `dvebimin` / `dvebimax` 这组参数移植自
+openETCS/ETCS 的固定速度裕量模型。在本插件里，这 8 个键**只用于计算
+“警告限值比 EB 干预速度低多少”**；真正的 EB 干预速度（红针/EB 触发点）
+由 `ebpatterndeceleration`、限速/移动授权、`maxspeed` 和
+`tractioncutofftime` 决定，不会被这组裕量键改变。理解它们可以避免
+“为什么离 EB 还很远就报警”或“为什么 EB 前几乎没有警告”。
+
+1. **EB 干预速度**：插件先按 `ebpatterndeceleration` 和轨旁限速、移动授权
+   计算 EB 曲线，结果不超过 `maxspeed`。如果当前实测正加速度为 a，
+   在 `tractioncutofftime` 毫秒内还会继续加速，因此会把 EB 干预速度再减去
+   `a × tractioncutofftime / 1000`（a 不超过 `acceleration` 曲线给出的最大
+   加速度）。这段就是 openETCS 里的 `A_est1` 牵引切除提前量。
+2. **CSM 顶棚速度监控警告**（当前顶棚限速是主要限制时）。`DvEbi` 是
+   ETCS 概念上的 EB 侧裕量，`DvWarning` 是警告侧裕量，两者之差决定警告
+   限值比 EB 干预速度低多少：
+
+   ```text
+   警告限值 = EB干预速度 − (DvEbi(v) − DvWarning(v))
+   ```
+
+   其中 `v` 是当前 EB 干预速度，`DvWarning` 和 `DvEbi` 按各自的速度区间线性变化：
+
+   ```text
+   v ≤ vmin：                 dvmin
+   vmin < v < vmax：          dvmin + (dvmax − dvmin) × (v − vmin) / (vmax − vmin)
+   v ≥ vmax：                 dvmax
+   ```
+
+   也就是说，高速时 EB 和警告的裕量都会变大，而且 EB 裕量比警告裕量大。
+   以默认值为例：速度不超过 110 km/h 时，警告裕量 4 km/h、EB 裕量
+   7.5 km/h，警告限值 = EB 干预速度 − 3.5 km/h；速度达到 210 km/h 时，
+   警告限值 = EB 干预速度 − 10 km/h。默认 `maxspeed = 80`，所以默认情况下
+   整个运行范围都只用到低速度端的 4 / 7.5 km/h 两个值。
+3. **TSM 临时限速/前方限速警告**（前方有比当前顶棚更低的限速、停车点，
+   目标制动曲线已低于当前顶棚时）：不再用上面的固定差值，而是把 EB 曲线
+   按司机反应时间向前平移后再取允许速度。提前距离为
+   `当前警告速度 / 3.6 × reactiontime / 1000`（米），实现中会迭代 3 次并取
+   更严格的结果。`reactiontime = 2000` 表示大约提前 2 秒开始警告；
+   设为 0 时警告曲线基本与 EB 曲线重合。
+4. **RM / RMR**：用 `csmwarningoffset` 直接把警告限值放在 EB/限速下方
+   （`rmspeed − csmwarningoffset`、`rmrspeed − csmwarningoffset`）。
+5. **AM 模式**：ATO 控制时不触发警告（黄色指针/告警音由 ATO 接管），
+   但 EB 干预仍然生效；切回人工模式后警告恢复。
+
+调参提示：
+
+- 默认 CSM 警告限值只比 EB 干预速度低 3.5 km/h（`dvebimin 7.5 −
+  dvwarningmin 4`）。希望**更早**警告：减小 `dvwarningmin` / `dvwarningmax`
+  （例如 `dvwarningmin = 2`，低速时警告 = EB − 5.5 km/h），或增大
+  `dvebimin` / `dvebimax`。希望**更晚**警告、减少误报：增大 `dvwarning*`，
+  但不要让警告裕量超过 EB 裕量。
+- 默认裕量速度区间起于 110 km/h，而本插件默认 `maxspeed = 80`；如果线路
+  最高速度低于 110 km/h，可以降低 `vwarningmin` / `vebimin`，并把
+  `vwarningmax` / `vebimax` 设到接近线路最高速度，再配置对应的
+  `dvwarningmax` / `dvebimax`，让裕量随速度变化。
+- `tractioncutofftime` 和 `reactiontime` 是时间提前量：数值越大，
+  EB/警告越早；不要为了“更安全”盲目调大，否则正常追踪推荐速度时会频繁触发。
+- 上述 8 个裕量键只影响警告限值，不改变 EB 触发点；`tractioncutofftime` 和
+  `acceleration` 会影响 EB 干预速度的牵引切除提前量。所有警告/EB 计算都不改变
+  `recommenddeceleration`、`maxservicedeceleration` 所决定的推荐速度曲线和
+  ATO 选档基准。
 
 ### `[safety]`
 
@@ -253,6 +319,11 @@ BVE ATS 原版声音数组索引（车辆 `Sound.cfg` 的 `[Ats]`）；`-1` 不�
 - **只改 ATO 运行参数**：调整 `[operation]` 的 `recommenddeceleration`、
   `maxservicedeceleration`、`ebpatterndeceleration`、`acceleration` 等，并确认车辆
   实际加减速能力；修改后重启场景。
+- **允许发车提前显示**：调整 `[operation] departureallowleadseconds`（默认 5 秒）。
+  倒计时剩余不超过该值时即显示 M6“允许发车”并播放发车音；设为 0 则只在计划发车
+  时刻到达后显示。无论提前多少秒，都必须先满足“该站要求开门且本次停站已实际开过
+  至少一次门（停准在车门允许范围内）”；未开门或跳停/虚拟/无开门方向的车站不显示。
+  DEP 倒计时仍走到 0，TDT 行为不变。
 - **E217 扩展档位测试**：使用 `UrbalisTest_Extended.txt` /
   `UrbalisTest_Extended_ExampleVehicle.txt`，对应
   测试场景目录中的 `BveEx.Samples\Vehicles\E217r\UrbalisExtended_README.md`
@@ -262,7 +333,8 @@ BVE ATS 原版声音数组索引（车辆 `Sound.cfg` 的 `[Ats]`）；`-1` 不�
   的隔离布局，`powernotchtranslation` 留空；制动扩展条目只能追加在非常制动之后。
   同时仍需系统选择层保证同一时刻只有一个系统拥有最终 `AtsHandles` 输出权。
 - **日志**：`[general] logfile = true` 时写入 `urbalis888-plugin.log`；ATO 输出变化与
-  控制状态会记录 `ATO档位变化` / `ATO控制状态`，详见
+  控制状态会记录 `ATO档位变化` / `ATO控制状态`，M6 状态变化会记录
+  `发车指示`（含 `remaining`、`doorOpenedAtStation` 等），详见
   [PLAYER_GUIDE.md](PLAYER_GUIDE.md) 的日志与排查章节。
 - **跳停图标显示距离**：在 `UrbalisWayside.json` 中用顶层或车站级
   `passDisplayDistance` 配置，不在本 INI 中。

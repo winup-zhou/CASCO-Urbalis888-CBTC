@@ -72,6 +72,11 @@ namespace Urbalis888 {
         public static double DoorCloseRequestDelaySeconds = 5;
         /// <summary>自动开门在列车停稳后等待的毫秒数。</summary>
         public static double AutoDoorOpenDelayMs = 1000;
+        /// <summary>
+        /// 发车倒计时剩余不超过该秒数时即显示“允许发车”并播放发车音；
+        /// 0 表示仅在计划发车时刻到达后显示。范围 0..300。
+        /// </summary>
+        public static double DepartureAllowLeadSeconds = 5;
 
         public static double RMSpeed = 25;
 
@@ -260,6 +265,9 @@ namespace Urbalis888 {
             if (DoorCloseRequestDelaySeconds < 5) DoorCloseRequestDelaySeconds = 5;
             dict.Cfg("operation.autodooropendelay", ref AutoDoorOpenDelayMs);
             if (AutoDoorOpenDelayMs < 0) AutoDoorOpenDelayMs = 0;
+            dict.Cfg("operation.departureallowleadseconds", ref DepartureAllowLeadSeconds);
+            if (DepartureAllowLeadSeconds < 0) DepartureAllowLeadSeconds = 0;
+            if (DepartureAllowLeadSeconds > 300) DepartureAllowLeadSeconds = 300;
             dict.Cfg("safety.doorenablewindow", ref DoorEnableWindow);
 
             dict.Cfg("operation.rmspeed", ref RMSpeed);

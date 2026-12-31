@@ -586,6 +586,7 @@ namespace Urbalis888
             atoEngaged = false;
             atoWasMoving = false;
             lastAtoControllingLogged = false;
+            lastDepartureIndicationLogged = DepartureIndicationState.None;
             tractionCutoff = false;
             ebAccelLastSpeed = 0;
             ebAccelLastTime = 0;

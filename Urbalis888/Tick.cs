@@ -39,6 +39,7 @@ static bool manualEbLatched;
         static bool atoEngaged;
         static bool atoWasMoving;
         static bool lastAtoControllingLogged;
+        static DepartureIndicationState lastDepartureIndicationLogged;
         static bool tractionCutoff;
         static bool reverseOverrunLatched;
         static double ebAccelLastSpeed;
@@ -876,6 +877,12 @@ static bool manualEbLatched;
             var atbTransientPending = UrbalisState.AtbActive
                 && (!atbActivationInitStarted
                     || (mapPlugin != null && mapPlugin.AtbMaRetracted));
+            // 发车倒计时剩余不超过 departureallowleadseconds 秒时即视为允许发车，
+            // 不必等到倒计时归零；到达计划发车时刻后仍保持允许。
+            var departureTime = StationManager.NextStation.DepartureTime;
+            var departureLeadMs = Math.Max(0, Config.DepartureAllowLeadSeconds * 1000);
+            var departureAllowedByTime = departureTime > 0
+                && TimeOfDay.RemainingMs(time, departureTime) <= departureLeadMs;
             if (!cbtcDoorControl)
             {
                 // OFF/RMR/BM/IXL 下不保留自动门输出，避免切换模式时残留触发。
@@ -894,9 +901,11 @@ static bool manualEbLatched;
                         UrbalisState.DepartureIndication = automaticDoorCloseMode
                             ? DepartureIndicationState.None
                             : DepartureIndicationState.CloseRequest;
-                    } else if (StationManager.NextStation.DepartureTime > 0
-                               && TimeOfDay.IsAtOrAfter(time, StationManager.NextStation.DepartureTime)
-                               && !doorOpen && !UrbalisState.PlatformDoorOpen && StationManager.Arrived
+                    } else if (departureAllowedByTime
+                               && !doorOpen && !UrbalisState.PlatformDoorOpen
+                               && StationManager.Arrived
+                               && StationManager.DoorOpenedAtStation
+                               && StationManager.NextStation.RequiresDoorOpen
                                && !holdIndication
                                && !atbTransientPending) {
                         UrbalisState.DepartureIndication = DepartureIndicationState.Allowed;
@@ -914,6 +923,18 @@ static bool manualEbLatched;
                 }
             } else {
                 UrbalisState.DepartureIndication = DepartureIndicationState.None;
+            }
+            if (UrbalisState.DepartureIndication != lastDepartureIndicationLogged)
+            {
+                lastDepartureIndicationLogged = UrbalisState.DepartureIndication;
+                var departureRemainingSeconds = departureTime > 0
+                    ? TimeOfDay.RemainingMs(time, departureTime) / 1000.0 : 0;
+                PluginLog.Write($"发车指示: state={UrbalisState.DepartureIndication}, "
+                    + $"remaining={departureRemainingSeconds:F1}s, "
+                    + $"doorOpenedAtStation={StationManager.DoorOpenedAtStation}, "
+                    + $"arrived={StationManager.Arrived}, "
+                    + $"requiresDoorOpen={StationManager.NextStation.RequiresDoorOpen}, "
+                    + $"hold={holdIndication}, atbTransient={atbTransientPending}");
             }
             if (signalMode >= OperationLevel.CBTC && state.Speed == 0) {
                 if (doorOpen) {

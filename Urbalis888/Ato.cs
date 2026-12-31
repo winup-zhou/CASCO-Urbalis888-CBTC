@@ -21,7 +21,10 @@ namespace Urbalis888 {
         private static bool powerFallbackLogged;
 
         // 控制器时间常数和档位变化限制。
-        private const double TargetAccelFilterSeconds = 0.35;
+        // 推荐速度由轨旁/曲线计算，约每 0.6s 刷新一次时会台阶式跳变；若用很短的
+        // 微分时间常数，前馈会把这种锯齿放大成牵引/制动来回切换。用较长的低通
+        // 提取平均坡度，速度误差由反馈项负责。
+        private const double RecommendationFeedforwardSeconds = 2.0;
         private const double SpeedResponseSeconds = 1.6;
         private const double NotchUpdateIntervalMs = 120;
         private const double AccelerationDeadband = 0.08;
@@ -74,7 +77,7 @@ namespace Urbalis888 {
 
             var rawAccel = (recSpeed - lastRecSpeed) * 1000.0 / elapsedMs;
             rawAccel = Math.Max(-20, Math.Min(20, rawAccel));
-            var alpha = 1.0 - Math.Exp(-elapsedMs / (TargetAccelFilterSeconds * 1000.0));
+            var alpha = 1.0 - Math.Exp(-elapsedMs / (RecommendationFeedforwardSeconds * 1000.0));
             recAccel += (rawAccel - recAccel) * alpha;
             lastRecSpeed = recSpeed;
             lastRecTime = now;
@@ -99,12 +102,15 @@ namespace Urbalis888 {
             var maxTraction = Math.Max(0.05, GetMaxAccelAt(Math.Abs(speed)));
             var maxBrake = Math.Max(0.1, -Config.MaxServiceDeceleration);
 
-            // 推荐速度变化率前馈 + 速度误差反馈。
-            var acceleration = recAccel + (targetSpeed - speed) / SpeedResponseSeconds;
+            // 推荐速度变化率前馈 + 速度误差反馈。前馈限幅到车辆加减速能力，
+            // 避免推荐速度台阶跳变时产生远超车辆能力的瞬时指令。
+            var feedforward = Math.Max(-maxBrake, Math.Min(maxTraction, recAccel));
+            var acceleration = feedforward + (targetSpeed - speed) / SpeedResponseSeconds;
 
-            // 车站停车距离保护：
-            // 使用剩余距离和少量响应提前量计算所需的平均制动减速度，
-            // 只在推荐速度曲线未及时给出足够制动时施加额外制动。
+            // 车站停车距离保护（仅作为安全兜底）：
+            // 正常停车由推荐速度曲线负责。这里只在列车逼近“最大常用制动也停不住”
+            // 的包络时才补加制动；不能用 requiredBrake 无条件压制牵引，否则列车
+            // 远低于推荐速度时也会被要求制动，出现制动后不再牵引、停站后无法起步。
             var station = StationManager.NextStation;
             if (station != null && !station.Pass && !StationManager.Arrived
                 && !StationManager.Departed
@@ -112,26 +118,31 @@ namespace Urbalis888 {
                 && station.StopPosition < Config.LessInf - 1)
             {
                 var remaining = station.StopPosition - Urbalis888Ats.location;
-                if (remaining > 0)
+                var stopTolerance = Math.Max(1.0, Config.DoorEnableWindow);
+                // 要求开门的车站在停准后若尚未开门，ATO 保持制动，不允许直接起步；
+                // 开门后 Arrived=true，会跳过本段，关门后可正常发车。
+                if (StationManager.Stopped && !StationManager.Arrived
+                    && station.RequiresDoorOpen
+                    && Math.Abs(remaining) <= stopTolerance)
+                {
+                    return -maxBrake;
+                }
+                // 已在本站停准或停稳后重新起步时，停车保护必须让位给发车；
+                // 否则 stop 点附近的 requiredBrake 会把起步牵引压成 0。
+                var atStationStop = StationManager.Stopped
+                    && remaining <= stopTolerance;
+                if (!atStationStop)
                 {
                     var reactionDistance = Math.Max(0, speed / 3.6 * StopLookaheadSeconds);
                     var usableDistance = remaining - reactionDistance - StopMarginMeters;
-                    if (usableDistance > 0.05)
+                    var requiredBrake = usableDistance > 0.05
+                        ? speed * speed / (2 * usableDistance * 3.6)
+                        : double.PositiveInfinity;
+                    if (requiredBrake > 0.9 * maxBrake)
                     {
-                        var requiredBrake = speed * speed / (2 * usableDistance * 3.6);
-                        if (requiredBrake > 0)
-                        {
-                            acceleration = Math.Min(acceleration, -Math.Min(maxBrake, requiredBrake));
-                        }
+                        acceleration = Math.Min(acceleration,
+                            -Math.Min(maxBrake, requiredBrake));
                     }
-                    else if (speed > 0.05)
-                    {
-                        acceleration = Math.Min(acceleration, -maxBrake);
-                    }
-                }
-                else if (speed > 0.05)
-                {
-                    acceleration = Math.Min(acceleration, -maxBrake);
                 }
             }
 
@@ -527,6 +538,12 @@ namespace Urbalis888 {
                 return "无车辆手柄";
             }
             if (Urbalis888Ats.doorOpen) return "车门未关闭";
+            if (StationManager.NextStation.RequiresDoorOpen
+                && StationManager.Stopped
+                && !StationManager.DoorOpenedAtStation
+                && Math.Abs(StationManager.NextStation.StopPosition - Urbalis888Ats.location)
+                    <= Math.Max(1.0, Config.DoorEnableWindow))
+                return "要求开门站尚未开门";
             if (UrbalisState.AtbActive && Urbalis888Ats.atbCompletedStandby)
                 return "ATB 已到达虚拟站台";
             if (Urbalis888Ats.driveMode != DrivingMode.CM && Urbalis888Ats.driveMode != DrivingMode.AM)
