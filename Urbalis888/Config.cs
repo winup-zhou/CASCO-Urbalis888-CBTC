@@ -37,6 +37,16 @@ namespace Urbalis888 {
         public static double DvEbiMin = 7.5;
         public static double DvEbiMax = 15;
         public static double MaxServiceDeceleration = -4;
+        /// <summary>
+        /// ATO 使用的扩展制动档位数。对应车辆 PressureRates 中非常制动档之后追加的档位数量；
+        /// 0 表示只使用常规常用制动档位。
+        /// </summary>
+        public static int ExtendedBrakeNotches = 0;
+        /// <summary>
+        /// 可选的制动压力比例回退值。仅在无法从 BVE 车辆读取 PressureRates 时使用；
+        /// 填写时必须与车辆 Parameters.txt 的 PressureRates 完全一致（包含非常制动档和扩展档位）。
+        /// </summary>
+        public static double[] BrakePressureRates = null;
         public static List<KeyValuePair<int, double>> Acceleration = new List<KeyValuePair<int, double>>();
 
         public static double ReverseStepDistance = 5;
@@ -208,6 +218,11 @@ namespace Urbalis888 {
             dict.Cfg("operation.recommendspeedoffset", ref RecommendSpeedOffset);
             dict.Cfg("operation.recommenddeceleration", ref RecommendDeceleration);
             dict.Cfg("operation.maxservicedeceleration", ref MaxServiceDeceleration);
+            dict.Cfg("operation.extendedbrakenotches", ref ExtendedBrakeNotches);
+            if (ExtendedBrakeNotches < 0) ExtendedBrakeNotches = 0;
+            var pressureRatesText = "";
+            dict.Cfg("operation.brakepressurerates", ref pressureRatesText);
+            BrakePressureRates = ParsePressureRates(pressureRatesText);
             dict.Cfg("operation.ebpatterndeceleration", ref EbPatternDeceleration);
             dict.Cfg("operation.tractioncutofftime", ref TractionCutoffTime);
             dict.Cfg("operation.reactiontime", ref ReactionTime);
@@ -340,6 +355,29 @@ namespace Urbalis888 {
             if (configDict.ContainsKey(key) && int.TryParse(configDict[key], out var value)) {
                 param = value;
             }
+        }
+
+        /// <summary>
+        /// 解析逗号分隔的 PressureRates 回退值。留空、格式错误、首项不是 0 或包含负数/非有限值时
+        /// 返回 <see langword="null"/>，此时 ATO 仅使用 BVE 车辆读取的 PressureRates。
+        /// </summary>
+        private static double[] ParsePressureRates(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var values = new List<double>();
+            foreach (var token in text.Split(new[] { ',', ';', ' ', '\t' },
+                         StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture,
+                        out var value)
+                    || double.IsNaN(value) || double.IsInfinity(value) || value < 0)
+                {
+                    return null;
+                }
+                values.Add(value);
+            }
+            if (values.Count < 2 || Math.Abs(values[0]) > 1e-9) return null;
+            return values.ToArray();
         }
 
         public static bool IsValidDialSpeedMax(int value)

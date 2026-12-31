@@ -259,6 +259,10 @@ BVE 跳站会重置 ATC 初始化状态，并按 `Started` 传入的初始制动
 ### 驾驶模式
 
 - **AM**：ATO 自动驾驶。
+- ATO 制动力分配读取 BVE 车辆 `PressureRates` 中各制动档位的压力比例选择实际档位；
+  在 `[operation]` 中设置 `extendedbrakenotches` 后，会只使用非常制动档之后追加的
+  扩展制动档位进行精细控制；未设置或车辆未定义时使用常规常用制动档位。
+  详见 [ATO 扩展制动档位](#ato-扩展制动档位)。
 - **CM**：受控人工驾驶。
 - **RM**：限制人工驾驶。
 - **RMR**：限制人工后退，换向手柄置于后退位时进入。
@@ -496,6 +500,58 @@ trainlength = 120
 
 时间格式支持 `HH:mm:ss`。MAP 插件会对 JSON 中的时间进行合法性检查并记录日志，非法时会自动兜底，不会读取 BVE 原始 `Stations.csv` 作为回退。
 
+### ATO 扩展制动档位
+
+ATO 在制动时按 BVE 车辆 `PressureRates` 中各档位的压力比例选择实际制动档位。
+如果车辆在非常制动档之后追加了只能由 ATS 指令使用的扩展档位，可在插件中显式启用，
+以获得比手动常用制动更细的制动力分辨率。
+
+需要填写的参数：
+
+1. 车辆 `Parameters.txt`（`[Ecb]` 或 `[Smee]` 段，按车辆制动方式）：
+   - `BrakeNotchCount`：手动常用制动档位数，例如 tm10000 为 `7`；
+   - `PressureRates`：至少包含 `BrakeNotchCount + 2` 个值，依次为
+     `0`（缓解）、`BrakeNotchCount` 个常用制动档位、1 个非常制动档位；
+     再在非常制动档**之后追加 N 个扩展档位**的压力比例（追加部分应单调递增，
+     第一项可以小于前面的值）。
+2. 插件 `UrbalisConfig.ini` 的 `[operation]`：
+   - `extendedbrakenotches = N`：扩展档位数量，必须与车辆 `PressureRates` 中
+     非常制动档之后追加的数值个数一致；`0` 表示不使用扩展档位（默认）；
+   - `brakepressurerates = ...`（可选）：与车辆 `Parameters.txt` 中 `PressureRates`
+     完全一致的逗号分隔值。优先使用 BVE 车辆实际读取的 `PressureRates`；仅在无法读取
+     车辆参数时才使用此回退值，留空即可；
+   - `maxservicedeceleration`：最大常用制动减速度，单位为 km/h/s（负值），
+     应与车辆常用最大制动能力/调参基准一致。例如 tm10000 自带 bve-autopilot 配置使用
+     `maxdeceleration = 3.5`（Wup / Line16 配置）或 `3.3`（AutoPilot 配置），
+     对应填 `-3.5` 或 `-3.3`，不要沿用默认的 `-4`。
+
+`extendedbrakenotches` 是唯一决定是否启用扩展档位的开关：设为 `0` 时，即使车辆
+`PressureRates` 在非常制动档后还有多余条目也不会使用；设为 `N` 时只使用紧接在
+非常制动档后的前 `N` 个扩展条目；非常制动档本身不会被 ATO 使用。
+若配置的 `N` 大于车辆实际提供的扩展条目数，则按实际数量截断；一条都没有时回退到
+常规常用制动档位。
+配置只在插件启动时读取一次，修改后需重新启动 BVE/场景。开启 `[general] logfile = true`
+后，首次 ATO 制动时会记录常规档位数、PressureRates 项数、配置扩展数和实际扩展数，
+便于确认是否按预期启用。
+
+tm10000 示例（车辆 `Parameters.txt` 已包含 31 个扩展值，无需改动车辆）：
+
+```ini
+[operation]
+extendedbrakenotches = 31
+brakepressurerates =
+maxservicedeceleration = -3.5
+```
+
+与 bve-autopilot 配置的对应关系（仅供迁移参数；本插件不包含其代码或依赖）：
+
+| bve-autopilot `[braking]` | 本项目 `[operation]` | 说明 |
+| --- | --- | --- |
+| `extendednotches` | `extendedbrakenotches` | 扩展档位数量，需与车辆追加数值个数一致 |
+| `pressurerates` | `brakepressurerates` | 本插件优先读取车辆 `PressureRates`，此键仅作读取失败时的回退；填写时必须与车辆完全一致 |
+| `maxdeceleration` | `maxservicedeceleration` | 本插件使用负值，单位 km/h/s |
+| `effectlag`、`standbybrakerate`、`releasedelay` | 无 | bve-autopilot 内部算法参数，本插件无需填写 |
+
 ### 不连续 CBTC 区域
 
 可以在 JSON 中使用：
@@ -550,6 +606,10 @@ maxspeed = 80
 recommendspeedoffset = -5
 recommenddeceleration = -2
 maxservicedeceleration = -4
+; ATO 扩展制动档位数：车辆 PressureRates 在非常制动档之后追加的个数；0=不使用
+extendedbrakenotches = 0
+; 可选：与车辆 PressureRates 完全一致的逗号分隔值；留空时自动读取 BVE 车辆
+brakepressurerates =
 ebpatterndeceleration = -3
 tractioncutofftime = 1200
 reactiontime = 2000

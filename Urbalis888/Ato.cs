@@ -16,6 +16,7 @@ namespace Urbalis888 {
 
         public static int outputNotch, lastOutputTime;
         public static int lastRecTime;
+        private static bool brakeNotchConfigLogged;
 
         // 控制器时间常数和档位变化限制。
         private const double TargetAccelFilterSeconds = 0.35;
@@ -28,6 +29,7 @@ namespace Urbalis888 {
         public static void ResetCache() {
             lastRecSpeed = recAccel = 0;
             lastRecTime = outputNotch = lastOutputTime = 0;
+            brakeNotchConfigLogged = false;
         }
 
         /// <summary>
@@ -148,8 +150,13 @@ namespace Urbalis888 {
             if (acceleration < -AccelerationDeadband)
             {
                 var brakeFraction = Math.Min(1.0, -acceleration / maxBrake);
-                desiredNotch = -(int)Math.Round(brakeFraction * brakeNotches);
-                desiredNotch = Math.Max(-brakeNotches, desiredNotch);
+                if (!TryResolveBrakeNotch(brakeFraction, brakeNotches, out var brakeNotch))
+                {
+                    brakeNotch = Math.Max(1,
+                        (int)Math.Round(brakeFraction * brakeNotches));
+                    brakeNotch = Math.Min(brakeNotches, brakeNotch);
+                }
+                desiredNotch = -brakeNotch;
             }
             else if (acceleration > AccelerationDeadband)
             {
@@ -158,12 +165,113 @@ namespace Urbalis888 {
                 desiredNotch = Math.Min(powerNotches, Math.Max(0, desiredNotch));
             }
 
-            // 每次只移动一个档位，避免在推荐速度附近反复横跳。
-            if (desiredNotch < outputNotch) desiredNotch = Math.Max(desiredNotch, outputNotch - 1);
-            else if (desiredNotch > outputNotch) desiredNotch = Math.Min(desiredNotch, outputNotch + 1);
+            // 常规档位之间每次移动一个档位，避免在推荐速度附近反复横跳。
+            // 扩展制动档位位于非常制动之后，不能按档位序号逐级跨越非常制动位，
+            // 因此涉及扩展档位时直接采用按压力比选出的目标档位。
+            var currentNeedsDirect = outputNotch <= -(brakeNotches + 1);
+            var desiredNeedsDirect = desiredNotch <= -(brakeNotches + 1);
+            if (currentNeedsDirect || desiredNeedsDirect)
+            {
+                outputNotch = desiredNotch;
+            }
+            else
+            {
+                if (desiredNotch < outputNotch) desiredNotch = Math.Max(desiredNotch, outputNotch - 1);
+                else if (desiredNotch > outputNotch) desiredNotch = Math.Min(desiredNotch, outputNotch + 1);
+                outputNotch = desiredNotch;
+            }
 
-            outputNotch = desiredNotch;
             return outputNotch;
+        }
+
+        /// <summary>
+        /// 根据 BVE 车辆的 PressureRates（各制动档位的压力比例）选择实际制动档位。
+        /// 常规档位为 1..BrakeNotches；配置了扩展档位数量时，只使用非常制动档
+        /// （BrakeNotches + 1）之后紧邻的前 ExtendedBrakeNotches 个条目。
+        /// 未配置或车辆未提供有效扩展档位时只使用常规档位。
+        /// </summary>
+        private static bool TryResolveBrakeNotch(double brakeFraction, int brakeNotches,
+            out int brakeNotch)
+        {
+            brakeNotch = 0;
+            brakeFraction = Math.Max(0, Math.Min(1, brakeFraction));
+            if (brakeFraction <= 0 || brakeNotches < 1) return false;
+
+            // 优先使用 BVE 车辆实际生效的 PressureRates，保证档位压力比例与车辆一致；
+            // 仅在车辆参数不可读时，才使用配置中的 brakepressurerates 覆盖值。
+            double[] rates = null;
+            var ratesFromConfig = false;
+            try
+            {
+                rates = Urbalis888Ats.Scenario?.Vehicle?.Instruments?
+                    .BrakeSystem?.BrakeController?.PressureRates;
+            }
+            catch
+            {
+                // 非 EC/SMEE 制动方式或场景切换期间无法读取时尝试配置值。
+            }
+            if (rates == null || rates.Length <= brakeNotches + 1)
+            {
+                rates = Config.BrakePressureRates;
+                ratesFromConfig = rates != null;
+            }
+
+            if (rates == null || rates.Length <= brakeNotches + 1)
+            {
+                if (!brakeNotchConfigLogged)
+                {
+                    brakeNotchConfigLogged = true;
+                    PluginLog.Write($"ATO制动档位: 常规={brakeNotches}, "
+                        + $"压力率不可用, 配置扩展={Config.ExtendedBrakeNotches}, 回退线性档位映射");
+                }
+                return false;
+            }
+            var serviceMaximum = rates[brakeNotches];
+            if (double.IsNaN(serviceMaximum) || double.IsInfinity(serviceMaximum)
+                || serviceMaximum <= 0) return false;
+
+            var extendedCount = Math.Min(Config.ExtendedBrakeNotches,
+                Math.Max(0, rates.Length - (brakeNotches + 2)));
+            if (!brakeNotchConfigLogged)
+            {
+                brakeNotchConfigLogged = true;
+                PluginLog.Write($"ATO制动档位: 常规={brakeNotches}, "
+                    + $"压力率={rates.Length}项({(ratesFromConfig ? "配置回退" : "BVE车辆")}), "
+                    + $"配置扩展={Config.ExtendedBrakeNotches}, 实际扩展={extendedCount}");
+            }
+            int firstIndex, lastIndex;
+            if (extendedCount > 0)
+            {
+                // 扩展制动档位位于非常制动档之后；只取配置数量对应的一段。
+                firstIndex = brakeNotches + 2;
+                lastIndex = firstIndex + extendedCount - 1;
+            }
+            else
+            {
+                // 未启用扩展档位时只使用常规常用制动档位，
+                // 忽略非常制动档以及之后可能存在的额外条目。
+                firstIndex = 1;
+                lastIndex = brakeNotches;
+            }
+
+            var targetPressure = brakeFraction * serviceMaximum;
+            var bestIndex = -1;
+            var bestDifference = double.MaxValue;
+            for (var i = firstIndex; i <= lastIndex && i < rates.Length; i++)
+            {
+                var rate = rates[i];
+                if (double.IsNaN(rate) || double.IsInfinity(rate)) continue;
+                var difference = Math.Abs(rate - targetPressure);
+                if (difference + 1e-9 < bestDifference)
+                {
+                    bestDifference = difference;
+                    bestIndex = i;
+                }
+            }
+
+            if (bestIndex < 0) return false;
+            brakeNotch = bestIndex;
+            return true;
         }
 
         public static double GetMaxAccelAt(double speed) {
