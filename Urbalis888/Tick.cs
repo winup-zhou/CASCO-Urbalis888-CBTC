@@ -870,10 +870,16 @@ static bool manualEbLatched;
             // 自动开门/关门只在当前真实处于 CBTC 时执行；OFF、RMR 不执行。
             var cbtcDoorControl = !UrbalisState.OffMode && !UrbalisState.RMRMode
                                   && signalMode == OperationLevel.CBTC;
-            VehicleInterface.AutomaticDoorOpenMode = cbtcDoorControl
+            // 门使能旁路打开时自动门控不执行：不输出自动模式标志，也不发送自动开关门请求，
+            // 由司机在车辆侧手动操作（门模式选择本身保持不变）。
+            var automaticDoorOpenMode = cbtcDoorControl
+                && !VehicleInterface.DoorEnableBypass
                 && (doorMode == DoorMode.AM || doorMode == DoorMode.AA);
-            VehicleInterface.AutomaticDoorCloseMode = cbtcDoorControl && doorMode == DoorMode.AA;
-            var automaticDoorCloseMode = cbtcDoorControl && doorMode == DoorMode.AA;
+            var automaticDoorCloseMode = cbtcDoorControl
+                && !VehicleInterface.DoorEnableBypass
+                && doorMode == DoorMode.AA;
+            VehicleInterface.AutomaticDoorOpenMode = automaticDoorOpenMode;
+            VehicleInterface.AutomaticDoorCloseMode = automaticDoorCloseMode;
             var atbTransientPending = UrbalisState.AtbActive
                 && (!atbActivationInitStarted
                     || (mapPlugin != null && mapPlugin.AtbMaRetracted));
@@ -1409,9 +1415,7 @@ static bool manualEbLatched;
                         }
                         if (!autoDoorOpenHandled)
                         {
-                            var autoDoorOpenEligible = keyOn && !VehicleInterface.DoorEnableBypass
-                                && cbtcDoorControl
-                                && (doorMode == DoorMode.AM || doorMode == DoorMode.AA);
+                            var autoDoorOpenEligible = keyOn && automaticDoorOpenMode;
                             if (!autoDoorOpenEligible)
                             {
                                 // 保持原有语义：本次停站不能自动开门时直接记为已处理。

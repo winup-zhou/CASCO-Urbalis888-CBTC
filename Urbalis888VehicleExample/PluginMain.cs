@@ -217,7 +217,7 @@ namespace Urbalis888.VehicleExample
                 if (leftOpenKeyHeld) return;
                 leftOpenKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝开门: 驾驶室未激活"); return; }
-                if (VehicleInterface.AutomaticDoorOpenMode)
+                if (!bypassOn && VehicleInterface.AutomaticDoorOpenMode)
                 {
                     Log("忽略开门按钮: 当前为自动开门模式");
                     return;
@@ -230,7 +230,7 @@ namespace Urbalis888.VehicleExample
                 if (leftCloseKeyHeld) return;
                 leftCloseKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝关门: 驾驶室未激活"); return; }
-                if (VehicleInterface.AutomaticDoorCloseMode)
+                if (!bypassOn && VehicleInterface.AutomaticDoorCloseMode)
                 {
                     Log("忽略关门按钮: 当前为自动关门模式");
                     return;
@@ -243,7 +243,7 @@ namespace Urbalis888.VehicleExample
                 if (rightOpenKeyHeld) return;
                 rightOpenKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝开门: 驾驶室未激活"); return; }
-                if (VehicleInterface.AutomaticDoorOpenMode)
+                if (!bypassOn && VehicleInterface.AutomaticDoorOpenMode)
                 {
                     Log("忽略开门按钮: 当前为自动开门模式");
                     return;
@@ -256,7 +256,7 @@ namespace Urbalis888.VehicleExample
                 if (rightCloseKeyHeld) return;
                 rightCloseKeyHeld = true;
                 if (!keySwitchOn) { Log("拒绝关门: 驾驶室未激活"); return; }
-                if (VehicleInterface.AutomaticDoorCloseMode)
+                if (!bypassOn && VehicleInterface.AutomaticDoorCloseMode)
                 {
                     Log("忽略关门按钮: 当前为自动关门模式");
                     return;
@@ -609,10 +609,16 @@ namespace Urbalis888.VehicleExample
             bool autoRight = VehicleInterface.AutomaticDoorOpenRight;
             bool autoCloseLeft = VehicleInterface.AutomaticDoorCloseLeft;
             bool autoCloseRight = VehicleInterface.AutomaticDoorCloseRight;
-            if (!keySwitchOn)
+            if (!keySwitchOn || bypassOn || VehicleInterface.DoorEnableBypass)
             {
-                // 驾驶室未激活时忽略自动开关门请求，同时同步边沿状态，
-                // 避免重新激活瞬间误把旧的自动门请求当作新上升沿处理。
+                // 驾驶室未激活或门使能旁路打开时，不执行自动开关门；
+                // 同时同步边沿状态，避免恢复瞬间误把旧的自动门请求当作新上升沿处理。
+                if ((autoLeft && !previousAutoLeft) || (autoRight && !previousAutoRight)
+                    || (autoCloseLeft && !previousAutoCloseLeft)
+                    || (autoCloseRight && !previousAutoCloseRight))
+                {
+                    Log("忽略自动开关门: " + (!keySwitchOn ? "驾驶室未激活" : "门使能旁路已打开"));
+                }
                 previousAutoLeft = autoLeft;
                 previousAutoRight = autoRight;
                 previousAutoCloseLeft = autoCloseLeft;
@@ -639,6 +645,11 @@ namespace Urbalis888.VehicleExample
             if (!keySwitchOn)
             {
                 Log($"拒绝开门: 驾驶室未激活, side={(int)side}, auto={automatic}");
+                return;
+            }
+            if (automatic && (bypassOn || VehicleInterface.DoorEnableBypass))
+            {
+                Log($"忽略自动开门: 门使能旁路已打开, side={(int)side}");
                 return;
             }
 

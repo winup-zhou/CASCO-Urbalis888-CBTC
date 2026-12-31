@@ -33,7 +33,9 @@
 | `AtsOutputSuppressed` | 新旧信号系统转换预留：置 `true` 时 Urbalis 不再写入 BVE `AtsHandles`，用于让出最终手柄输出权；默认 `false` |
 
 Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使能，也不触发自动开门。
-门使能旁路会显示在 Urbalis 调试窗口中，并抑制自动开门请求，由车辆侧手动操作。
+门使能旁路会显示在 Urbalis 调试窗口中。旁路打开时自动模式不执行：Urbalis 不输出
+`AutomaticDoorOpenMode` / `AutomaticDoorCloseMode`，也不发送自动开关门请求；车辆侧示例插件
+忽略残留的自动请求，手动开关门按钮不再被自动模式屏蔽，由司机手动操作。
 
 `AtsOutputSuppressed` 只屏蔽 Urbalis 对 `AtsHandles` 的最终写入（牵引、制动、换向、定速），
 **不重置面板、DMI、内部状态或车辆接口输出**；Urbalis 仍会继续计算自身状态，面板和
@@ -56,12 +58,13 @@ Urbalis888.VehicleInterface.AtsOutputSuppressed = false; // 恢复写入
 | `ATOValid` | ATO 当前正在控制车辆；未接通、ATO 脱开或 ATP 干预时为无效 |
 | `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为 BVE 牵引档位序号，不是百分比；`0` 为无牵引；启用扩展牵引时可能大于手动 `PowerNotchCount`（例如 E217 可输出到 P31） |
 | `ATOBrakeNotch` | ATO 当前输出的制动档位序号，直接为 BVE 档位序号，不是百分比；`0` 为缓解，`1..BrakeNotchCount` 为常规常用制动，`BrakeNotchCount+1` 为非常制动（ATO 不会输出）；启用扩展制动档位时从 `BrakeNotchCount+2` 起为扩展档位，可能大于手动档位数 |
-| `AutomaticDoorOpenMode` | 当前 CBTC 门控有效且车门模式为自动开门（AM/AA） |
-| `AutomaticDoorCloseMode` | 当前 CBTC 门控有效且车门模式为自动关门（AA） |
+| `AutomaticDoorOpenMode` | 当前 CBTC 门控有效、门使能旁路未打开且车门模式为自动开门（AM/AA） |
+| `AutomaticDoorCloseMode` | 当前 CBTC 门控有效、门使能旁路未打开且车门模式为自动关门（AA） |
 
 示例车辆插件在 `AutomaticDoorOpenMode` 为真时忽略手动开门按钮，在
 `AutomaticDoorCloseMode` 为真时忽略手动关门按钮；BM/IXL 下自动门控不执行，手动按钮
-仍按原逻辑工作。
+仍按原逻辑工作。门使能旁路打开时自动模式不执行，示例插件忽略自动开关门请求，
+手动按钮保持响应。
 
 ### ATO 输出档位与扩展档位
 
