@@ -5,6 +5,20 @@
 
 ---
 
+## 目录
+
+- [1. 插件组成](#1-插件组成)
+- [2. 安装](#2-安装)
+- [3. 基本按键](#3-基本按键)
+- [4. 驾驶模式与运营等级](#4-驾驶模式与运营等级)
+- [5. 车站与 TDT](#5-车站与-tdt)
+- [6. 线路作者配置](#6-线路作者配置)
+  - [配置模板与 ATO 扩展档位](#6-线路作者配置)
+- [7. 日志与排查](#7-日志与排查)
+- [8. 运行要求](#8-运行要求)
+- 配置速查：[CONFIG_REFERENCE.md](CONFIG_REFERENCE.md)
+
+---
 ## 1. 插件组成
 
 本插件包含两个部分：
@@ -452,7 +466,14 @@ CBTC 常点灯（`Lit`）模式下，站台门开启时对应出站信号机也�
 - `UrbalisMapConfig.ini`：MAP 插件基础配置，如通信周期、前车识别长度、防护距离等。
 - `UrbalisWayside.json`：线路轨旁设定，包含车辆初值、限速、防护点、CBTC 区域、信号点灯方案和车站设定。
 
-完整字段说明见 [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)。
+所有 INI 键的默认值、单位、取值范围和说明见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md)。
+可直接复制的完整注释模板：
+
+- [Samples/UrbalisConfig.sample.ini](Samples/UrbalisConfig.sample.ini)
+- [Samples/UrbalisMapConfig.sample.ini](Samples/UrbalisMapConfig.sample.ini)
+- [Samples/Urbalis888VehicleExample.sample.ini](Samples/Urbalis888VehicleExample.sample.ini)
+
+`UrbalisWayside.json` 完整字段说明见 [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)。
 应答器布置标准见 [BEACON_STANDARD.md](BEACON_STANDARD.md)。
 
 ### 应答器布置要点
@@ -668,147 +689,56 @@ TDT,Structures\TDT.x
 
 ---
 
-## 6.1 完整的 `UrbalisConfig.ini` 示例
+### `UrbalisConfig.ini` 配置模板
 
-下面是一份完整的车辆插件配置模板。`hmiquad`、`trainlength` 和 `[panel]` 三个灯的索引
-必须按自己的车辆修改；其余参数可保持默认。
+完整、逐项带注释的模板见 [Samples/UrbalisConfig.sample.ini](Samples/UrbalisConfig.sample.ini)；
+每个键的默认值、单位、取值范围和用途见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 的
+“1. UrbalisConfig.ini”。当前 E217 扩展档位测试的现场配置位于测试场景的
+`Plugins\Urbalis888\UrbalisConfig.ini`。
 
-```ini
-[general]
-debug = false
-logfile = false
+需要按车辆修改的常用项：
 
-[keys]
-ato_mode = single
-ato1 = A1
-ato2 = B1
-rm = A2
-bm = B2
-doormode = C1
-atb = C2
+- `hmiquad`：DMI 在驾驶台面板上的四边形；不填且 `externalwindow = false` 时 DMI 不显示；
+- `trainlength`：列车长度 [m]，不再读取 BVE 车辆参数；
+- `[panel]`：RM / ATO / CBTC / ATB / 门模式面板输出索引；
+- `[keys]`：ATO / RM / BM / 车门模式 / ATB 的 BVE ATS 按键；
+- `acceleration` / `maxservicedeceleration` 等速度与加减速参数按车辆性能调整。
 
-[sounds]
-buttonpress = 16
-buttonrelease = 17
-doormodetoggle = 20
+扩展档位说明：
 
-[operation]
-maxspeed = 80
-recommendspeedoffset = -5
-recommenddeceleration = -2
-maxservicedeceleration = -4
-; ATO 扩展制动档位数：车辆 PressureRates 在非常制动档之后追加的个数；0=不使用
-extendedbrakenotches = 0
-; 可选：与车辆 PressureRates 完全一致的逗号分隔值；留空时自动读取 BVE 车辆
-brakepressurerates =
-; ATO 扩展牵引档位数：扩展后的总牵引档位数；0=只使用手动 PowerNotchCount
-extendedpowernotches = 0
-; 手动牵引档位 → ATS 输出档位（按 P1..PN 顺序）；扩展牵引时用于保持手动驾驶牵引力
-powernotchtranslation =
-ebpatterndeceleration = -3
-tractioncutofftime = 1200
-reactiontime = 2000
-csmwarningoffset = 2.5
-; openETCS / ETCS 固定速度裕量（警告 / EB 干预）
-vwarningmin = 110
-vwarningmax = 210
-dvwarningmin = 4
-dvwarningmax = 5
-vebimin = 110
-vebimax = 210
-dvebimin = 7.5
-dvebimax = 15
-rmspeed = 25
-rmrspeed = 5
-reversestepdistance = 5
-bmselecttimeout = 10
-atcinitseconds = 5
-doorcloserequestdelay = 5
-autodooropendelay = 1000
-acceleration = 0:3.3
+- 制动：`extendedbrakenotches`、`brakepressurerates`，见 [ATO 扩展制动档位](#ato-扩展制动档位)；
+- 牵引：`extendedpowernotches`、`powernotchtranslation`，见 [ATO 扩展牵引档位](#ato-扩展牵引档位)；
+- 主插件配置不包含 `passDisplayDistance`（在 `UrbalisWayside.json` 中）和
+  `panel.key` / `panel.bypass`（在车辆侧示例插件配置中）。
 
-[safety]
-bmsafetydistance = 20
-stationstartdistance = 100
-stationenddistance = 5
-atbvalidspeed = 25
-doorenablewindow = 1
-targetspeedshowdistance = 1000
-trainlength = 120
-rmbuttondistance = 200
+显示相关注意：
 
-[display]
-dmifont = SimHei
-dminumericfont = Arial
-dialspeedmax = 100   ; 可选 100 / 120 / 140 / 160 / 180
-showkmh = false
-hmiquad = 320,180;1120,180;1120,780;320,780
-touch = true
-touchcursor = false
-renderinterval = 200
-externalwindow = false
-externalwindowtopmost = false
-caboffwakeseconds = 10
-softwareversion = 716
-softwareversionmoveinterval = 5
-autobrightnessmin = 10
-autobrightnessmax = 100
-defaultbrightness = 40
-defaultvolume = 40
-
-[panel]
-; 车辆 panel[] 中的指示灯索引；-1 表示不输出
-rm = 29
-ato = 40
-cbtc = 28
-atb = 30
-doormode = -1
-
-```
-
-注意：
-
-- `hmiquad` 不填且 `externalwindow = false` 时 DMI 不会显示；
-- `externalwindow` 为 `true` 时启用独立外置 DMI 窗口，可用鼠标点击/悬停操作 DMI 按钮；
-  未配置 `hmiquad` 时仍会以离屏方式渲染外置窗口；`externalwindowtopmost` 控制窗口是否置顶；
-  右键点击外置窗口的 DMI 区域可打开菜单，勾选“隐藏标题”即可隐藏标题栏，再次右键可取消；
+- `externalwindow = true` 时启用独立外置 DMI 窗口，可用鼠标点击/悬停操作 DMI 按钮；
+  未配置 `hmiquad` 时仍会以离屏方式渲染外置窗口；`externalwindowtopmost` 控制是否置顶；
+  右键点击外置窗口 DMI 区域可打开菜单，勾选“隐藏标题”可隐藏标题栏，再次右键取消；
 - DMI 逻辑分辨率固定为 1024×768，不需要配置宽高；
 - `caboffwakeseconds` 是屏保（驾驶室未激活）时点按 DMI 后显示正常页面的秒数；
-- `softwareversion` 是屏保时橙色“软件版本 XXX”中的三位数字版本号；
+- `softwareversion` 是屏保时“软件版本 XXX”中的三位数字版本号；
 - `softwareversionmoveinterval` 是版本文字随机移动间隔（秒，0 表示不移动）；
-- `atcinitseconds` 是 ATC 初始化测试从“进行中”到显示“成功”的最短等待秒数；
+- `atcinitseconds` 是 ATC 初始化测试最短等待秒数；
 - `doorcloserequestdelay` 是车门打开后到允许请求关门/显示请求关门图标的最短等待秒数，
-  配置小于 5 时按 5 秒执行；
-- `autodooropendelay` 是车辆零速停准后到请求自动开门的等待毫秒数，默认 1000ms；
-- `trainlength` 是车辆长度，单位为米，不再读取 BVE 车辆参数；
-- 站名直接来自线路 `UrbalisWayside.json` 的 `stations[].name`，不在车辆 INI 中覆盖；
+  小于 5 时按 5 秒执行；
+- `autodooropendelay` 是零速停准后到请求自动开门的等待毫秒数；
+- 站名直接来自 `UrbalisWayside.json` 的 `stations[].name`，不在车辆 INI 中覆盖；
   提示文本使用内置文本，暂不开放修改。
+### `UrbalisMapConfig.ini` 配置说明
 
-## 6.2 完整的 `UrbalisMapConfig.ini` 示例
+完整带注释模板见 [Samples/UrbalisMapConfig.sample.ini](Samples/UrbalisMapConfig.sample.ini)，
+字段表见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 的“2. UrbalisMapConfig.ini”。
 
-```ini
-[pretrain]
-name = ptrain
-trackkey =
-length = 160
-
-[safety]
-distance = 30
-positiontolerance = 5
-
-[communication]
-cycle = 600
-
-[wayside]
-file = UrbalisWayside.json
-```
-
-- `pretrain` 是前车识别和防护配置；`name` 留空时会考虑所有前方他列车；
-- `distance` 是防护点安全余量；
-- `cycle` 是 CC/ZC 通信周期，单位为毫秒；
-- `file` 是轨旁 JSON 文件名，必须和 MAP 插件 DLL 放在同一目录。
-
-## 6.3 完整的 `UrbalisWayside.json` 示例
+- `[pretrain]`：前车名称、轨道键和防护长度；`name` 留空或找不到时考虑所有前方他列车；
+- `[safety]`：防护点安全余量 `distance`、位置容差 `positiontolerance`、
+  轨旁选定下一站距离 `stationenddistance`；
+- `[communication] cycle`：CC/ZC 通信周期 [ms]，最小 16；
+- `[wayside] file`：轨旁 JSON 文件名，必须和 MAP 插件 DLL 放在同一目录；
+- `[protectionpoint]`（可选）：附加固定防护点绝对里程 [m]，与 JSON 中的
+  `protectionPoints` 一起生效。
+### `UrbalisWayside.json` 示例
 
 下面是一份完整模板。实际线路可按需要只保留部分限速、防护点和车站，但字段名称必须一致。
 
@@ -1000,6 +930,19 @@ Urbalis888 插件目录/urbalis888-plugin.log
 
 车辆日志每个场景都有分隔标题。日常点击和音效开始不再输出，只有加载、DMI 初始化、场景错误等关键记录会保留。
 
+与 ATO 扩展档位和牵引/制动控制相关的关键日志：
+
+```text
+ATO制动档位: 常规=8, 压力率=41项(BVE车辆), 配置扩展=31, 实际扩展=31
+ATO牵引档位: 手动=5, 车辆牵引曲线=31, 配置扩展=31, 实际使用=31, 模式=扩展, ATO牵引档位范围=6..31, 手动映射=[]
+ATO档位变化: speed=..., rec=..., accel=..., desired=..., output=...
+ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, speed=...
+```
+
+- `ATO制动档位` / `ATO牵引档位` 在首次进入相应控制时输出一次，用来确认车辆压力表/功率曲线数量与扩展配置是否匹配；
+- `ATO档位变化` 在 ATO 输出档位变化时记录速度、推荐速度、目标加速度（km/h/s）和期望/实际档位；
+- `ATO控制状态` 在 ATO 是否真正控制的状态变化时记录；若输出突然归零，先看这里的 `ebState` 或 `atoEngaged`。
+
 ### 常见问题
 
 **DMI 不显示**
@@ -1031,6 +974,13 @@ Urbalis888 插件目录/urbalis888-plugin.log
 **TDT 不显示**
 
 确认线路已加载 TDT 结构模型，并且 MAP 插件已正常加载。TDT 不是常规文字标签，需要地图中实际放置 `TDT` 结构。
+
+**ATO 不牵引、牵引/制动频繁切换**
+
+- 确认使用扩展测试场景 `UrbalisTest_Extended*.txt`，并且日志中的 `车辆牵引曲线=31`、`实际使用=31`；
+- 隔离布局下 `powernotchtranslation` 必须留空；手动/LCF100 使用 P1..P5，ATO 只使用 P6..P31；
+- 查看 `ATO档位变化` / `ATO控制状态`：区分是目标加速度在 0 附近变化，还是 `ebState`/`atoEngaged` 导致控制中断；
+- 检查 `maxservicedeceleration`、`acceleration` 是否与车辆实际加减速能力匹配。
 
 ---
 

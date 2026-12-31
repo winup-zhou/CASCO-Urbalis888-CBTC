@@ -7,6 +7,7 @@
 
 - [BVE 6 矮型 LED 信号机、进路表示器和站台 TDT 模型](Samples/Signals/README.md)
 - 玩家安装、按键和操作说明：[PLAYER_GUIDE.md](PLAYER_GUIDE.md)
+- 配置项完整说明（所有 INI 键、默认值、单位）：[CONFIG_REFERENCE.md](CONFIG_REFERENCE.md)
 - 线路 / 轨旁 JSON 设定说明：[UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)
 - 车辆侧插件接口示例：[Urbalis888VehicleExample/README.md](Urbalis888VehicleExample/README.md)
 
@@ -19,7 +20,7 @@
 | `Urbalis888/` | 车辆插件：DMI、Ato/ATP、驾驶模式、声音和运行状态 |
 | `Urbalis888Map/` | MAP 插件：信号、车站、移动授权、识别、站台门、TDT |
 | `Urbalis888VehicleExample/` | 车辆侧插件接口示例：钥匙联锁、手动/自动车门、门使能旁路、ATO 状态读取 |
-| `Samples/` | BveEx 车辆插件 / MAP 插件加载 XML 模板 |
+| `Samples/` | BveEx 加载 XML 模板、带完整注释的 INI 配置模板 |
 | `Tools/DmiPreview/` | 离线渲染 DMI 预览图的开发工具 |
 
 ## 运行要求
@@ -40,6 +41,9 @@ MAP 插件需要地图目录中的 MAP 插件加载 XML 和 `BveEx.MapPlugin.Loa
 
 - `Samples/VehiclePluginUsing.sample.xml`
 - `Samples/Urbalis888Map.MapPluginUsing.xml`
+- `Samples/UrbalisConfig.sample.ini`
+- `Samples/UrbalisMapConfig.sample.ini`
+- `Samples/Urbalis888VehicleExample.sample.ini`
 
 ## 构建
 

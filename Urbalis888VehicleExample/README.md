@@ -78,46 +78,10 @@ Urbalis 的车门模式由车载 ATS 键 `UrbalisConfig.ini` 的 `[keys] doormod
 
 ## 示例插件配置
 
-`Urbalis888VehicleExample.ini` 与插件 DLL 放在同一目录：
-
-```ini
-[general]
-showdebug = true
-logfile = true
-
-[keys]
-key_switch = K
-door_bypass = B
-left_open = E
-left_close = R
-right_open = O
-right_close = I
-
-[key_switch]
-initial_on = false
-off_brake = EB
-reverser_brake = EB
-
-[doors]
-initial_bypass = false
-max_open_speed_kmh = 0.5
-door_open_complete_ms = 3000
-
-[panel]
-door_open_allowed = 0
-door_open = 1
-door_close = 2
-key = -1
-bypass = -1
-
-[sounds]
-button_press = 16
-button_release = 17
-key_on = 18
-key_off = 19
-bypass_toggle = 20
-```
-
+`Urbalis888VehicleExample.ini` 与插件 DLL 放在同一目录。完整带中文注释的模板见
+[Samples/Urbalis888VehicleExample.sample.ini](../Samples/Urbalis888VehicleExample.sample.ini)，
+每个键的默认值、单位和取值范围见
+[CONFIG_REFERENCE.md](../CONFIG_REFERENCE.md) 的“3. Urbalis888VehicleExample.ini”。
 - `[panel] key` / `bypass`：钥匙、门使能旁路开关的原版面板输出索引；默认 `-1` 不输出。
   门模式开关的原版输出由 ATC 插件配置。
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
