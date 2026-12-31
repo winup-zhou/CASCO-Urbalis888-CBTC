@@ -5,6 +5,11 @@ using System.Text;
 
 namespace Urbalis888 {
 
+    /// <summary>
+    /// 本项目的 ATO 速度控制器（独立实现）。
+    /// 设计目标：跟踪推荐速度曲线、平滑转换牵引/制动档位，并在车站前按
+    /// 距离约束收敛到停车点。不依赖外部自动运行库。
+    /// </summary>
     static class ATO {
 
         public static double lastRecSpeed, recAccel;
@@ -12,95 +17,174 @@ namespace Urbalis888 {
         public static int outputNotch, lastOutputTime;
         public static int lastRecTime;
 
+        // 控制器时间常数和档位变化限制。
+        private const double TargetAccelFilterSeconds = 0.35;
+        private const double SpeedResponseSeconds = 1.6;
+        private const double NotchUpdateIntervalMs = 120;
+        private const double AccelerationDeadband = 0.08;
+        private const double StopLookaheadSeconds = 0.10;
+        private const double StopMarginMeters = 0.05;
+
         public static void ResetCache() {
             lastRecSpeed = recAccel = 0;
             lastRecTime = outputNotch = lastOutputTime = 0;
         }
 
+        /// <summary>
+        /// 估计推荐速度曲线的变化率，作为速度控制器的前馈项。
+        /// </summary>
         public static void UpdateAccel(double speed, double recSpeed) {
-            var elapsedMs = TimeOfDay.ElapsedMs(lastRecTime, Urbalis888Ats.time);
-            if (elapsedMs > 100) {
-                recAccel = (recSpeed - lastRecSpeed) / (elapsedMs / 1000d);
+            var now = Urbalis888Ats.time;
+            if (now <= 0)
+            {
                 lastRecSpeed = recSpeed;
-                lastRecTime = Urbalis888Ats.time;
+                return;
             }
+
+            if (lastRecTime <= 0)
+            {
+                lastRecSpeed = recSpeed;
+                lastRecTime = now;
+                return;
+            }
+
+            var elapsedMs = TimeOfDay.ElapsedMs(lastRecTime, now);
+            if (elapsedMs <= 0)
+            {
+                lastRecSpeed = recSpeed;
+                return;
+            }
+
+            if (elapsedMs > 1000)
+            {
+                recAccel = 0;
+                lastRecSpeed = recSpeed;
+                lastRecTime = now;
+                return;
+            }
+
+            var rawAccel = (recSpeed - lastRecSpeed) * 1000.0 / elapsedMs;
+            rawAccel = Math.Max(-20, Math.Min(20, rawAccel));
+            var alpha = 1.0 - Math.Exp(-elapsedMs / (TargetAccelFilterSeconds * 1000.0));
+            recAccel += (rawAccel - recAccel) * alpha;
+            lastRecSpeed = recSpeed;
+            lastRecTime = now;
         }
 
+        /// <summary>
+        /// 返回带符号的目标减速度：正数表示需要制动，负数表示需要加速/牵引。
+        /// 保留此方法供调用方诊断和兼容使用。
+        /// </summary>
         public static double GetCmdDecel(double speed, double recSpeed, double ebSpeed) {
-            var recAcc = recAccel;
-            if (recAcc > 0) recAcc = 0;
+            return -ComputeTargetAcceleration(speed, recSpeed, ebSpeed);
+        }
 
-            // 从 bve-autopilot 借来的算法
-            var staDist = StationManager.NextStation.StopPosition - Urbalis888Ats.location;
-            var decelA = speed * speed / 2 / staDist;
-            var decelB = -recAcc * (speed / recSpeed) - (recSpeed - speed) / 2;
+        private static double ComputeTargetAcceleration(double speed, double recSpeed, double ebSpeed) {
+            var targetSpeed = Math.Max(0, recSpeed);
+            if (ebSpeed >= 0)
+            {
+                // 留出少量 ATP 干预余量，避免控制器把速度推到 EB 限速附近。
+                targetSpeed = Math.Min(targetSpeed, Math.Max(0, ebSpeed - 1.0));
+            }
 
-            // 防止紧停, 尤其是大下坡上, 似乎难以完全避免
-            if (speed > ebSpeed - 3) {
-                decelA += 2;
-                decelB += 2;
-            }
-            if (!StationManager.NextStation.Pass)
+            var maxTraction = Math.Max(0.05, GetMaxAccelAt(Math.Abs(speed)));
+            var maxBrake = Math.Max(0.1, -Config.MaxServiceDeceleration);
+
+            // 推荐速度变化率前馈 + 速度误差反馈。
+            var acceleration = recAccel + (targetSpeed - speed) / SpeedResponseSeconds;
+
+            // 车站停车距离保护：
+            // 使用剩余距离和少量响应提前量计算所需的平均制动减速度，
+            // 只在推荐速度曲线未及时给出足够制动时施加额外制动。
+            var station = StationManager.NextStation;
+            if (station != null && !station.Pass && !StationManager.Arrived
+                && !StationManager.Departed
+                && station.StopPosition > -Config.LessInf + 1
+                && station.StopPosition < Config.LessInf - 1)
             {
-                if (staDist < 0.9 && !StationManager.Arrived)
+                var remaining = station.StopPosition - Urbalis888Ats.location;
+                if (remaining > 0)
                 {
-                    return 2; // 这大概停得住吧?
+                    var reactionDistance = Math.Max(0, speed / 3.6 * StopLookaheadSeconds);
+                    var usableDistance = remaining - reactionDistance - StopMarginMeters;
+                    if (usableDistance > 0.05)
+                    {
+                        var requiredBrake = speed * speed / (2 * usableDistance * 3.6);
+                        if (requiredBrake > 0)
+                        {
+                            acceleration = Math.Min(acceleration, -Math.Min(maxBrake, requiredBrake));
+                        }
+                    }
+                    else if (speed > 0.05)
+                    {
+                        acceleration = Math.Min(acceleration, -maxBrake);
+                    }
                 }
-                else if (staDist < -0.3 && !StationManager.Arrived)
+                else if (speed > 0.05)
                 {
-                    return 5; // 好像要冲标了，赶紧停车
-                }/* else if (staDist < 500 && !StationManager.Arrived) {
-                return Math.Max(decelB,decelA);
-            } */else if (staDist > 20 && recSpeed < 3)
-                {
-                    return 2; // 到移动授权终点了?
-                }
-                else
-                {
-                    return decelB;
+                    acceleration = Math.Min(acceleration, -maxBrake);
                 }
             }
-            else
-            {
-                return decelB;
-            }
+
+            return Math.Max(-maxBrake, Math.Min(maxTraction, acceleration));
         }
 
         public static int GetCmdNotch(double speed, double recSpeed, double ebSpeed) {
-            var decel = GetCmdDecel(speed, recSpeed, ebSpeed);
-            if (decel > 0) {
-                // 限制更改制动指令的时间，以免过于频繁地反复横跳
-                if (TimeOfDay.ElapsedMs(lastOutputTime, Urbalis888Ats.time) > 250) {
-                    outputNotch = -(int)Math.Round(Math.Min(decel / -Config.MaxServiceDeceleration, 1)
-                        * Urbalis888Ats.vehicleSpec.BrakeNotches);
-                    if (outputNotch > 0) outputNotch = 0;
-                    lastOutputTime = Urbalis888Ats.time;
-                }
-            } else {
-                const double targetTime = 4;
-                var targetAccel = (recSpeed - speed) / targetTime + recAccel;
-                if (TimeOfDay.ElapsedMs(lastOutputTime, Urbalis888Ats.time) > 250) {
-                    outputNotch = (int)Math.Round(Math.Max(0, Math.Min(1, targetAccel / GetMaxAccelAt(speed)))
-                        * Urbalis888Ats.vehicleSpec.PowerNotches);
-                    lastOutputTime = Urbalis888Ats.time;
-                }
+            var acceleration = ComputeTargetAcceleration(speed, recSpeed, ebSpeed);
+            var now = Urbalis888Ats.time;
+            if (lastOutputTime != 0
+                && TimeOfDay.ElapsedMs(lastOutputTime, now) < NotchUpdateIntervalMs)
+            {
+                return outputNotch;
             }
+            lastOutputTime = now;
+
+            var maxBrake = Math.Max(0.1, -Config.MaxServiceDeceleration);
+            var maxTraction = Math.Max(0.05, GetMaxAccelAt(Math.Abs(speed)));
+            var brakeNotches = Math.Max(1, Urbalis888Ats.vehicleSpec.BrakeNotches);
+            var powerNotches = Math.Max(1, Urbalis888Ats.vehicleSpec.PowerNotches);
+
+            var desiredNotch = 0;
+            if (acceleration < -AccelerationDeadband)
+            {
+                var brakeFraction = Math.Min(1.0, -acceleration / maxBrake);
+                desiredNotch = -(int)Math.Round(brakeFraction * brakeNotches);
+                desiredNotch = Math.Max(-brakeNotches, desiredNotch);
+            }
+            else if (acceleration > AccelerationDeadband)
+            {
+                var powerFraction = Math.Min(1.0, acceleration / maxTraction);
+                desiredNotch = (int)Math.Round(powerFraction * powerNotches);
+                desiredNotch = Math.Min(powerNotches, Math.Max(0, desiredNotch));
+            }
+
+            // 每次只移动一个档位，避免在推荐速度附近反复横跳。
+            if (desiredNotch < outputNotch) desiredNotch = Math.Max(desiredNotch, outputNotch - 1);
+            else if (desiredNotch > outputNotch) desiredNotch = Math.Min(desiredNotch, outputNotch + 1);
+
+            outputNotch = desiredNotch;
             return outputNotch;
         }
 
         public static double GetMaxAccelAt(double speed) {
-            int pointer = 0;
+            if (Config.Acceleration == null || Config.Acceleration.Count == 0) return 1.0;
+            var pointer = 0;
             while (pointer < Config.Acceleration.Count && Config.Acceleration[pointer].Key < speed) pointer++;
-            if (pointer == 0) {
-                return Config.Acceleration[0].Value;
-            } if (pointer >= Config.Acceleration.Count) {
-                return Config.Acceleration.Last().Value;
-            } else {
-                return Config.Acceleration[pointer].Value
-                    - (Config.Acceleration[pointer - 1].Value - Config.Acceleration[pointer].Value)
-                    * ((speed - Config.Acceleration[pointer - 1].Key)
-                        / (Config.Acceleration[pointer].Key - Config.Acceleration[pointer - 1].Key));
+            if (pointer == 0)
+            {
+                return Math.Max(0.05, Config.Acceleration[0].Value);
             }
+            if (pointer >= Config.Acceleration.Count)
+            {
+                return Math.Max(0.05, Config.Acceleration.Last().Value);
+            }
+            var lower = Config.Acceleration[pointer - 1];
+            var upper = Config.Acceleration[pointer];
+            var span = upper.Key - lower.Key;
+            if (span <= 0) return Math.Max(0.05, upper.Value);
+            var interpolated = lower.Value + (upper.Value - lower.Value)
+                * ((speed - lower.Key) / span);
+            return Math.Max(0.05, interpolated);
         }
 
         public static bool IsAvailable() {

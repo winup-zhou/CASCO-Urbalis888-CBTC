@@ -75,3 +75,5 @@ dotnet run --project Tools/DmiPreview
   按 **MIT License** 使用。
 - **TGMT-CBTC**（[zbx1425/TGMT-CBTC](https://github.com/zbx1425/TGMT-CBTC)）
   — 本项目的基础工程来源。
+- **ATO 控制器**：本项目的 ATO 速度/制动控制为本项目独立实现，未使用
+  bve-autopilot 的源代码或二进制文件，也不依赖 LGPL 组件；项目整体仍按 MIT License 发布。
