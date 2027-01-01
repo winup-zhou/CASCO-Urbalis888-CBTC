@@ -38,7 +38,10 @@ static bool manualEbLatched;
         static bool waysideInitialLevelApplied;
         static bool atoEngaged;
         static bool atoWasMoving;
+        /// <summary>ATO 已停稳并脱开控制，等待下一次 ATO 启动或司机接管；期间在 AM 下保持制动。</summary>
+        static bool atoStopHold;
         static bool lastAtoControllingLogged;
+        static bool lastAtoHoldBrakeLogged;
         static DepartureIndicationState lastDepartureIndicationLogged;
         static bool tractionCutoff;
         static bool reverseOverrunLatched;
@@ -996,6 +999,7 @@ static bool manualEbLatched;
             {
                 atoEngaged = false;
                 atoWasMoving = false;
+                atoStopHold = false;
                 if (driveMode == DrivingMode.AM) driveMode = DrivingMode.CM;
             }
             if (signalMode > OperationLevel.IXL) {
@@ -1005,6 +1009,7 @@ static bool manualEbLatched;
                     driveMode = DrivingMode.CM;
                     atoEngaged = false;
                     atoWasMoving = false;
+                    atoStopHold = false;
                 }
                 if (driveMode == DrivingMode.AM) {
                     // 进路闭塞区域内默认不启用 ATO：进入该区域时自动退出 AM 转人工 CM；
@@ -1014,6 +1019,7 @@ static bool manualEbLatched;
                     {
                         atoEngaged = false;
                         atoWasMoving = false;
+                        atoStopHold = false;
                         driveMode = DrivingMode.CM;
                         Log("记忆定位/进路闭塞: 进入进路闭塞区，ATO 自动退出并转为 CM");
                         PluginLog.Write("ATO: 进入进路闭塞区，自动退出 AM → CM");
@@ -1023,6 +1029,7 @@ static bool manualEbLatched;
                     {
                         atoEngaged = false;
                         atoWasMoving = false;
+                        atoStopHold = true;
                     }
                     if (atoEngaged && state.Speed > 0.5)
                         atoWasMoving = true;
@@ -1030,12 +1037,15 @@ static bool manualEbLatched;
                     {
                         atoEngaged = false;
                         atoWasMoving = false;
+                        atoStopHold = true;
                     }
+                    if (atoEngaged) atoStopHold = false;
                 }
                 else
                 {
                     atoEngaged = false;
                     atoWasMoving = false;
+                    atoStopHold = false;
                 }
                 if (driveMode == DrivingMode.AM && atoEngaged) {
                     var notch = ATO.GetCmdNotch(state.Speed, recommendSpeed, ebSpeed);
@@ -1060,6 +1070,7 @@ static bool manualEbLatched;
             } else {
                 atoEngaged = false;
                 atoWasMoving = false;
+                atoStopHold = false;
             }
             if (UrbalisState.AtbActive && StationManager.NextStation.Virtual
                 && (StationManager.Stopped || StationManager.Arrived))
@@ -1075,12 +1086,36 @@ static bool manualEbLatched;
                     + $"atoEngaged={atoEngaged}, ebState={ebState}, speed={state.Speed:F1}");
             }
             VehicleInterface.AtbActive = UrbalisState.AtbActive;
-            VehicleInterface.ATOValid = driveMode == DrivingMode.AM;
+            // ATO 有效：AM 模式且无 ATP 紧急制动/ATB 到达 EB 干预。
+            // ATO 停稳后控制脱开、等待下一次 ATO 启动或司机接管期间仍保持有效（不因脱开而无效）。
+            var atoValid = driveMode == DrivingMode.AM
+                && ebState == EbState.None
+                && !atbArrivalEmergencyBrake && !atbActivationEbFlash;
+            VehicleInterface.ATOValid = atoValid;
+            // 开门施加制动 / ATO 停稳保持制动：
+            // - 仅 ATO 有效（AM 模式）时输出；RM/CM 不输出，避免覆盖司机手动制动手柄；
+            // - ATO 停稳后 ATO 控制脱开、等待下次 ATO 启动或司机接管期间持续输出该制动；
+            // - 再次接通 ATO（下一次触发控制）或司机接管（转 CM/RM）后不再保持；
+            // - ATP 紧急制动/ATB 到达 EB 干预时不以 ATO 保持制动输出（EB 优先）。
+            var atoHoldBrakeNotch = GetAtoHoldBrakeNotch(vehicleSpec.BrakeNotches);
+            var atoHoldBrake = ShouldApplyAtoHoldBrake(driveMode, doorOpen, atoStopHold,
+                ebState != EbState.None, atbArrivalEmergencyBrake, atbActivationEbFlash);
+            if (atoHoldBrake != lastAtoHoldBrakeLogged)
+            {
+                lastAtoHoldBrakeLogged = atoHoldBrake;
+                PluginLog.Write($"ATO保持制动: active={atoHoldBrake}, doorOpen={doorOpen}, "
+                    + $"stoppedWaiting={atoStopHold}, driveMode={driveMode}, notch={atoHoldBrakeNotch}");
+            }
             if (atoControlling)
             {
                 var atoNotch = ATO.outputNotch;
                 VehicleInterface.ATOPowerNotch = Math.Max(0, atoNotch);
                 VehicleInterface.ATOBrakeNotch = Math.Max(0, -atoNotch);
+            }
+            else if (atoHoldBrake)
+            {
+                VehicleInterface.ATOPowerNotch = 0;
+                VehicleInterface.ATOBrakeNotch = atoHoldBrakeNotch;
             }
             else
             {
@@ -1208,6 +1243,9 @@ static bool manualEbLatched;
                     if (ebState == EbState.None)
                     {
                         AddEbMessage(5);
+                        PluginLog.Write($"超速紧急制动: speed={state.Speed:F2}, ebSpeed={ebSpeed:F2}, "
+                            + $"level={signalMode}, driveMode={driveMode}, "
+                            + $"location={location:F2}, MA={movementEndpoint.Location:F2}");
                     }
                     ebState = EbState.Automatic;
                     ebCauseActive = true;
@@ -1320,7 +1358,13 @@ static bool manualEbLatched;
             if (doorOpen) {
                 UrbalisState.RecommendSpeedKmh = -10 * speedMultiplier;
                 UrbalisState.EbPatternSpeedKmh = driveMode == DrivingMode.RM ? -10 : 0;
-                if (handles.BrakeNotch < 4) handles.BrakeNotch = 4;
+            }
+
+            // 开门施加制动 / ATO 停稳保持制动：仅 ATO 有效（AM）时输出，
+            // 且 ATO 停稳等待期间同样持续；RM/CM 不输出该制动。
+            if (atoHoldBrake && handles.BrakeNotch < atoHoldBrakeNotch)
+            {
+                handles.BrakeNotch = atoHoldBrakeNotch;
             }
 
             if (state.Speed > 0 && state.Location < StationManager.NextStation.StopPosition + Config.StationEndDistance)
@@ -1330,6 +1374,9 @@ static bool manualEbLatched;
                 if (ebState == EbState.None)
                 {
                     AddEbMessage(2);
+                    PluginLog.Write($"车门未锁闭紧急制动: speed={state.Speed:F2}, "
+                        + $"location={location:F2}, stop={StationManager.NextStation.StopPosition:F2}, "
+                        + $"level={signalMode}, driveMode={driveMode}");
                 }
                     ebState = EbState.Automatic;
                     ebCauseActive = true;
@@ -1344,6 +1391,9 @@ static bool manualEbLatched;
                 if (ebState == EbState.None)
                 {
                     AddEbMessage(3);
+                    PluginLog.Write($"站台门未关闭紧急制动: speed={state.Speed:F2}, "
+                        + $"location={location:F2}, stop={StationManager.NextStation.StopPosition:F2}, "
+                        + $"level={signalMode}, driveMode={driveMode}");
                 }
                     ebState = EbState.Automatic;
                     ebCauseActive = true;
@@ -1608,6 +1658,11 @@ static bool manualEbLatched;
                 ebSpeed = holdStopped ? 0 : 3;
                 forceHideTargetInfo = true;
             }
+            // 扣车停稳显示时 EB 干预速度归零只用于显示/防护限速：
+            // 车门关闭时不得反过来作为“最终干预速度为 0”的自动 EB 触发源，
+            // 否则 BVE 速度在 0~0.1km/h 抖动就会在快停车前/停稳时异常触发 EB。
+            var holdDisplayZero = stationStopDisplay && holdIndication && holdStopped
+                                  && !doorOpen && !UrbalisState.PlatformDoorOpen;
             // 未定位或未识别时不具备 CBTC/BM 初始移动授权，扣车/车门状态不能把
             // 该初始无授权显示压成 0；与 CBTC/BM 初始无授权形态保持一致。
             if (signalMode > OperationLevel.IXL
@@ -1643,7 +1698,7 @@ static bool manualEbLatched;
             var externalEmergencyBrake = driverEmergencyBrake
                 || vehicleEmergencyBrakeRequest || otherPluginEmergencyBrake;
             var holdAtStopMoving = holdIndication && StationManager.NextStation != null
-                && state.Speed > 0.1
+                && state.Speed > 0.5
                 // 只有已经在本站停稳/到达后重新起步时才由扣车触发 EB；
                 // 正常进站接近停车点（尚未停稳）不能因扣车提前施加 EB。
                 && (StationManager.Stopped || StationManager.Arrived)
@@ -1655,15 +1710,19 @@ static bool manualEbLatched;
                 && signalMode > OperationLevel.IXL
                 && driveMode < DrivingMode.RM
                 && !UrbalisState.OffMode;
-            if (!externalEmergencyBrake
-                && !UrbalisState.OffMode && !UrbalisState.RMRMode
-                && driveMode < DrivingMode.RM
-                && signalMode > OperationLevel.IXL
-                && state.Speed > 0
-                && (ebSpeed <= 0 || holdAtStopMoving || movementAuthorityOverrun)
-                && ebState == EbState.None)
+            if (ShouldTriggerAutomaticEb(externalEmergencyBrake,
+                    UrbalisState.OffMode, UrbalisState.RMRMode,
+                    driveMode, signalMode, state.Speed, ebSpeed,
+                    holdDisplayZero, holdAtStopMoving, movementAuthorityOverrun, ebState))
             {
                 AddEbMessage(5);
+                PluginLog.Write($"自动紧急制动: speed={state.Speed:F2}, ebSpeed={ebSpeed:F2}, "
+                    + $"ebZeroTrigger={ebSpeed <= 0 && !holdDisplayZero}, "
+                    + $"holdDisplayZero={holdDisplayZero}, holdAtStopMoving={holdAtStopMoving}, "
+                    + $"overrun={movementAuthorityOverrun}, hold={holdIndication}, "
+                    + $"stopped={StationManager.Stopped}, arrived={StationManager.Arrived}, "
+                    + $"location={location:F2}, stop={StationManager.NextStation.StopPosition:F2}, "
+                    + $"MA={movementEndpoint.Location:F2}, level={signalMode}, driveMode={driveMode}");
                 ebState = EbState.Automatic;
                 ebCauseActive = true;
                 UrbalisState.EbLevel = EbLevelState.Intervention;
@@ -1988,8 +2047,10 @@ static bool manualEbLatched;
             if ((inputHandles?.PowerNotch ?? 0) == 0) tractionCutoff = false;
             if (ebState != EbState.None && state.Speed == 0 && !ebCauseActive)
             {
+                PluginLog.Write($"紧急制动缓解: speed={state.Speed:F2}, level={signalMode}, "
+                    + $"driveMode={driveMode}, location={location:F2}");
                 ebState = EbState.None;
-                handles.BrakeNotch = 0;
+                if (!atoHoldBrake) handles.BrakeNotch = 0;
                 UrbalisState.EbLevel = EbLevelState.None;
             }
             // EB 解除后，牵引手柄未回零前封锁牵引输出，回零后恢复
@@ -2295,6 +2356,45 @@ static bool manualEbLatched;
                 return false;
             if (virtualStation) return virtualStopped;
             return arrived && doorOpenedAtStation && requiresDoorOpen;
+        }
+
+        /// <summary>
+        /// 开门施加制动 / ATO 停稳保持制动：仅在 ATO 有效（AM 模式）且无 EB/ATB 干预时输出。
+        /// ATO 停稳后 ATO 控制脱开、等待下一次 ATO 启动或司机接管期间（atoStoppedWaiting）同样输出；
+        /// RM/CM 不输出，避免覆盖司机手动制动手柄。
+        /// </summary>
+        internal static bool ShouldApplyAtoHoldBrake(DrivingMode mode, bool doorOpen,
+            bool atoStoppedWaiting, bool ebActive, bool atbArrivalEb, bool atbActivationFlash)
+        {
+            return mode == DrivingMode.AM && !ebActive && !atbArrivalEb
+                && !atbActivationFlash && (doorOpen || atoStoppedWaiting);
+        }
+
+        /// <summary>ATO 保持制动档位：沿用原开门施加的 B4，车辆制动档位不足时退到最大常用档。</summary>
+        internal static int GetAtoHoldBrakeNotch(int brakeNotches)
+        {
+            return Math.Min(4, Math.Max(1, brakeNotches));
+        }
+
+        /// <summary>
+        /// 是否由 ATC 触发自动 EB：外部 EB、OFF/RMR、RM 及以上、IXL 及以下不触发；
+        /// 扣车停稳显示的“EB 干预速度归零”（holdDisplayZero）本身不是触发源，
+        /// 只有真正的 EB 干预速度为 0、扣车站内移动（&gt;0.5km/h）或越过移动授权终点才触发。
+        /// </summary>
+        internal static bool ShouldTriggerAutomaticEb(
+            bool externalEmergencyBrake, bool offMode, bool rmrMode,
+            DrivingMode mode, OperationLevel level, double speed, double ebSpeed,
+            bool holdDisplayZero, bool holdAtStopMoving, bool movementAuthorityOverrun,
+            EbState ebState)
+        {
+            return !externalEmergencyBrake
+                && !offMode && !rmrMode
+                && mode < DrivingMode.RM
+                && level > OperationLevel.IXL
+                && speed > 0
+                && (((ebSpeed <= 0) && !holdDisplayZero)
+                    || holdAtStopMoving || movementAuthorityOverrun)
+                && ebState == EbState.None;
         }
 
         /// <summary>

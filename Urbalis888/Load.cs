@@ -603,7 +603,9 @@ namespace Urbalis888
         lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
             atoEngaged = false;
             atoWasMoving = false;
+            atoStopHold = false;
             lastAtoControllingLogged = false;
+            lastAtoHoldBrakeLogged = false;
             lastDepartureIndicationLogged = DepartureIndicationState.None;
             tractionCutoff = false;
             ebAccelLastSpeed = 0;
@@ -1187,6 +1189,7 @@ namespace Urbalis888
             atbArrivalEmergencyBrake = false;
             atoEngaged = false;
             atoWasMoving = false;
+            atoStopHold = false;
             driveMode = DrivingMode.AM;
             atbActivationEbFlashStartTime = -1;
             atbActivationRequestTime = time;
@@ -1206,6 +1209,7 @@ namespace Urbalis888
             VehicleInterface.AtbActive = false;
             atoEngaged = false;
             atoWasMoving = false;
+            atoStopHold = false;
             atbCompletedStandby = false;
             atbActivationEbFlashStartTime = -1;
             atbActivationRequestTime = -1;
@@ -1222,6 +1226,7 @@ namespace Urbalis888
             if (!UrbalisState.AtbActive || atbCompletedStandby) return;
             atoEngaged = false;
             atoWasMoving = false;
+            atoStopHold = false;
             atbCompletedStandby = true;
             atbArrivalEmergencyBrake = true;
             cabOffScreenWakeStart = -1;

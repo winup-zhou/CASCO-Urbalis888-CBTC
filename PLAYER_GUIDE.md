@@ -144,6 +144,7 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 - 车门打开后至少等待 `doorcloserequestdelay`（默认且最小 5 秒）才允许发出自动关门请求或显示请求关门图标；CBTC 且 AA 时到点直接请求车辆侧关门，不显示 M6 请求关门图标。
 - 停车窗、门使能和 AM/AA 自动开门要求车辆严格零速；每个停站自动开门只触发一次，原地切换 BM/CBTC 或门模式不会再次触发；自动开门在零速停准后等待 `autodooropendelay`（默认 1000 ms）再请求。
 - 驾驶室未激活（钥匙关闭）时，车辆侧手动和自动开关门均无效。
+- **开门施加制动 / ATO 停稳保持制动**：仅在 ATO 有效（AM 模式且无 ATP 紧急制动/ATB 到达 EB 干预）时输出；ATO 停稳后控制脱开、等待下一次 ATO 启动或司机接管期间持续输出保持制动（默认 B4，车辆制动档位不足时取最大常用档），并反映在车辆侧接口 `ATOBrakeNotch`；再次接通 ATO（下一次触发控制）或转 CM/RM 后不再保持。**RM/CM 下即使开门，ATC 也不会强制施加该制动**，司机手动制动手柄不受覆盖。
 
 ### 2.4 钥匙、手柄与 ATC 初始化
 
@@ -201,7 +202,7 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 
 - 实际速度超过 EB 干预速度指针（按 DMI 显示值）即触发紧急制动。
 - 越过移动授权终点后，只要列车仍在终点之外且 EB 为 ATC 自动触发，即使速度降到 0 也不会自动解除。
-- 最终 ATP EB 干预速度为 0，或扣车站内列车开始移动时，由 ATC 施加并保持紧急制动。
+- 最终 ATP EB 干预速度为 0，或扣车站内列车开始真实移动（>0.5 km/h）时，由 ATC 施加并保持紧急制动。扣车停稳显示时 EB 干预速度归 0 仅用于显示/防护限速，**不作为自动 EB 的触发源**；接近停车点或停稳时的 0~0.5 km/h 速度抖动不会误触发扣车 EB。自动 EB、超速 EB 触发与缓解均写入车辆插件日志（见 7.2）。
 - 司机手动施加 EB 后，在停稳前将制动手柄退回非紧急制动位即可缓解手动 EB；其他自动 EB 原因仍按各自条件保持。
 - 推荐速度指针始终不大于 EB 干预速度指针；警告与 EB 干预速度裕量的计算（openETCS 公式）见 [CONFIG_REFERENCE.md](CONFIG_REFERENCE.md) 的“警告与 EB 干预速度怎么算（openETCS 公式）”一节。
 
@@ -430,12 +431,18 @@ ATO制动档位: 常规=8, 压力率=41项(BVE车辆), 配置扩展=31, 实际�
 ATO牵引档位: 手动=5, 车辆牵引曲线=31, 配置扩展=31, 实际使用=31, 模式=扩展, ATO牵引档位范围=6..31, 手动映射=[]
 ATO档位变化: speed=..., rec=..., target=..., accel=..., desired=..., output=...
 ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, speed=...
+ATO保持制动: active=true, doorOpen=False, stoppedWaiting=True, driveMode=AM, notch=4
+自动紧急制动: speed=..., ebSpeed=..., ebZeroTrigger=..., holdDisplayZero=..., holdAtStopMoving=..., overrun=..., hold=..., stopped=..., arrived=..., location=..., stop=..., MA=..., level=..., driveMode=...
+超速紧急制动: speed=..., ebSpeed=..., level=..., driveMode=..., location=..., MA=...
+紧急制动缓解: speed=..., level=..., driveMode=..., location=...
 发车指示: state=Allowed, remaining=4.2s, doorOpenedAtStation=True, arrived=True, virtualStopped=False, requiresDoorOpen=True, hold=False, atbTransient=False
 ```
 
 - `ATO制动档位` / `ATO牵引档位` 在首次进入相应控制时输出一次，用于确认车辆压力表/功率曲线数量与扩展配置匹配；
 - `ATO档位变化` 在输出档位变化时记录速度、推荐速度、平滑后的控制目标 `target`、目标加速度（km/h/s）和期望/实际档位；
 - `ATO控制状态` 在 ATO 是否真正控制的状态变化时记录；若输出突然归零，先看 `ebState` 或 `atoEngaged`。
+- `ATO保持制动` 在开门施加制动/ATO 停稳保持制动状态变化时记录；AM 停稳等待下一次启动或接管时 `active=True, stoppedWaiting=True`，RM/CM 不输出该制动。示例车辆日志中 ATO 停稳等待时 `ATO 输出` 会显示 `P0 B4`，转入 CM/RM 后显示 `ATO 输出: 无效`。
+- `自动紧急制动` / `超速紧急制动` / `紧急制动缓解` 记录 EB 触发/缓解原因、实测速度、EB 干预速度、扣车与停稳状态、位置、停车点和移动授权；`holdDisplayZero=True` 表示扣车停稳显示归零（不会单独触发 EB），`holdAtStopMoving=True` 表示扣车站内真实移动，`overrun=True` 表示越过移动授权终点。
 - `发车指示` 在 M6 状态变化时记录剩余秒数、本次是否已开门、是否到站/要求开门/扣车/ATB 瞬态，用于确认提前显示和开门条件。
 
 ### 7.3 常见问题
@@ -476,6 +483,10 @@ AM 会自动退出为 CM；请人工 CM 驾驶至车头离开 `routeBlockZones` 
 - 查看 `ATO档位变化` / `ATO控制状态`，区分目标加速度在 0 附近变化还是 `ebState`/`atoEngaged` 中断控制；`rec` 为原始推荐速度，`target` 为平滑后的控制目标；
 - 控制目标已对约 600ms 周期的推荐速度锯齿做不对称平滑（急降立即跟随、上升一阶低通），并加大牵引/制动方向滞回；EB 触发与红针仍使用含牵引切除提前量的速度；
 - 检查 `maxservicedeceleration`、`acceleration` 是否与车辆实际加减速能力匹配。
+
+**快停车前/停稳时异常触发紧急制动**：先查看 `urbalis888-plugin.log` 中的 `自动紧急制动` / `超速紧急制动` / `紧急制动缓解`。扣车停稳显示归零不再单独触发 EB，扣车站内真实移动阈值为 0.5 km/h；若仍触发，按日志中的 `holdAtStopMoving`、`overrun`、`ebZeroTrigger`、`location/stop/MA` 判断是真实移动、越过移动授权终点还是超速。`ATO控制状态` 行记录在自动 EB 判定之前，是否触发 EB 以 `自动紧急制动` 行为准。
+
+**开门/ATO 停稳时没有保持制动，或 RM/CM 下被强制制动**：检查 `ATO保持制动` 与示例车辆日志的 `ATO 输出`。仅 ATO 有效（AM 且无 EB 干预）时输出 B4 保持制动：ATO 停稳等待下一次启动或接管期间持续输出，再次接通 ATO 或转 CM/RM 后解除；RM/CM 下不输出该制动。
 
 ## 8. 运行要求
 

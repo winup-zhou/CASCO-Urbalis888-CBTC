@@ -58,7 +58,10 @@ namespace Urbalis888
         /// </summary>
         public static bool AutomaticDoorCloseRight { get; internal set; }
 
-        /// <summary>ATO 当前正在控制车辆（AM 已接通、ATO 未脱开且无 ATP 紧急制动干预）。</summary>
+        /// <summary>
+        /// ATO 是否有效：驾驶模式为 AM 且无 ATP 紧急制动/ATB 到达 EB 干预。
+        /// ATO 停稳后控制脱开、等待下一次 ATO 启动或司机接管期间仍为有效；RM/CM 时为无效。
+        /// </summary>
         public static bool ATOValid { get; internal set; }
 
         /// <summary>
@@ -74,6 +77,7 @@ namespace Urbalis888
         /// 启用扩展制动档位时，BrakeNotchCount + 2 起为车辆 PressureRates 中定义的扩展档位，
         /// 可能大于车辆手动制动档位数。车辆侧插件应直接透传/显示该值，
         /// 不要截断到 EmergencyBrakeNotch 或 BrakeNotchCount。
+        /// 开门施加制动 / ATO 停稳保持制动期间输出保持制动档位（默认 B4），RM/CM 不输出。
         /// </summary>
         public static int ATOBrakeNotch { get; internal set; }
 

@@ -55,9 +55,9 @@ Urbalis888.VehicleInterface.AtsOutputSuppressed = false; // 恢复写入
 | `DoorEnableLeft` / `DoorEnableRight` | 左 / 右车门使能 |
 | `AutomaticDoorOpenLeft` / `AutomaticDoorOpenRight` | 自动开门触发电平；车辆侧在 false→true 上升沿开门一次 |
 | `AutomaticDoorCloseLeft` / `AutomaticDoorCloseRight` | AA 自动开关门模式的关门触发电平；车辆侧在 false→true 上升沿关门一次 |
-| `ATOValid` | ATO 当前正在控制车辆；未接通、ATO 脱开或 ATP 干预时为无效 |
+| `ATOValid` | ATO 有效：驾驶模式为 AM 且无 ATP 紧急制动/ATB 到达 EB 干预；ATO 停稳后控制脱开、等待下一次 ATO 启动或司机接管期间仍为有效；RM/CM 或 ATP 干预时为无效 |
 | `ATOPowerNotch` | ATO 当前输出的牵引级位，直接为 BVE 牵引档位序号，不是百分比；`0` 为无牵引；启用扩展牵引时可能大于手动 `PowerNotchCount`（例如 E217 可输出到 P31） |
-| `ATOBrakeNotch` | ATO 当前输出的制动档位序号，直接为 BVE 档位序号，不是百分比；`0` 为缓解，`1..BrakeNotchCount` 为常规常用制动，`BrakeNotchCount+1` 为非常制动（ATO 不会输出）；启用扩展制动档位时从 `BrakeNotchCount+2` 起为扩展档位，可能大于手动档位数 |
+| `ATOBrakeNotch` | ATO 当前输出的制动档位序号，直接为 BVE 档位序号，不是百分比；`0` 为缓解，`1..BrakeNotchCount` 为常规常用制动，`BrakeNotchCount+1` 为非常制动（ATO 不会输出）；启用扩展制动档位时从 `BrakeNotchCount+2` 起为扩展档位，可能大于手动档位数。ATO 停稳等待下一次启动/接管或开门保持时输出保持制动档位（默认 B4；车辆制动档位不足时取最大常用档），RM/CM 不输出 |
 | `AutomaticDoorOpenMode` | 当前 CBTC 门控有效、门使能旁路未打开且车门模式为自动开门（AM/AA） |
 | `AutomaticDoorCloseMode` | 当前 CBTC 门控有效、门使能旁路未打开且车门模式为自动关门（AA） |
 
@@ -65,6 +65,8 @@ Urbalis888.VehicleInterface.AtsOutputSuppressed = false; // 恢复写入
 `AutomaticDoorCloseMode` 为真时忽略手动关门按钮；BM/IXL 下自动门控不执行，手动按钮
 仍按原逻辑工作。门使能旁路打开时自动模式不执行，示例插件忽略自动开关门请求，
 手动按钮保持响应。
+
+**开门施加制动 / ATO 停稳保持制动**：仅 `ATOValid` 为真（AM 模式且无 ATP 紧急制动/ATB 到达 EB 干预）时输出。ATO 停稳后 ATO 控制脱开、等待下一次 ATO 启动或司机接管期间持续输出保持制动档位（默认 B4），直到再次接通 ATO 或转 CM/RM；RM/CM 下即使车门打开，ATC 也不会输出该制动。示例日志中停稳等待期间会看到 `ATO 输出: P0 B4`，转入 CM/RM 后显示 `ATO 输出: 无效`。
 
 ### ATO 输出档位与扩展档位
 
