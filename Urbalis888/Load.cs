@@ -1094,14 +1094,27 @@ namespace Urbalis888
         }
         private static void OnScreenClick(int x, int y)
         {
-            if (UrbalisState.AtcState == AtcOperatingState.Restarting
-                || UrbalisState.AtcState == AtcOperatingState.RestartStandby)
+            if (UrbalisState.AtcState == AtcOperatingState.Restarting)
                 return;
+
             var wasStandby = IsCabScreenStandby();
-            if (!UrbalisState.CabActive || wasStandby)
+            if (wasStandby)
             {
                 WakeCabOffScreen();
-                if (wasStandby) return;
+                return;
+            }
+
+            // 重启完成后的待激活状态：点屏只唤醒/延长页面显示（caboffwakeseconds），
+            // 到期自动回屏保；唤醒期间仍不响应任何功能按钮。
+            if (UrbalisState.AtcState == AtcOperatingState.RestartStandby)
+            {
+                WakeCabOffScreen();
+                return;
+            }
+
+            if (!UrbalisState.CabActive)
+            {
+                WakeCabOffScreen();
             }
 
             // 渲染器把原版 800×600 版面缩放到 16:9 纹理，这里换算回版面坐标
@@ -1260,12 +1273,12 @@ namespace Urbalis888
         /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 显示橙字屏保；钥匙激活后 OFF 模式不熄屏。</summary>
         public static bool IsCabScreenStandby()
         {
-            if (UrbalisState.AtcState == AtcOperatingState.RestartStandby) return true;
             if (UrbalisState.AtcState == AtcOperatingState.Restarting
                 || UrbalisState.AtcState == AtcOperatingState.Bypassed) return false;
             if (UrbalisState.AtbActive && !atbCompletedStandby) return false;
             var baseStandby = !UrbalisState.CabActive
-                              || atbCompletedStandby;
+                              || atbCompletedStandby
+                              || UrbalisState.AtcState == AtcOperatingState.RestartStandby;
             if (!baseStandby) return false;
             if (cabOffScreenWakeStart < 0) return true;
             int duration = Math.Max(0, Config.CabOffWakeSeconds) * 1000;

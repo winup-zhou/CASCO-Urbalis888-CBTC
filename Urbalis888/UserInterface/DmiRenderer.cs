@@ -995,13 +995,9 @@ namespace Urbalis888.Display
                     DmiLayout.RightColumn1Center, 20, 20, White);
             }
 
-            var t = TimeSpan.FromMilliseconds(Urbalis888Ats.time);
-            var scenarioDateText = Urbalis888Ats.scenarioDate == DateTime.MinValue
-                ? "--/--/----"
-                : Urbalis888Ats.scenarioDate.ToString("MM/dd/yyyy");
-            DrawText(dc, scenarioDateText + "    " +
-                         string.Format("{0:D2}:{1:D2}:{2:D2}", (int)t.TotalHours % 24, t.Minutes, t.Seconds),
-                93, 565, 20, GreyText);
+            var atcRestartingForClock = UrbalisState.AtcState == AtcOperatingState.Restarting;
+            DrawText(dc, FormatDateTimeText(atcRestartingForClock, Urbalis888Ats.scenarioDate,
+                Urbalis888Ats.time), 93, 565, 20, GreyText);
 
             // 司机号按钮文字
             if (!RightDialogOpen && !UrbalisState.AtbEndChange && UrbalisState.CabActive
@@ -1420,6 +1416,21 @@ namespace Urbalis888.Display
             if (index <= 0) return "---";
             var name = Urbalis888Ats.mapPlugin?.GetStationName(index);
             return string.IsNullOrEmpty(name) ? "---" : name;
+        }
+
+        /// <summary>
+        /// 左下角日期时间文本：ATC 重启过程中固定显示占位符（日期、时间均为 --）；
+        /// 其它状态按场景日期与运行时间显示，场景日期未知时仅日期为占位符。
+        /// </summary>
+        internal static string FormatDateTimeText(bool atcRestarting, DateTime scenarioDate, int timeMs)
+        {
+            if (atcRestarting) return "--/--/----    --:--:--";
+            var scenarioDateText = scenarioDate == DateTime.MinValue
+                ? "--/--/----"
+                : scenarioDate.ToString("MM/dd/yyyy");
+            var t = TimeSpan.FromMilliseconds(timeMs);
+            return scenarioDateText + "    " +
+                   string.Format("{0:D2}:{1:D2}:{2:D2}", (int)t.TotalHours % 24, t.Minutes, t.Seconds);
         }
 
         private static string GetMessageText(int id)

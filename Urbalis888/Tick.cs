@@ -2210,7 +2210,6 @@ static bool manualEbLatched;
                 }
                 else
                 {
-                    EnsureAtcRestartHighPriorityMessage(stateTime);
                     if (atcRestartRequestTime >= 0
                         && TimeOfDay.ElapsedMs(atcRestartRequestTime, stateTime)
                            >= (int)Math.Round(Config.AtcRestartDelaySeconds * 1000))
@@ -2268,7 +2267,6 @@ static bool manualEbLatched;
                 UrbalisState.AtcState = AtcOperatingState.RestartPending;
                 atcRestartRequestTime = stateTime;
                 atcRestartFromHold = atcRestartKeyHeld;
-                EnsureAtcRestartHighPriorityMessage(stateTime);
                 var source = atcRestartFromHold ? "系统键（按下保持）" : "DMI 菜单确认";
                 Log($"ATC重启: 请求（{source}），{Config.AtcRestartDelaySeconds:F1}s 后开始重启");
                 PluginLog.Write($"ATC重启: 请求 source={source}, delay={Config.AtcRestartDelaySeconds:F1}s, "
@@ -2559,9 +2557,9 @@ static bool manualEbLatched;
                 }
                 else
                 {
-                    UrbalisState.MessageIndex0 = 0;
-                    UrbalisState.MessageIndex1 = 0;
-                    UrbalisState.MessageIndex2 = 0;
+                    // 重启完成待激活：高优先级闪烁已结束，“ATC重启，进行维护”降为普通历史日志。
+                    // 点屏唤醒页面时信息栏仍应显示保留的历史消息（其它消息也在），因此按普通日志刷新索引。
+                    UpdateMessageDisplay(stateTime);
                     UrbalisState.AckBlink = false;
                     UrbalisState.NewMessageFlag = 0;
                 }
