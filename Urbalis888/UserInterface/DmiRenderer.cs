@@ -639,8 +639,8 @@ namespace Urbalis888.Display
             DrawTextCenter(dc, "发车时间", topCol3, 8, 20, GreyText);
 
             DrawButtons(dc);
-            var atcRestarting = UrbalisState.AtcState == AtcOperatingState.Restarting;
-            var atcBypassed = UrbalisState.AtcState == AtcOperatingState.Bypassed;
+            var atcRestarting = UrbalisState.AtcRestarting;
+            var atcBypassed = UrbalisState.AtcBypassed;
             var atcOffline = atcRestarting || atcBypassed;
 
             if (!RightDialogOpen)
@@ -983,8 +983,7 @@ namespace Urbalis888.Display
             // 车次 / 日期时间
             if (!RightDialogOpen)
             {
-                var atcOffline = UrbalisState.AtcState == AtcOperatingState.Restarting
-                                 || UrbalisState.AtcState == AtcOperatingState.Bypassed;
+                var atcOffline = UrbalisState.AtcRestarting || UrbalisState.AtcBypassed;
                 var serviceNumber = !atcOffline
                                     && UrbalisState.Localised && UrbalisState.TrainIdentified
                                     && UrbalisState.CommunicationHealthy
@@ -1012,8 +1011,7 @@ namespace Urbalis888.Display
 
             // 离站倒计时：停准、通信正常、门关闭且存在发车时间
             if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown
-                && UrbalisState.AtcState != AtcOperatingState.Restarting
-                && UrbalisState.AtcState != AtcOperatingState.Bypassed)
+                && !UrbalisState.AtcRestarting && !UrbalisState.AtcBypassed)
             {
             var remain = TimeOfDay.RemainingMs(Urbalis888Ats.time,
                 StationManager.NextStation.DepartureTime) / 1000;

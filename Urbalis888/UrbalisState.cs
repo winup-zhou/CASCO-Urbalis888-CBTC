@@ -295,12 +295,19 @@ namespace Urbalis888
         public static bool RMRMode { get; set; }
         /// <summary>ATC 重启/旁路状态；非 Normal 时 ATC 不输出干预并按特殊页面显示。</summary>
         public static AtcOperatingState AtcState { get; set; } = AtcOperatingState.Normal;
-        public static bool AtcBypassed => AtcState == AtcOperatingState.Bypassed;
+        /// <summary>
+        /// ATC 旁路显示态：纯旁路，或旁路仍打开时的重启等待（RestartPending，此时仍显示旁路页）。
+        /// Restarting 阶段由重启专用页接管，故此处为 false；输出是否按手动旁路透传由
+        /// <see cref="Urbalis888Ats.AtcBypassActive"/> 决定。
+        /// </summary>
+        public static bool AtcBypassed => AtcState == AtcOperatingState.Bypassed
+            || (AtcState == AtcOperatingState.RestartPending && Urbalis888Ats.AtcBypassActive);
         public static bool AtcRestarting => AtcState == AtcOperatingState.Restarting;
         public static bool AtcRestartStandby => AtcState == AtcOperatingState.RestartStandby;
         public static bool AtcOffline => AtcState == AtcOperatingState.Restarting
-                                         || AtcState == AtcOperatingState.Bypassed
-                                         || AtcState == AtcOperatingState.RestartStandby;
+            || AtcState == AtcOperatingState.Bypassed
+            || AtcState == AtcOperatingState.RestartStandby
+            || Urbalis888Ats.AtcBypassActive;
         /// <summary>方向手柄在零位时为 OFF 模式，只保留完整速度表，不显示控车信息。</summary>
         public static bool OffMode { get; set; }
         public static ScreenOverlay Overlay { get; set; } = ScreenOverlay.None;

@@ -2247,7 +2247,8 @@ static bool manualEbLatched;
             var atcState = UrbalisState.AtcState;
             if (atcState == AtcOperatingState.Restarting
                 || atcState == AtcOperatingState.Bypassed
-                || atcState == AtcOperatingState.RestartStandby)
+                || atcState == AtcOperatingState.RestartStandby
+                || (atcState == AtcOperatingState.RestartPending && AtcBypassActive))
             {
                 RunAtcOfflineTick(state, stateTime, panel, atsPlugin);
                 return true;
@@ -2263,15 +2264,22 @@ static bool manualEbLatched;
                 PluginLog.Write("ATC重启: ATB 状态中忽略请求");
                 return;
             }
-            if (UrbalisState.AtcState == AtcOperatingState.Normal)
+            if (UrbalisState.AtcState == AtcOperatingState.Normal
+                || UrbalisState.AtcState == AtcOperatingState.Bypassed)
             {
+                // ATC 旁路打开时仍可执行 ATC 重启：旁路状态单独保留（重启期间手动手柄透传、
+                // 不施加紧急制动；重启完成后仍回到 ATC 旁路）。普通状态显式清除旁路标志。
+                if (UrbalisState.AtcState == AtcOperatingState.Bypassed) AtcBypassActive = true;
+                else AtcBypassActive = false;
                 UrbalisState.AtcState = AtcOperatingState.RestartPending;
                 atcRestartRequestTime = stateTime;
                 atcRestartFromHold = atcRestartKeyHeld;
                 var source = atcRestartFromHold ? "系统键（按下保持）" : "DMI 菜单确认";
-                Log($"ATC重启: 请求（{source}），{Config.AtcRestartDelaySeconds:F1}s 后开始重启");
-                PluginLog.Write($"ATC重启: 请求 source={source}, delay={Config.AtcRestartDelaySeconds:F1}s, "
-                    + $"duration={Config.AtcRestartDurationSeconds:F1}s");
+                var bypassNote = AtcBypassActive ? "，ATC旁路保持打开" : "";
+                Log($"ATC重启: 请求{bypassNote}（{source}），{Config.AtcRestartDelaySeconds:F1}s 后开始重启");
+                PluginLog.Write($"ATC重启: 请求 source={source}{bypassNote}, "
+                    + $"delay={Config.AtcRestartDelaySeconds:F1}s, "
+                    + $"duration={Config.AtcRestartDurationSeconds:F1}s, bypass={AtcBypassActive}");
             }
             else if (UrbalisState.AtcState == AtcOperatingState.RestartPending)
             {
@@ -2286,13 +2294,16 @@ static bool manualEbLatched;
 
         private static void CancelAtcRestartPending(string reason)
         {
-            UrbalisState.AtcState = AtcOperatingState.Normal;
+            // 旁路打开时取消重启需回到 ATC 旁路，不能误回到 Normal。
+            var bypassStillOpen = AtcBypassActive;
+            UrbalisState.AtcState = bypassStillOpen
+                ? AtcOperatingState.Bypassed : AtcOperatingState.Normal;
             atcRestartRequestTime = -1;
             atcRestartFromHold = false;
             // 只撤下本次高优先级闪烁消息，保留信息栏中的其它历史消息。
             Messages.RemoveAll(m => m != null && m.Item2 == 15 && m.Item3 == 2);
-            Log("ATC重启: 已取消（" + reason + "）");
-            PluginLog.Write("ATC重启: 已取消（" + reason + "）");
+            Log("ATC重启: 已取消（" + reason + (bypassStillOpen ? "，保持ATC旁路" : "") + "）");
+            PluginLog.Write("ATC重启: 已取消（" + reason + (bypassStillOpen ? "，保持ATC旁路" : "") + "）");
         }
 
         private static void HandleAtcBypassToggle(int stateTime)
@@ -2305,6 +2316,7 @@ static bool manualEbLatched;
             }
             if (UrbalisState.AtcState == AtcOperatingState.Normal)
             {
+                AtcBypassActive = true;
                 UrbalisState.AtcState = AtcOperatingState.Bypassed;
                 atcRestartRequestTime = -1;
                 atcRestartStartTime = -1;
@@ -2318,6 +2330,7 @@ static bool manualEbLatched;
             }
             else if (UrbalisState.AtcState == AtcOperatingState.Bypassed)
             {
+                AtcBypassActive = false;
                 UrbalisState.AtcState = AtcOperatingState.Normal;
                 ResetAtcForReinitialization(false);
                 ClearAtsKeyLatches();
@@ -2343,23 +2356,18 @@ static bool manualEbLatched;
             SoundManager.SilenceForOffline();
             ClearAtsKeyLatches();
             mapPlugin?.SetAtsMode(MapAtsMode.Restarting);
-            Log($"ATC重启: 开始重启，轨旁识别重置为非CBTC车，施加紧急制动，DMI 特殊显示，持续 {Config.AtcRestartDurationSeconds:F1}s");
+            var brakeNote = AtcBypassActive
+                ? "ATC旁路保持打开（手动手柄透传，不施加ATC制动）"
+                : $"施加紧急制动(输出屏蔽={VehicleInterface.AtsOutputSuppressed})";
+            Log($"ATC重启: 开始重启，轨旁识别重置为非CBTC车，{brakeNote}，DMI 特殊显示，持续 {Config.AtcRestartDurationSeconds:F1}s");
             PluginLog.Write($"ATC重启: 开始 duration={Config.AtcRestartDurationSeconds:F1}s, "
-                + $"轨旁识别重置为Non-CBTC, 施加紧急制动(输出屏蔽={VehicleInterface.AtsOutputSuppressed})");
+                + $"轨旁识别重置为Non-CBTC, bypass={AtcBypassActive}, {brakeNote}");
         }
 
         private static void CompleteAtcRestart(int stateTime)
         {
-            // 重启完成直接回到正常流程（默认 CM-CBTC、未定位），不再强制停留在待激活屏保等钥匙循环：
-            // - 驾驶室仍激活（钥匙仍开）：本帧起正常逻辑继续执行 ATC 初始化测试与定位初始化；
-            // - 驾驶室未激活（钥匙已关）：正常未激活屏保，重新激活后同样直接进入初始化。
-            UrbalisState.AtcState = AtcOperatingState.Normal;
-            UrbalisState.Level = OperationLevel.CBTC;
-            UrbalisState.Driving = DrivingMode.CM;
             atcRestartStartTime = -1;
             atcRestartFromHold = false;
-            // 轨旁恢复普通模式，后续正常帧重新识别/定位。
-            mapPlugin?.SetAtsMode(MapAtsMode.Normal);
             // 重启完成：高优先级闪烁结束，消息转为普通日志保留（信息栏不清空）。
             FinishAtcRestartMessage(stateTime);
             UrbalisState.MessageIndex0 = 0;
@@ -2368,6 +2376,28 @@ static bool manualEbLatched;
             UrbalisState.AckBlink = false;
             UrbalisState.NewMessageFlag = 0;
             cabOffScreenWakeStart = -1;
+
+            if (AtcBypassActive)
+            {
+                // ATC 旁路仍打开：重启完成回到 ATC 旁路（EUM），继续不干预/手动手柄透传；
+                // 旁路关闭时按既有旁路恢复流程重置并重新定位/ATC 初始化。
+                UrbalisState.AtcState = AtcOperatingState.Bypassed;
+                UrbalisState.Level = OperationLevel.IXL;
+                UrbalisState.Driving = DrivingMode.EUM;
+                mapPlugin?.SetAtsMode(MapAtsMode.Bypass);
+                Log("ATC重启: 完成，ATC旁路仍打开，保持 EUM 旁路；关闭旁路后重新做定位/ATC 初始化");
+                PluginLog.Write("ATC重启: 完成（ATC旁路仍打开，保持旁路EUM，关闭旁路后重新初始化）");
+                return;
+            }
+
+            // 非旁路：直接回到正常流程（默认 CM-CBTC、未定位），不再强制停留在待激活屏保等钥匙循环：
+            // - 驾驶室仍激活（钥匙仍开）：本帧起正常逻辑继续执行 ATC 初始化测试与定位初始化；
+            // - 驾驶室未激活（钥匙已关）：正常未激活屏保，重新激活后同样直接进入初始化。
+            UrbalisState.AtcState = AtcOperatingState.Normal;
+            UrbalisState.Level = OperationLevel.CBTC;
+            UrbalisState.Driving = DrivingMode.CM;
+            // 轨旁恢复普通模式，后续正常帧重新识别/定位。
+            mapPlugin?.SetAtsMode(MapAtsMode.Normal);
             var cabActive = VehicleInterface.KeySwitchOn;
             var summary = cabActive
                 ? "驾驶室仍激活，直接进入正常流程并重新做 ATC 初始化/定位初始化"
@@ -2421,19 +2451,24 @@ static bool manualEbLatched;
         /// ATC 重启/旁路离线分支：
         /// - 旁路：ATC 完全不输出干预，手动手柄原样透传（不经过 ATO/ATP/联锁/钥匙强制），
         ///   EUM 显示、EB 干预速度固定 0、移动时仅显示红针/红方块（静默）、M8 红手不显示。
-        /// - 重启中：施加紧急制动（牵引 0、换向 N、制动最大档；旁路透传手动手柄；
-        ///   AtsOutputSuppressed 时 ApplyHandles 跳过写入），DMI 特殊页。
+        /// - 重启中：未旁路时施加紧急制动（牵引 0、换向 N、制动最大档；AtsOutputSuppressed 时
+        ///   ApplyHandles 跳过写入），DMI 重启专用页；若 ATC 旁路开关仍打开，则输出仍按手动
+        ///   旁路透传、不施加 ATC 制动，DMI 仍显示重启专用页，完成后回到旁路页。
+        /// - 重启等待（RestartPending）且 ATC 旁路打开：保持旁路页与手动手柄透传，不施加制动。
         /// - 重启完成：直接回 Normal（默认 CM-CBTC 未定位）；驾驶室仍激活则由正常逻辑立即初始化/定位，
-        ///   钥匙关闭时由正常未激活屏保接管。RestartStandby 仅作为历史兜底状态保留。
+        ///   钥匙关闭时由正常未激活屏保接管；旁路打开时回到 Bypassed（EUM）。RestartStandby 仅作历史兜底。
         /// - 两种状态均把轨旁 AtsMode 置为非正常（非 CBTC 车），忽略 968xx 与信号授权。
         /// </summary>
         private static void RunAtcOfflineTick(VehicleState state, int stateTime,
             IList<int> panel, AtsPlugin atsPlugin)
         {
             var atcState = UrbalisState.AtcState;
-            var bypassed = atcState == AtcOperatingState.Bypassed;
             var restarting = atcState == AtcOperatingState.Restarting;
             var standby = atcState == AtcOperatingState.RestartStandby;
+            // ATC 旁路开关可能在重启期间保持打开：此时输出仍按手动旁路透传、不施加 ATC 制动，
+            // 但 Restarting 阶段由重启专用页显示（bypassDisplay=false），完成后再回到旁路页。
+            var bypassActive = (AtcBypassActive || atcState == AtcOperatingState.Bypassed) && !standby;
+            var bypassDisplay = bypassActive && !restarting;
 
             location = state.Location;
             time = stateTime;
@@ -2458,7 +2493,8 @@ static bool manualEbLatched;
                 mapPlugin.StopAtPos = Math.Abs(waysideStop - state.Location) < Config.DoorEnableWindow;
                 mapPlugin.DoorOpen = doorOpen;
                 radioNow = mapPlugin.RadioAvailable;
-                mapPlugin.SetAtsMode(bypassed ? MapAtsMode.Bypass : MapAtsMode.Restarting);
+                mapPlugin.SetAtsMode(restarting || standby
+                    ? MapAtsMode.Restarting : MapAtsMode.Bypass);
             }
 
             // 公共显示模型：定位/识别/站台计划全部清空（占位符 ---/--），轨旁/无线电保持真实状态。
@@ -2467,11 +2503,11 @@ static bool manualEbLatched;
             UrbalisState.Door = doorMode;
             UrbalisState.DeviceCapability = deviceCapability;
             UrbalisState.RadioAvailable = radioNow;
-            UrbalisState.RadioFailure = bypassed && !radioNow;
+            UrbalisState.RadioFailure = bypassDisplay && !radioNow;
             // 重启完成待激活默认回到 CM-CBTC（不存在 CM IXL）；重启中/旁路按离线显示，
             // 级别图标分别由 DMI 重启页/旁路页隐藏。
             UrbalisState.Level = standby ? OperationLevel.CBTC : OperationLevel.IXL;
-            UrbalisState.Driving = bypassed ? DrivingMode.EUM : DrivingMode.CM;
+            UrbalisState.Driving = bypassDisplay ? DrivingMode.EUM : DrivingMode.CM;
             UrbalisState.Localised = false;
             UrbalisState.TrainIdentified = false;
             UrbalisState.IdentityAvailable = false;
@@ -2496,7 +2532,7 @@ static bool manualEbLatched;
             UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
             UrbalisState.HmiPage = 0;
             UrbalisState.EbState = 4;
-            UrbalisState.CabActive = bypassed && VehicleInterface.KeySwitchOn;
+            UrbalisState.CabActive = bypassDisplay && VehicleInterface.KeySwitchOn;
             UrbalisState.ATOActive = false;
             VehicleInterface.ATOValid = false;
 
@@ -2510,9 +2546,10 @@ static bool manualEbLatched;
                     AtsCancelNotch = vehicleSpec.AtsNotch,
                     B67Notch = vehicleSpec.B67Notch,
                 };
-                if (bypassed)
+                if (bypassActive)
                 {
-                    // ATC 旁路：不经过 ATO/ATP/EB/牵引联锁/钥匙强制，原样透传司机手动输入。
+                    // ATC 旁路（含旁路打开下的重启过程）：不经过 ATO/ATP/EB/牵引联锁/钥匙强制，
+                    // 原样透传司机手动输入；旁路打开时重启过程不施加紧急制动。
                     var manual = atsPlugin.Handles;
                     handles = new HandleSet(notchInfo)
                     {
@@ -2536,7 +2573,7 @@ static bool manualEbLatched;
                 }
             }
 
-            if (bypassed)
+            if (bypassDisplay)
             {
                 UrbalisState.ATOState = ATOControlState.Coast;
                 if (handles != null)
@@ -2602,8 +2639,9 @@ static bool manualEbLatched;
             PanelATOOutput = 0;
             PanelCBTCOutput = 0;
             PanelATBOutput = 0;
-            PanelAtcRestartOutput = restarting ? 1 : 0;
-            PanelAtcBypassOutput = bypassed ? 1 : 0;
+            PanelAtcRestartOutput = restarting
+                || (atcState == AtcOperatingState.RestartPending && time % 1000 < 500) ? 1 : 0;
+            PanelAtcBypassOutput = bypassActive ? 1 : 0;
             WritePanel(panel, Config.PanelRM, 0);
             WritePanel(panel, Config.PanelATO, 0);
             WritePanel(panel, Config.PanelCBTC, 0);

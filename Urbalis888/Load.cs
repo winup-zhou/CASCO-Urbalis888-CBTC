@@ -136,6 +136,9 @@ namespace Urbalis888
         internal static bool atcRestartFromHold;
         private static bool atcRestartKeyHeld;
         private static bool atcBypassKeyHeld;
+        // ATC 旁路开关状态：重启期间单独保留，使 ATC 旁路打开时仍可执行 ATC 重启；
+        // 旁路打开时 ATC 输出按手动旁路透传（不施加紧急制动），重启完成后仍回到旁路。
+        internal static bool AtcBypassActive;
         private static Form systemKeyForm;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
@@ -256,6 +259,7 @@ namespace Urbalis888
             }
             mapPlugin = null;
             MapPluginAvailable = false;
+            AtcBypassActive = false;
             if (Native != null)
             {
                 Native.Opened -= OnNativeOpened;
@@ -505,6 +509,7 @@ namespace Urbalis888
             atcRestartFromHold = false;
             atcRestartKeyHeld = false;
             atcBypassKeyHeld = false;
+            AtcBypassActive = false;
             ResetMemoryLocalizationSession();
             localised = false;
             modeAvailableMessageShown = false;
@@ -581,6 +586,7 @@ namespace Urbalis888
             atcRestartFromHold = false;
             atcRestartRequestTime = -1;
             atcRestartStartTime = -1;
+            AtcBypassActive = false;
             time = 0;
             doorOpenTime = 0;
             doorCloseTime = 0;
@@ -1273,7 +1279,7 @@ namespace Urbalis888
         /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 显示橙字屏保；钥匙激活后 OFF 模式不熄屏。</summary>
         public static bool IsCabScreenStandby()
         {
-            if (UrbalisState.AtcState == AtcOperatingState.Restarting
+            if (UrbalisState.AtcRestarting || UrbalisState.AtcBypassed
                 || UrbalisState.AtcState == AtcOperatingState.Bypassed) return false;
             if (UrbalisState.AtbActive && !atbCompletedStandby) return false;
             var baseStandby = !UrbalisState.CabActive

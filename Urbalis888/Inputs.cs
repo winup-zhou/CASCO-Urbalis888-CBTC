@@ -35,8 +35,9 @@ namespace Urbalis888
                 return;
             }
             // ATC 旁路（EUM）：ATC 不输出任何干预，只允许门模式开关操作（M7 正常显示），
-            // ATO/RM/BM/ATB 等模式键全部忽略。
-            if (UrbalisState.AtcState == AtcOperatingState.Bypassed)
+            // ATO/RM/BM/ATB 等模式键全部忽略。旁路打开且正在等待重启（RestartPending）
+            // 期间同样按旁路处理（重启等待阶段仍显示旁路页）。
+            if (UrbalisState.AtcBypassed)
             {
                 if (key == Config.DoorModeKey)
                 {

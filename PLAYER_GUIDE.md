@@ -172,10 +172,10 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。`F9` / `F1
 
 **ATC 重启（默认按住 `F9` 5 秒）**
 
-- 触发：按住系统键 `atcrestart`（默认 `F9`）达到 `atcrestartdelay`（默认 5 秒）后开始重启；未满 5 秒松开则取消。DMI 菜单“重启 → 确认重启”也可触发，同样等待 5 秒后开始。**5 秒按住/等待期间 DMI 仍为正常页面，不显示重启提示信息；“ATC重启，进行维护”只在满 5 秒真正进入重启流程（`Restarting`）后才开始显示**，消息时间戳也从重启开始时刻起算。
+- 触发：按住系统键 `atcrestart`（默认 `F9`）达到 `atcrestartdelay`（默认 5 秒）后开始重启；未满 5 秒松开则取消。DMI 菜单“重启 → 确认重启”也可触发，同样等待 5 秒后开始。**ATC 旁路打开时同样可用系统键 `F9` 执行 ATC 重启**（见下方“ATC 旁路打开时的重启”）。**5 秒按住/等待期间 DMI 仍为正常页面（旁路打开时为旁路 EUM 页面），不显示重启提示信息；“ATC重启，进行维护”只在满 5 秒真正进入重启流程（`Restarting`）后才开始显示**，消息时间戳也从重启开始时刻起算。
 - 重启期间（`atcrestartduration`，默认 **40 秒**）：
   - 轨旁识别状态重置，MAP 侧 `AtsMode=Restarting`，轨旁强制按**非 CBTC 车**处理：不识别本车、不授予 CBTC 移动授权、不按 CBTC 方案点灯、不跳站、TDT 按非 CBTC 触发；
-  - ATC 在重启过程中施加**紧急制动**（牵引 0、换向 N、制动手柄最大 EB 档位）；**旁路（EUM）时不施加 ATC 制动、手动手柄原样透传**；车辆侧设置 `VehicleInterface.AtsOutputSuppressed = true`（屏蔽 ATC 输出）时不写入 `AtsHandles`。DMI 离开屏保进入重启专用页面；
+  - ATC 在重启过程中施加**紧急制动**（牵引 0、换向 N、制动手柄最大 EB 档位）；**若 ATC 旁路开关仍打开，则不施加 ATC 制动、手动手柄原样透传**；车辆侧设置 `VehicleInterface.AtsOutputSuppressed = true`（屏蔽 ATC 输出）时不写入 `AtsHandles`。DMI 离开屏保进入重启专用页面；
   - 下一站、终点站显示 `---`；车次号 `---`；目的地 `--`；不显示司机号按钮、文字及输入框；
   - 左下角日期时间固定显示占位符 `--/--/---- --:--:--`（日期和时间都不显示实际值）；
   - M 区（M1–M10）全部不显示；C1 保持显示惰行；C2-C3 不显示预选模式；C5 显示两端均未激活（帧 0）；C4 制动力减小图标仍按车辆反馈显示；
@@ -184,6 +184,9 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。`F9` / `F1
 - 重启完成：ATC 直接回到正常流程（**默认 CM CBTC**、未定位，不存在 CM IXL），轨旁 `AtsMode` 恢复 `Normal`，“ATC重启，进行维护”降为普通历史日志并停止闪烁：
   - **驾驶室仍激活（钥匙仍开）**：不再强制等待钥匙循环，立即继续执行 ATC 初始化测试与定位初始化，DMI 显示正常未定位页面（CM / CBTC，C2-C3 为 AM-CBTC）；库内记忆定位起始站会重新出现闪烁 `L` 并重走 96804/96805，正线需重新经过 2 个定位 FB 并完成头部识别。
   - **驾驶室未激活（钥匙关闭）**：DMI 显示普通未激活屏保，点按屏幕显示页面 `caboffwakeseconds`（默认 10 秒，配置 `[display] caboffwakeseconds`）后自动回屏保；之后打开钥匙（重新激活驾驶室）即直接进入正常初始化，同样从默认 CM CBTC、未定位开始。
+  - **ATC 旁路仍打开**：不进入正常流程，回到 ATC 旁路（EUM）页面，继续不干预/手动手柄透传；轨旁 `AtsMode` 从 `Restarting` 回到 `Bypass`。之后按 `F10` 关闭旁路，再按旁路恢复流程重置并重新定位/ATC 初始化。
+
+**ATC 旁路打开时的重启**：旁路打开时仍可按住系统键 `F9`（满 `atcrestartdelay` 默认 5 秒）发起 ATC 重启；等待期间保持 ATC 旁路（EUM）页面，不显示重启提示；进入 `Restarting` 后显示与普通重启相同的重启专用页（M 区隐藏、C1 惰行、C5 帧 0、左下角 `--/--/---- --:--:--`、“ATC重启，进行维护”高优先级闪烁），但**因 ATC 旁路仍打开，ATC 输出继续为手动手柄透传、不施加紧急制动**；轨旁 `AtsMode` 为 `Restarting`。40 秒完成回到 ATC 旁路 EUM 页面，轨旁 `AtsMode=Bypass`；关闭旁路后才会重置并进入正常定位/ATC 初始化。旁路打开时提前松开或再次触发取消重启，会回到 ATC 旁路（不会回到普通模式）；重启期间 `F10` 仍被忽略，需等待重启完成后再关闭旁路。
 
 **ATC 旁路（默认 `F10` 切换）**
 
@@ -472,9 +475,12 @@ ATO保持制动: active=true, doorOpen=False, stoppedWaiting=True, driveMode=AM,
 超速紧急制动: speed=..., ebSpeed=..., level=..., driveMode=..., location=..., MA=...
 紧急制动缓解: speed=..., level=..., driveMode=..., location=...
 发车指示: state=Allowed, remaining=4.2s, doorOpenedAtStation=True, arrived=True, virtualStopped=False, requiresDoorOpen=True, hold=False, atbTransient=False
-ATC重启: 请求 source=系统键（按下保持）, delay=5.0s, duration=40.0s
-ATC重启: 开始 duration=40.0s, 轨旁识别重置为Non-CBTC, 施加紧急制动(输出屏蔽=False)
+ATC重启: 请求 source=系统键（按下保持）, delay=5.0s, duration=40.0s, bypass=False
+ATC重启: 开始 duration=40.0s, 轨旁识别重置为Non-CBTC, bypass=False, 施加紧急制动(输出屏蔽=False)
 ATC重启: 完成（驾驶室仍激活，直接进入正常流程并重新做 ATC 初始化/定位初始化）
+ATC重启: 完成（ATC旁路仍打开，保持旁路EUM，关闭旁路后重新初始化）
+ATC重启: 请求 source=系统键（按下保持），ATC旁路保持打开, delay=5.0s, duration=40.0s, bypass=True
+ATC重启: 开始 duration=40.0s, 轨旁识别重置为Non-CBTC, bypass=True, ATC旁路保持打开（手动手柄透传，不施加ATC制动）
 ATC旁路: ON driveMode=EUM, ATC输出已停止, 轨旁识别重置为Non-CBTC
 ATC旁路: OFF，定位/识别/ATC初始化已重置
 SoundManager: 场景重载后重新初始化
