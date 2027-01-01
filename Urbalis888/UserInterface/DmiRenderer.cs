@@ -638,8 +638,6 @@ namespace Urbalis888.Display
 
             DrawButtons(dc);
 
-            DrawMemoryLocalizationIcon(dc);
-
             if (!RightDialogOpen)
             {
                 // DEP 小窗：只有站内停准、通信正常、门关闭且有发车倒计时时显示
@@ -743,8 +741,9 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.EbState == 0)
                         DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
-                    if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
-                        || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
+                    if (!TryDrawMemoryLocalizationIcon(dc)
+                        && (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
+                            || UrbalisState.SpecialState == SpecialStateKind.RmLocalised))
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                             (int)UrbalisState.SpecialState);
                 }
@@ -762,8 +761,9 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M6.png", DmiLayout.RightColumn3Center - 69f, 266, 64, 64,
                             (int)UrbalisState.DepartureIndication);
                     DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, UrbalisState.EbState);
-                    DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
-                        (int)UrbalisState.SpecialState);
+                    if (!TryDrawMemoryLocalizationIcon(dc))
+                        DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
+                            (int)UrbalisState.SpecialState);
                 }
                 else if (UrbalisState.Localised
                          && UrbalisState.DeviceCapability != DeviceCapability.None)
@@ -779,8 +779,9 @@ namespace Urbalis888.Display
                     DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, (int)UrbalisState.DoorRelease);
                     if (UrbalisState.EbState == 0)
                         DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
-                    if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
-                        || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
+                    if (!TryDrawMemoryLocalizationIcon(dc)
+                        && (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
+                            || UrbalisState.SpecialState == SpecialStateKind.RmLocalised))
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                             (int)UrbalisState.SpecialState);
                 }
@@ -793,8 +794,9 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
                     if (UrbalisState.EbState == 0)
                         DrawFrame(dc, "M8.png", DmiLayout.RightColumn3Center - 70f, 333, 64, 64, 0);
-                    if (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
-                        || UrbalisState.SpecialState == SpecialStateKind.RmLocalised)
+                    if (!TryDrawMemoryLocalizationIcon(dc)
+                        && (UrbalisState.SpecialState == SpecialStateKind.RmUnlocalised
+                            || UrbalisState.SpecialState == SpecialStateKind.RmLocalised))
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                             (int)UrbalisState.SpecialState);
                 }
@@ -837,12 +839,12 @@ namespace Urbalis888.Display
         }
 
         /// <summary>
-        /// 记忆定位 L 图标（左侧表盘外缘，自绘，无需额外素材）：
-        /// Pending 闪烁、Confirmed 常亮、Failed 叠加红色 X。
-        /// 仅在正常页面且 MemoryLocalizationVisible 时绘制；显示目标速度/距离条时
-        /// 左侧区域被目标信息占用，改画到目标条与表盘之间的空隙，避免遮挡。
+        /// 记忆定位图标直接复用 DMI 既有素材 M10_RM.png（不新增图片，沿用 M10 定位图标位置）：
+        /// 帧 1 为白色 L（确认前闪烁 / 确认成功常亮），帧 0 为打叉 L（确认失败）。
+        /// 返回 true 表示本次已按记忆定位状态处理（包括闪烁熄灭半周期不绘制），
+        /// 调用方不再按 SpecialState 绘制 M10；返回 false 时仍按既有 M10 逻辑绘制。
         /// </summary>
-        private void DrawMemoryLocalizationIcon(ID2D1DeviceContext dc)
+        private bool TryDrawMemoryLocalizationIcon(ID2D1DeviceContext dc)
         {
             var state = UrbalisState.MemoryLocalization;
             if (!UrbalisState.MemoryLocalizationVisible
@@ -853,40 +855,26 @@ namespace Urbalis888.Display
                 || BottomOverlayOpen
                 || Urbalis888Ats.IsCabScreenStandby())
             {
-                return;
+                return false;
             }
 
-            // 等待确认：L 以 1 秒周期闪烁（亮 500ms / 灭 500ms）
-            if (state == MemoryLocalizationState.Pending && Urbalis888Ats.time % 1000 >= 500) return;
-
-            var lColor = state == MemoryLocalizationState.Failed ? GreyText : MemoryIconL;
-            if (!UrbalisState.ShowTargetInfo)
+            int frame;
+            if (state == MemoryLocalizationState.Failed)
             {
-                // 常规位置：左侧表盘外缘 x=26..94, y=74..138，不遮挡表盘刻度/顶部站名/日志框
-                Fill(dc, 26, 74, 68, 64, MemoryIconPanel);
-                Stroke(dc, 26, 74, 68, 64, MemoryIconBorder, 2f);
-                DrawLine(dc, new System.Numerics.Vector2(47, 88), new System.Numerics.Vector2(47, 124), lColor, 9f);
-                DrawLine(dc, new System.Numerics.Vector2(47, 124), new System.Numerics.Vector2(73, 124), lColor, 9f);
-                if (state == MemoryLocalizationState.Failed)
-                {
-                    DrawLine(dc, new System.Numerics.Vector2(35, 82), new System.Numerics.Vector2(85, 132), MemoryIconFailed, 7f);
-                    DrawLine(dc, new System.Numerics.Vector2(85, 82), new System.Numerics.Vector2(35, 132), MemoryIconFailed, 7f);
-                }
-                DrawTextCentered(dc, "记忆定位", 60, 150, 13, GreyText);
+                frame = 0; // M10_RM 帧 0：既有打叉 L（灰 L + 灰叉）
+            }
+            else if (state == MemoryLocalizationState.Pending
+                     && Urbalis888Ats.time % 1000 >= 500)
+            {
+                return true; // 确认前 L 闪烁：亮 500ms / 灭 500ms，熄灭半周期不绘制
             }
             else
             {
-                // 显示目标速度/距离条时：左侧被占用，改画到目标条(x<=70)与表盘(x>=119)之间的空隙
-                Fill(dc, 82, 180, 34, 56, MemoryIconPanel);
-                Stroke(dc, 82, 180, 34, 56, MemoryIconBorder, 1.5f);
-                DrawLine(dc, new System.Numerics.Vector2(95, 188), new System.Numerics.Vector2(95, 220), lColor, 6f);
-                DrawLine(dc, new System.Numerics.Vector2(95, 220), new System.Numerics.Vector2(108, 220), lColor, 6f);
-                if (state == MemoryLocalizationState.Failed)
-                {
-                    DrawLine(dc, new System.Numerics.Vector2(87, 186), new System.Numerics.Vector2(111, 226), MemoryIconFailed, 5f);
-                    DrawLine(dc, new System.Numerics.Vector2(111, 186), new System.Numerics.Vector2(87, 226), MemoryIconFailed, 5f);
-                }
+                frame = 1; // M10_RM 帧 1：既有 L（确认前亮半周期 / 确认成功常亮）
             }
+
+            DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64, frame);
+            return true;
         }
 
         private void DrawTextLayer(ID2D1DeviceContext dc, VehicleState state)
@@ -1248,11 +1236,6 @@ namespace Urbalis888.Display
         private static readonly Color4 Yellow = new Color4(223f / 255f, 223f / 255f, 0f, 1f);    // #DFDF00
         private static readonly Color4 Green = new Color4(0f, 234f / 255f, 0f, 1f);              // Table 19 NTC green
         private static readonly Color4 Blue = new Color4(0f, 0f, 1f, 1f);
-        // 记忆定位 L 图标：浅白 L、红色失败 X、灰蓝边框与半透明底板
-        private static readonly Color4 MemoryIconL = new Color4(242f / 255f, 246f / 255f, 1f, 1f);
-        private static readonly Color4 MemoryIconFailed = new Color4(1f, 78f / 255f, 62f / 255f, 1f);
-        private static readonly Color4 MemoryIconBorder = new Color4(140f / 255f, 158f / 255f, 186f / 255f, 1f);
-        private static readonly Color4 MemoryIconPanel = new Color4(0f, 0f, 0f, 0.35f);
         // 禁用按钮沿用原版 DMI.png 的中性深灰，不使用蓝色 PASP 色
         private static readonly Color4 DisabledArrowFace = new Color4(35f / 255f, 35f / 255f, 35f / 255f, 1f);
         private static readonly Color4 DisabledArrowLight = new Color4(67f / 255f, 67f / 255f, 67f / 255f, 1f);
