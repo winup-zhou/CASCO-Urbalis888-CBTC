@@ -936,13 +936,15 @@ static bool manualEbLatched;
                         UrbalisState.DepartureIndication = automaticDoorCloseMode
                             ? DepartureIndicationState.None
                             : DepartureIndicationState.CloseRequest;
-                    } else if (departureAllowedByTime
-                               && !doorOpen && !UrbalisState.PlatformDoorOpen
-                               && StationManager.Arrived
-                               && StationManager.DoorOpenedAtStation
-                               && StationManager.NextStation.RequiresDoorOpen
-                               && !holdIndication
-                               && !atbTransientPending) {
+                    } else if (CanShowDepartureAllowed(
+                                   StationManager.NextStation.Virtual,
+                                   StationManager.VirtualStoppedAtStation,
+                                   StationManager.Arrived,
+                                   StationManager.DoorOpenedAtStation,
+                                   StationManager.NextStation.RequiresDoorOpen,
+                                   doorOpen, UrbalisState.PlatformDoorOpen,
+                                   holdIndication, atbTransientPending,
+                                   departureAllowedByTime)) {
                         UrbalisState.DepartureIndication = DepartureIndicationState.Allowed;
                     } else if (holdIndication) {
                         UrbalisState.DepartureIndication = DepartureIndicationState.Waiting;
@@ -968,6 +970,7 @@ static bool manualEbLatched;
                     + $"remaining={departureRemainingSeconds:F1}s, "
                     + $"doorOpenedAtStation={StationManager.DoorOpenedAtStation}, "
                     + $"arrived={StationManager.Arrived}, "
+                    + $"virtualStopped={StationManager.VirtualStoppedAtStation}, "
                     + $"requiresDoorOpen={StationManager.NextStation.RequiresDoorOpen}, "
                     + $"hold={holdIndication}, atbTransient={atbTransientPending}");
             }
@@ -2273,6 +2276,25 @@ static bool manualEbLatched;
                 && location > waysideStopPosition + Config.StationEndDistance)
                 return false;
             return true;
+        }
+
+        /// <summary>
+        /// M6“允许发车”显示条件（调用方已确认当前处于 CBTC 且列车停在停车点）：
+        /// - 普通/实体车站：到站且在本站实际开过至少一次门、车门/站台门关闭、本站要求开门；
+        /// - 虚拟车站：无车门/PSD，在停车点停稳（VirtualStoppedAtStation）即可；
+        /// - 两者均要求已到计划发车时间（含 departureallowleadseconds 提前量）、未扣车、
+        ///   非 ATB 换端瞬态。
+        /// </summary>
+        private static bool CanShowDepartureAllowed(
+            bool virtualStation, bool virtualStopped, bool arrived, bool doorOpenedAtStation,
+            bool requiresDoorOpen, bool doorOpen, bool platformDoorOpen,
+            bool holdIndication, bool atbTransientPending, bool departureAllowedByTime)
+        {
+            if (!departureAllowedByTime || doorOpen || platformDoorOpen
+                || holdIndication || atbTransientPending)
+                return false;
+            if (virtualStation) return virtualStopped;
+            return arrived && doorOpenedAtStation && requiresDoorOpen;
         }
 
         /// <summary>

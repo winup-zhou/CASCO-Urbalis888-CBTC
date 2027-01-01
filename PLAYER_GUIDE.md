@@ -266,14 +266,14 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 
 - TDT 由线路 `Structures.csv` 加载 TDT 结构模型（如 `TDT,Structures\TDT.x`）；配套 `TDT.x` / `TDT.png` 见 [Samples/Signals/README.md](Samples/Signals/README.md)。所有站台共用同一结构模型和动态贴图。
 - 点亮：非 CBTC 和虚拟站台在车头、车尾完全压入站台所在闭塞后点亮；CBTC 实体站台在车门打开后点亮，保持到列车越过出站信号机。
-- 虚拟站台 DMI：TDT 点亮后仍保持当前站显示与空发车时间；**在停车点停稳后**才更新下一站与发车时间，并显示 DEP 离站倒计时（扣车期间先显示等待，进路开放后开始倒计时）；起步离开停车点后顶部发车时间与 DEP 隐藏。虚拟站不显示“允许发车”M6，扣车等待等发车指示按正常逻辑显示。
+- 虚拟站台 DMI：TDT 点亮后仍保持当前站显示与空发车时间；**在停车点停稳后**才更新下一站与发车时间，并显示 DEP 离站倒计时（扣车期间先显示等待，进路开放后开始倒计时）；起步离开停车点后顶部发车时间与 DEP 隐藏。虚拟站停稳后同样显示 M6：扣车期间显示等待（Waiting）；扣车结束且到计划发车时间（或 `departureallowleadseconds` 提前量内）显示“允许发车”（不需要开关门），起步后消失。
 - 扣车期间显示红色 `H`，解除后按当前时间重算。
 - 发车前绿色 3 位倒计时（空位补 0，如 `060`）；到点首秒绿色 `000`，满一秒起红色正计时（最大 `999`）；越过出站信号机后熄灭。测试线路出站信号机位于 TDT 后 25m。
 - DMI 的 DEP 倒计时在超过发车时间后保持 `0`，不会正计时（与 TDT 不同）。
 
 ### 4.3 发车与起步
 
-- 在 CBTC 下，列车停稳、已到站且**在该站要求开门并实际开过至少一次门**（停准在车门允许范围内）、车门和站台门关闭、未扣车且 ATB 换端瞬态结束后，到计划发车时间显示 M6“允许发车”并播放发车音。只停站不开门不会显示；跳停站、虚拟站和 `doorSide = 0` 的车站不显示允许发车。
+- 在 CBTC 下，实体站需停稳、已到站且**在该站要求开门并实际开过至少一次门**（停准在车门允许范围内）、车门和站台门关闭、未扣车且 ATB 换端瞬态结束后，到计划发车时间显示 M6“允许发车”并播放发车音；只停站不开门不会显示。**虚拟站**没有车门/站台门，在停车点停稳（`VirtualStoppedAtStation`）且扣车结束、到计划发车时间后同样显示“允许发车”。跳停站和非虚拟且 `doorSide = 0` 的车站不显示允许发车。
 - 要求开门站停准后若尚未开门，ATO 不可接通（日志提示“要求开门站尚未开门”）；需先开门、关门后再按 ATO 启动。
 - `[operation] departureallowleadseconds`（默认 `5`，范围 `0..300`）：发车倒计时剩余不超过 N 秒时即提前显示 M6“允许发车”并播放发车音；设为 `0` 时仅在到点后显示。它只影响 M6 提前量和发车音，**DEP 倒计时仍走到 0，TDT 行为不变**。
 
@@ -296,7 +296,7 @@ departureallowleadseconds = 5
 - `routeOpenTime`：进路开放时间（也是扣车结束时间）；`departureTime`：计划发车时间；`closeRequestTime`：请求关门时间（未配置时按 `departureTime` 兜底，两者都未配置时不显示请求关门）。
 - 时间格式为 `HH:mm:ss`，允许跨 0 点（如 `routeOpenTime=23:58:00`、`departureTime=00:05:00`）。MAP 插件只校验和记录 JSON 中的时间，非法时按规则兜底，不读取 BVE `Stations.csv` 作为回退。
 - DMI 日期来自 JSON 的 `date` 字段（不读本地系统时间），随 BVE 时刻跨 0 点递增；未配置或非法时显示 `--/--/----`。
-- 未配置 `departureTime` 时不显示允许发车指示；`departureallowleadseconds` 只在已配置 `departureTime` 时生效，且仍需满足“要求开门站已开过门”等条件。
+- 未配置 `departureTime` 时不显示允许发车指示；`departureallowleadseconds` 只在已配置 `departureTime` 时生效。实体站仍需满足“要求开门站已开过门”等条件；虚拟站只需在停车点停稳且未扣车。
 - 车站的 `nextStationId = -1` 表示没有下一站信息，DMI“下一站”显示 `---`；省略该字段时仍自动
   指向排序后的下一站，`0` 也按无下一站处理。
 - “下一站”只向前更新：停稳/到站后切换到下一停靠站；出站瞬间即使轨旁仍短暂上报旧站或
@@ -375,7 +375,7 @@ powernotchtranslation =
 
 ### 6.2 常用配置项
 
-- `[operation] departureallowleadseconds = 5`（范围 `0..300`）：在要求开门的车站已开过至少一次门、车门关闭等条件满足后，发车倒计时剩余不超过 N 秒时提前显示 M6“允许发车”并发出发车音；`0` 仅到点显示。DEP 倒计时和 TDT 不变，详见[发车与起步](#43-发车与起步)。
+- `[operation] departureallowleadseconds = 5`（范围 `0..300`）：在要求开门的实体站已开过至少一次门、车门关闭，或虚拟站已在停车点停稳且未扣车后，发车倒计时剩余不超过 N 秒时提前显示 M6“允许发车”并发出发车音；`0` 仅到点显示。DEP 倒计时和 TDT 不变，详见[发车与起步](#43-发车与起步)。
 - `[safety] trainlength`：列车长度 [m]，只由该键决定（不读取 BVE 车辆长度）；按实际编组填写，`<= 0` 时按 160m 兜底。
 - `[operation] acceleration`、`maxservicedeceleration`、`recommenddeceleration` 等：按车辆实际牵引/制动能力调整；扩展档位键见第 5 节。
 - `[display] dialspeedmax`：速度表量程可选 `100`、`120`、`140`、`160`、`180`，其他值归一到最近值；`[safety] targetspeedshowdistance` 控制目标速度/距离条最大显示距离（默认 1000m，仅 CM 显示）。
@@ -430,7 +430,7 @@ ATO制动档位: 常规=8, 压力率=41项(BVE车辆), 配置扩展=31, 实际�
 ATO牵引档位: 手动=5, 车辆牵引曲线=31, 配置扩展=31, 实际使用=31, 模式=扩展, ATO牵引档位范围=6..31, 手动映射=[]
 ATO档位变化: speed=..., rec=..., target=..., accel=..., desired=..., output=...
 ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, speed=...
-发车指示: state=Allowed, remaining=4.2s, doorOpenedAtStation=True, arrived=True, requiresDoorOpen=True, hold=False, atbTransient=False
+发车指示: state=Allowed, remaining=4.2s, doorOpenedAtStation=True, arrived=True, virtualStopped=False, requiresDoorOpen=True, hold=False, atbTransient=False
 ```
 
 - `ATO制动档位` / `ATO牵引档位` 在首次进入相应控制时输出一次，用于确认车辆压力表/功率曲线数量与扩展配置匹配；
@@ -446,7 +446,7 @@ ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, 
 
 **无法进入通信 BM**：检查设备能力是否为 `2`、无线可用、已定位并识别、处于 CBTC 区域、是否按 RM 且未预选 BM、是否被信号机升级保护阻止。
 
-**没有显示“允许发车”**：检查 CBTC 等级、停准且已到站、本站要求开门（`doorSide` 非 0、非跳停/虚拟站）并已实际开过至少一次门、车门/站台门关闭、未扣车、ATB 瞬态结束、已配置 `departureTime`；确认 `departureallowleadseconds` 的值。
+**没有显示“允许发车”**：检查 CBTC 等级、停稳在停车点、未扣车、ATB 瞬态结束、已配置 `departureTime`，并确认 `departureallowleadseconds` 的值。实体站还需本站要求开门（`doorSide` 非 0、非跳停/虚拟站）、已到站并实际开过至少一次门、车门/站台门关闭；虚拟站需已在停车点停稳（`virtualStopped=True`），无需开门。
 
 **TDT 不显示**：确认线路已加载 `TDT` 结构模型且 MAP 插件已正常加载；TDT 不是文字标签，需要在地图中实际放置 `TDT` 结构。
 
