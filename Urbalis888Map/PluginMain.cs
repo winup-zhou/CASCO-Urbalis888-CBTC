@@ -1473,10 +1473,16 @@ namespace Urbalis888.Map
                     PsdOpen = psdTargetOpen;
                     psdActionTime = -1;
                     psdMoving = false;
+                    MapLog.Write($"PSD: 动作完成 {(PsdOpen ? "完全打开" : "完全关闭")}, station={station.Id}");
                 }
                 else
                 {
                     // 已开始动作但尚未到位：站台门仍按“未完全关闭”处理。
+                    if (!psdMoving)
+                    {
+                        MapLog.Write($"PSD: 动作中（未完全关闭）, target={(psdTargetOpen ? "打开" : "关闭")}, "
+                                     + $"station={station.Id}");
+                    }
                     PsdOpen = true;
                     psdMoving = true;
                 }
@@ -1491,6 +1497,8 @@ namespace Urbalis888.Map
             var delay = Math.Max(0, baseDelay + jitter);
             var duration = Math.Max(0,
                 targetOpen ? station.PsdOpenDuration : station.PsdCloseDuration);
+            MapLog.Write($"PSD: 计划{(targetOpen ? "打开" : "关闭")} delay={delay:F0}ms, "
+                         + $"duration={duration:F0}ms, station={station.Id}");
             psdTargetOpen = targetOpen;
             psdActionTime = now;
             psdActionDelay = delay;

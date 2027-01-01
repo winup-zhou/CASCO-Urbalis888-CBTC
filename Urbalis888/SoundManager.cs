@@ -62,8 +62,18 @@ namespace Urbalis888
 
         public static void Initialize()
         {
-            if (initialized || disposed) return;
+            // BVE 在不重启进程的情况下重新加载场景时，会销毁并重新创建插件实例
+            // （触发 DisposePlugin），但静态字段仍然保留。因此 Initialize 必须能在
+            // 上一次 Dispose 之后重新启用，否则重载后所有 DMI 提示音都会被 disposed
+            // 短路而静音。首次初始化与重载都走同一路径。
+            var reinitializing = disposed || initialized;
+            disposed = false;
             initialized = true;
+            ResetScenarioState();
+            if (reinitializing)
+            {
+                PluginLog.Write("SoundManager: 场景重载后重新初始化");
+            }
         }
 
         public static void ResetScenarioState()
@@ -402,7 +412,9 @@ namespace Urbalis888
         {
             if (disposed) return;
             disposed = true;
-            ReleaseSounds();
+            initialized = false;
+            ResetScenarioState();
+            factory = null;
         }
 
         private static double ReadWavDurationMs(string path)

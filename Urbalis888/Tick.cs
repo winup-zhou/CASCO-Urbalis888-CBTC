@@ -984,22 +984,6 @@ static bool manualEbLatched;
                     + $"requiresDoorOpen={StationManager.NextStation.RequiresDoorOpen}, "
                     + $"hold={holdIndication}, atbTransient={atbTransientPending}");
             }
-            if (signalMode >= OperationLevel.CBTC && state.Speed == 0) {
-                if (doorOpen) {
-                    if (TimeOfDay.ElapsedMs(doorOpenTime, time) >= 1000) {
-                        UrbalisState.EbState = 2;
-                    } else {
-                        UrbalisState.EbState = 4;
-                    }
-                } else {
-                    if (TimeOfDay.ElapsedMs(doorCloseTime, time) >= 1000) {
-                        UrbalisState.EbState = 4;
-                    } else {
-                        UrbalisState.EbState = 2;
-                    }
-                }
-            }
-
             // ATO
             ATO.UpdateAccel(state.Speed, recommendSpeed);
             if (!VehicleInterface.KeySwitchOn && !UrbalisState.AtbActive)
@@ -1578,8 +1562,6 @@ static bool manualEbLatched;
                         PluginLog.Write(atbMessage);
                     }
 
-                    if (signalMode == OperationLevel.IXL && doorOpen && localised)
-                        UrbalisState.EbState = deviceCapability != DeviceCapability.Full ? 4 : 2;
                 }
             }
 
@@ -1950,35 +1932,16 @@ static bool manualEbLatched;
                 if (state.Speed < 0.5 && handles.BrakeNotch < 1) handles.BrakeNotch = 1;
             }
 
-            // M8 紧急信息图标优先级（从上到下）：EB > 打滑 > PSD 未关闭 > PSD 状态未知 > 其它
-            if (ebState != EbState.None || driverEmergencyBrake || vehicleEmergencyBrakeRequest
-                || otherPluginEmergencyBrake)
-            {
-                UrbalisState.EbState = 0;
-            }
-            else if (wheelslip)
-            {
-                UrbalisState.EbState = 1;
-            }
-            else if (wheelSlipModerate)
-            {
-                UrbalisState.EbState = stateTime % 1000 < 500 ? 1 : 4;
-            }
-            else if (localised && deviceCapability != DeviceCapability.None
-                     && UrbalisState.PlatformDoorOpen)
-            {
-                UrbalisState.EbState = 2;
-            }
-            else if (UrbalisState.IdentityAvailable
-                     && signalMode == OperationLevel.CBTC
-                     && mapPlugin?.PsdStatusUnknown == true)
-            {
-                UrbalisState.EbState = 3;
-            }
-            else
-            {
-                UrbalisState.EbState = 4;
-            }
+            // M8 紧急信息图标优先级（从上到下）：EB > 打滑 > PSD 未关闭 > PSD 状态未知 > 其它。
+            // PSD 未关闭（帧 2）严格由 PlatformDoorOpen（轨旁 PsdOpen，保持到 PSD 完全关闭）
+            // 决定，不使用车门状态或关门后固定延时，确保 PSD 完全关好前图标不会消失。
+            UrbalisState.EbState = ResolveEbState(
+                stateTime,
+                ebState != EbState.None || driverEmergencyBrake || vehicleEmergencyBrakeRequest
+                    || otherPluginEmergencyBrake,
+                wheelslip, wheelSlipModerate, localised, deviceCapability != DeviceCapability.None,
+                UrbalisState.PlatformDoorOpen, UrbalisState.IdentityAvailable, signalMode,
+                mapPlugin?.PsdStatusUnknown == true);
 
             // DMI 提示音（EB / 警告 / BM 提示 / 目标 / 消息 / 发车）
             SoundManager.Update(driverEmergencyBrake || vehicleEmergencyBrakeRequest,
@@ -2719,6 +2682,24 @@ static bool manualEbLatched;
             {
                 UrbalisState.EbLevel = EbLevelState.None;
             }
+        }
+
+        /// <summary>
+        /// M8 紧急信息图标优先级（从上到下）：EB > 打滑 > PSD 未关闭 > PSD 状态未知 > 其它。
+        /// 帧 2（PSD 未关闭/未锁闭）只由 <paramref name="platformDoorOpen"/> 决定，
+        /// 该值来自轨旁 PsdOpen 且在站台门完全关闭前一直为真；不使用车门状态或固定延时。
+        /// </summary>
+        internal static int ResolveEbState(int stateTime, bool ebActive, bool wheelslip,
+            bool wheelSlipModerate, bool localised, bool deviceCapabilityAvailable,
+            bool platformDoorOpen, bool identityAvailable, OperationLevel signalMode,
+            bool psdStatusUnknown)
+        {
+            if (ebActive) return 0;
+            if (wheelslip) return 1;
+            if (wheelSlipModerate) return stateTime % 1000 < 500 ? 1 : 4;
+            if (localised && deviceCapabilityAvailable && platformDoorOpen) return 2;
+            if (identityAvailable && signalMode == OperationLevel.CBTC && psdStatusUnknown) return 3;
+            return 4;
         }
 
         /// <summary>
