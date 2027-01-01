@@ -473,8 +473,8 @@ ATO保持制动: active=true, doorOpen=False, stoppedWaiting=True, driveMode=AM,
 紧急制动缓解: speed=..., level=..., driveMode=..., location=...
 发车指示: state=Allowed, remaining=4.2s, doorOpenedAtStation=True, arrived=True, virtualStopped=False, requiresDoorOpen=True, hold=False, atbTransient=False
 ATC重启: 请求 source=系统键（按下保持）, delay=5.0s, duration=40.0s
-ATC重启: 开始 duration=40.0s, 轨旁识别重置为Non-CBTC, ATC输出已停止
-ATC重启: 完成（DMI自动恢复屏保，需重新激活/定位/ATC初始化）
+ATC重启: 开始 duration=40.0s, 轨旁识别重置为Non-CBTC, 施加紧急制动(输出屏蔽=False)
+ATC重启: 完成（驾驶室仍激活，直接进入正常流程并重新做 ATC 初始化/定位初始化）
 ATC旁路: ON driveMode=EUM, ATC输出已停止, 轨旁识别重置为Non-CBTC
 ATC旁路: OFF，定位/识别/ATC初始化已重置
 SoundManager: 场景重载后重新初始化
