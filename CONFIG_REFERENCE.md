@@ -169,7 +169,7 @@ openETCS/ETCS 的固定速度裕量模型。在本插件里，这 8 个键**只�
 | `targetspeedshowdistance` | `1000` | 目标速度/距离条的最大显示距离 [m] |
 | `trainlength` | `160` | 玩家列车长度 [m]；不读取 BVE 车辆长度；`<=0` 时按 160m 兜底 |
 | `doorenablewindow` | `1` | 停准判定窗口 [m]：门使能、PSD 与停准状态使用 |
-| `rmbuttondistance` | `200` | 距授权终点小于该值且速度低于 `rmspeed` 时才允许点亮 RM 按钮 [m] |
+| `rmbuttondistance` | `200` | BM/CBTC 下距授权终点小于该值且速度低于 `rmspeed` 时点亮 RM 按钮 [m]；IXL 自动为 RM，不需要按钮 |
 
 ### `[display]`
 

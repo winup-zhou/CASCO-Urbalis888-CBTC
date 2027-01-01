@@ -849,7 +849,6 @@ namespace Urbalis888.Display
             var state = UrbalisState.MemoryLocalization;
             if (!UrbalisState.MemoryLocalizationVisible
                 || state == MemoryLocalizationState.None
-                || UrbalisState.OffMode
                 || UrbalisState.AtbEndChange
                 || RightDialogOpen
                 || BottomOverlayOpen

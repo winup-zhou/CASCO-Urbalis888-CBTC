@@ -1145,7 +1145,9 @@ namespace Urbalis888
             if (deviceCapability == DeviceCapability.BaliseOnly && signalMode > OperationLevel.BM && !UrbalisState.RadioFailure) signalMode = OperationLevel.BM; // 没有无线电 → 只能点式（无线故障流程中保持 CBTC 直到 EB 停车后由司机转 RM）
             if (BMstatus && BMforced && signalMode > OperationLevel.BM) signalMode = OperationLevel.BM;           // 强制 BM 不自动升级
             if (signalMode > OperationLevel.IXL && driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;         // 有信号就至少 CM
-            // IXL 不再自动切入 RM；进入 RM 必须由司机手动按 RM 按钮。
+            // IXL 只能与 RM 组合（不存在 CM IXL）：级别落入 IXL 时驾驶模式必须是 RM；
+            // 从 CBTC/BM 进入 IXL/RM 仍由司机按 RM 按钮触发，进入 RM 后再升级则回到 CM。
+            if (signalMode == OperationLevel.IXL && driveMode != DrivingMode.RM) driveMode = DrivingMode.RM;
         }
 
         private static void ActivateAtb()

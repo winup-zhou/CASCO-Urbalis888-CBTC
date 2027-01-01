@@ -122,7 +122,7 @@ hmiquad = 320,180;1120,180;1120,780;320,780
 | 按键 | 作用 |
 | --- | --- |
 | `A1` + `B1`（`ato_mode=single` 时仅 `A1`） | 满足条件时接通 ATO / AM |
-| `A2` | RM 按钮；RM 指示灯亮起（速度低于 RM 限速且接近授权终点）时才可进入 RM |
+| `A2` | RM 按钮；BM/CBTC 下速度低于 RM 限速且接近授权终点时指示灯亮起，可进入 RM；IXL 自动为 RM |
 | `B2` | BM 选择；停稳后按，再在 DMI 上选择强制 BM / 非强制 BM |
 | `C1` | 循环切换车门模式 MM → AM → AA → MM |
 | `C2` | ATB 按钮；驾驶室退激活、ATB 有效时点亮，按下进入 ATB |
@@ -167,20 +167,20 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 
 - **AM**：ATO 自动驾驶；按车辆制动压力比例/牵引曲线选择档位，扩展档位见第 5 节。
 - **CM**：受控人工驾驶。
-- **RM**：限制人工驾驶；限速 `rmspeed`（默认 25 km/h），RM 按钮仅在速度低于 `rmspeed` 且距授权终点小于 `rmbuttondistance` 时点亮。
+- **RM**：限制人工驾驶；限速 `rmspeed`（默认 25 km/h）。BM/CBTC 下 RM 按钮仅在速度低于 `rmspeed` 且距授权终点小于 `rmbuttondistance` 时点亮；IXL 只能与 RM 组合，级别落入 IXL 时自动归一到 RM，不会出现 CM IXL。
 - **RMR**：换向手柄置后退位时进入，DMI 显示 RM + IXL；后退超过 `reversestepdistance`（默认 5 m）触发并锁存 EB，只能通过驾驶室退激活（关钥匙）复位；速度超过 `rmrspeed`（默认 5 km/h）立即触发 EB 并显示“紧急制动: 超速”。
 - **RMF**：向前限制人工驾驶；不显示 M4 停车图标。
 - RM（含 RMR）下 M10 定位图标始终显示；BM/CBTC 在已定位并完成识别后不显示定位图标（MA 短暂失效也不恢复，RM/IXL 除外）。
 
 ### 3.2 运营等级
 
-- **IXL**：联锁级，不具备完整 CBTC 授权，按 RM 方式监控。
+- **IXL**：联锁级，不具备完整 CBTC 授权，按 RM 方式监控；**IXL 只能与 RM 组合（不存在 CM IXL）**。上电默认是 CM CBTC；进入 IXL/RM 由司机按 RM 按钮触发（设备能力为无设备时也会归一到 RM/IXL）。
 - **BM**：点式后备模式，含通信 BM（使用主应答器授权）与点式 BM。
 - **CBTC**：连续式移动闭塞模式。
 
 ### 3.3 定位、识别与 CBTC 升级
 
-- 未定位时显示 IXL/RM；连续通过两个应答器完成定位。
+- 上电默认 **CM CBTC**（写死在车辆插件中的默认，轨旁 JSON 无需写 `initialLevel`）；未定位/未识别时仍保持 CM CBTC（不会自动降为 IXL；按 RM 后为 RM/IXL），EB 干预 3 km/h、推荐速度 0。连续通过两个应答器完成定位。
 - 定位且完成识别后，若设备具备完整通信能力且无线可用，可从 IXL 原地升级为通信 BM，无需等到下一组主/填充应答器。
 - 头部识别完成：已定位、无线可用、下一闭塞空闲，且车头距下一闭塞起始点小于 JSON 的 `minTrainLength`；小于该长度且在 CBTC 区域外的计轴区段不能用于头部识别。
 - 升级 CBTC：CBTC 移动授权有效、终点在当前位置前方、未被近处信号机升级保护阻止，已定位、头部识别完成、无线可用且处于 CBTC 区域；强制 BM 会阻止自动升级。
@@ -216,14 +216,16 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 
 ### 3.7 记忆定位、快速初始化与库内进路闭塞
 
-- **记忆定位**：库内列位在 JSON 中设为虚拟站台并启用 `memoryLocalization`。列车从该站开始时，
-  DMI 显示**闪烁的 `L`**，表示尚未确认；通过 96804 记忆定位确认信标后，`Optional = 1`
-  显示**固定 `L`**并建立记忆定位，`Optional = 0` 显示**打叉 `L`**并清除记忆定位。
-  `L` 图标直接复用 DMI 既有 `M10_RM.png` 定位图标素材（帧 1 为白 `L`，帧 0 为打叉 `L`），
-  显示在既有 M10 定位图标位置，不新增图片素材。
-- 确认成功后，若无线电正常，通过 96805 快速初始化信标会直接升级到 **CBTC**；无线电中断时
-  不升级。未确认成功、未读到快速初始化信标或无线电不正常时保持 **IXL**，直到在转换轨/正线
-  边界完成正常头部识别后再升级 CBTC。失败时也可用后续 2 个 FB（96803）重新定位后再正常识别。
+- **记忆定位**：库内列位在 JSON 中设为虚拟站台并启用 `memoryLocalization`。列车上电默认
+  **CM CBTC**（写死在车辆插件中的默认，轨旁 JSON 无需写 `vehicle.initialLevel`）；从该站开始时
+  DMI 显示**闪烁的 `L`**，表示尚未确认。此时尚未建立定位、MAP 无有效授权（EB 干预 3 km/h、
+  推荐 0），但 RM 按钮点亮：按 RM 进入 **RM/IXL** 人工驾驶至 96804/96805。
+- 通过 96804 后：`Optional = 1` 显示**固定 `L`**并建立记忆定位（仍为 RM/IXL，等待 96805）；
+  `Optional = 0` 显示**打叉 `L`**并清除记忆定位。`L` 图标直接复用 DMI 既有 `M10_RM.png`
+  定位图标素材（帧 1 为白 `L`，帧 0 为打叉 `L`），显示在既有 M10 定位图标位置，不新增图片素材。
+- 确认成功后，若无线电正常，通过 96805 快速初始化信标会直接建立 **CBTC** 并自动回到 **CM**；
+  无线电中断/未读到快速初始化信标时不升级，保持 **RM/IXL**，直到在转换轨/正线边界完成正常
+  头部识别后再升级 CBTC。失败时也可用后续 2 个 FB（96803）重新定位后再正常识别。
 - 快速初始化后的 CBTC 在正常识别完成前，轨旁按进路闭塞固定闭塞把授权限制到区段末端；车辆按
   CBTC 曲线监督并可人工 CM 驾驶，不套用普通“未识别 = EB 3 km/h”限制；车头接近转换轨/正线
   识别入口（约 `minTrainLength` 距离内）完成正常头部识别后授权延伸出区段。
@@ -384,7 +386,7 @@ powernotchtranslation =
 字段、示例和校验规则以 [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md) 为准。与驾驶直接相关的要点：
 
 - 不连续 CBTC 区域用 `territories` 配置（如 `[{ "start": 0, "end": 3000 }, { "start": 5000, "end": 9000 }]`），会覆盖 `territory`，相邻或重叠区段合并；车尾完全出清一个区域后失去定位，进入下一区域需重新定位并完成头部识别。
-- `vehicle.deviceCapability`：`0` 无设备、`1` 仅点式 BM、`2` 完整 CBTC；`vehicle.initialLevel` 可选 `0` IXL / `1` BM / `2` CBTC，省略为 `2`（CM-CBTC），只在场景开始应用一次，默认 CM-CBTC 不代表已完成定位、识别或通信；`vehicle.destination` / `trainNumber` 为目的地和车次号，`stations[].name` 为 DMI 站名来源。
+- `vehicle.deviceCapability`：`0` 无设备、`1` 仅点式 BM、`2` 完整 CBTC；上电默认硬编码为 **CM CBTC**，JSON 无需写 `vehicle.initialLevel`（仅调试时可显式覆盖 `0` IXL / `1` BM / `2` CBTC，省略即 `2`，只在场景开始应用一次；默认 CM CBTC 不代表已完成定位、识别或通信）；`vehicle.destination` / `trainNumber` 为目的地和车次号，`stations[].name` 为 DMI 站名来源。
 - `minTrainLength`：头部识别和 CBTC 升级使用的轨旁最小车长 [m]（未配置/非法兜底 160m）；`stationMotionEndpoint` 默认 5m；`signalLightingScheme` 可选 `Dark`/`LitApproachDark`/`Lit`/`LitSpecial`。
 - 车站字段：`pass`、`nextStationId`、`doorSide`、`routeOpenTime`、`departureTime`、`closeRequestTime`、`platformLength`、`autoTurnback`、`atbValidDistance`（默认 40m，0 沿用平台占用范围）、`passDisplayDistance`（默认 300m，可在顶层或站级设置）、`hasPlatformDoors`、PSD 延迟/时长参数、`virtual`。
 - 进路闭塞与记忆定位：顶层 `routeBlockZones`（`{start,end}` 数组，必须完全位于 CBTC 区域内，
@@ -446,7 +448,13 @@ ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, 
 转换轨前重新经过 2 个 FB（96803）定位并完成正常识别。
 
 **快速初始化不升级 CBTC**：检查 96804 是否成功、96805 是否读到、无线电是否覆盖当前位置、
-是否已定位；无线电中断时保持 IXL 属正常。确认失败或未升级时在转换轨完成正常识别后升级。
+是否已定位；此时按 RM 以 RM/IXL 人工驾驶、保持 IXL 到正常识别属正常。确认失败或未升级时在
+转换轨完成正常识别后升级 CBTC（自动由 RM 转 CM）。
+
+**上电显示 CM IXL 或无法按 RM**：`CM IXL` 是不存在的组合。上电默认应为 CM CBTC（写死默认，
+JSON 不需要写 `vehicle.initialLevel`）；若 JSON 显式写了 `initialLevel: 0` 会以 RM/IXL 开始。
+记忆定位确认前应显示 CM CBTC + `L` 闪烁，因无 MA 而 EB 干预 3 km/h，此时按 RM 进入 RM/IXL
+（若仍无法按 RM，检查驾驶室已激活、换向手柄在前进位、速度低于 `rmspeed`）。
 
 **库内不牵引/信号全红**：检查 `routeBlockZones` 是否完整落在 CBTC 区域内、前方固定闭塞是否
 被他列车占用、无线电是否正常；进路闭塞区信号始终点亮但会按闭塞占用显示红灯。

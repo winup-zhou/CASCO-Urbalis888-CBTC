@@ -79,7 +79,7 @@
 - 车门模式已不再由 JSON 设置，改由车辆插件的 ATS 键切换：
   `UrbalisConfig.ini` 的 `[keys] doormode`，循环 `MM` → `AM` → `AA`。
 - 车站 `stations[].name` 同时作为 DMI 下一站/终点站/目的地的站名显示来源。
-- `initialLevel`：可选，0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）；省略时默认 2（CM-CBTC）。默认 CM-CBTC 不代表已完成定位、头部识别或通信识别
+- `initialLevel`：**上电默认 CM CBTC 是车辆插件写死的默认，JSON 无需写该字段**；仅在调试时可显式覆盖 0 IXL / 1 BM / 2 CBTC（原 96813，只在场景开始应用一次）。注意显式 0 会以 RM/IXL 运行（不存在 CM IXL）；默认 CM CBTC 不代表已完成定位、头部识别或通信识别。
   - `destination`：目的地编号（原 96825）
   - `trainNumber`：车次号（原 96826）
 - `signalCancelIndex`：CBTC 信号机灭灯后的信号索引（原 INI `[signal] cancelindex`）
@@ -147,10 +147,11 @@ BM（无论是否有通信）和 IXL 下 ATO 不知道本站要跳停，仍按�
   - `passDisplayDistance`：本站跳停图标显示范围 [m]；未配置时使用顶层值
   - `hasPlatformDoors`：是否有站台门
   - `memoryLocalization`：可选，默认 `false`。仅对 `virtual = true` 的车站有效；为 `true` 时
-    该虚拟站作为记忆定位站（库内列位）：列车从该站出发时显示闪烁的 `L`，通过 96804 确认
-    成功后显示固定 `L` 并建立记忆定位，失败则显示打叉 `L` 并清除定位；确认成功且无线电正常
-    时通过 96805 可直接升级 CBTC，否则保持 IXL，直到转换轨完成正常识别。当前实现读取
-    排序后的第一站（库内起始站）是否启用记忆定位。
+    该虚拟站作为记忆定位站（库内列位）：列车上电默认 CM CBTC，从该站出发时显示闪烁的 `L`
+    （未定位、无 MA，按 RM 进入 RM/IXL 人工驾驶至信标）；通过 96804 确认成功后显示固定 `L`
+    并建立记忆定位，失败则显示打叉 `L` 并清除定位；确认成功且无线电正常时通过 96805 直接
+    建立 CBTC 并回到 CM，否则保持 RM/IXL，直到转换轨完成正常识别。当前实现读取排序后的
+    第一站（库内起始站）是否启用记忆定位。
   - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能、
     不输出 PSD 状态；可作为 ATB 目标停车点，也可作为记忆定位站/转换轨虚拟站台
     ATB 场景下将当前车站的 `nextStationId` 指向下一座 `virtual=true` 的虚拟车站；虚拟车站的

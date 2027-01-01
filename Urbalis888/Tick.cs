@@ -372,7 +372,7 @@ static bool manualEbLatched;
             double recommendSpeed_on_dmi = 0;
             if (mapPlugin != null)
             {
-                // 轨旁 MAP 可用后首次读取记忆定位站标志，启动会话（确认前强制保持 IXL）。
+                // 轨旁 MAP 可用后首次读取记忆定位站标志，启动会话（保持上电默认级别，仅置 Pending 并清除定位/显示 L）。
                 UpdateMemoryLocalizationSession();
                 if (mapPlugin.WaysideSpeedLimits != null)
                     trackLimit.SyncWayside(mapPlugin.WaysideSpeedLimits, stateTime);
@@ -411,12 +411,6 @@ static bool manualEbLatched;
                     }
                     else
                     {
-                        if (memoryLocalizationActive && initialLevel > OperationLevel.IXL)
-                        {
-                            // 记忆定位站即使配置了高于 IXL 的初始级别，确认/快速初始化前也只能保持 IXL。
-                            Log($"记忆定位: 轨旁初始级别 {(int)initialLevel}({initialLevel}) 不适用于记忆定位，保持 IXL");
-                            initialLevel = OperationLevel.IXL;
-                        }
                         signalMode = initialLevel;
                         driveMode = DrivingMode.CM;
                         FixIncompatibleModes();
@@ -539,6 +533,8 @@ static bool manualEbLatched;
                     recommendSpeed = -10;
                     targetDistance = -10;
                     targetSpeed = -10;
+                    // IXL 只能与 RM 组合（不存在 CM IXL）：级别一旦落入 IXL，驾驶模式归一到 RM。
+                    driveMode = DrivingMode.RM;
                     break;
                 case OperationLevel.BM:
                     // BM（点式）
@@ -2280,7 +2276,7 @@ static bool manualEbLatched;
 
         /// <summary>
         /// 轨旁 MAP 可用后首次读取 <c>StartMemoryLocalization</c>，启动记忆定位会话：
-        /// 置 Pending 并显示 L 图标；确认前清除定位并强制 IXL，避免初始级别直接升到 CBTC。
+        /// 置 Pending、清除定位并显示 L 图标；上电默认级别保持不变（默认 CM CBTC，不强制降为 IXL）。
         /// 会话启动判定每个场景只执行一次（mapPlugin 首次非空时）。
         /// </summary>
         private static void UpdateMemoryLocalizationSession()
@@ -2324,29 +2320,9 @@ static bool manualEbLatched;
             localised = false;
             BaliseCount = 0;
 
-            var previousLevel = signalMode;
-            if (signalMode > OperationLevel.IXL)
-            {
-                signalMode = OperationLevel.IXL;
-                FixIncompatibleModes();
-            }
-
             Log("记忆定位: 已进入记忆定位状态，等待确认信标");
             PluginLog.Write($"记忆定位: 进入(等待确认) 已进入记忆定位状态，等待确认信标 "
                 + $"(位置={location:F1}, 当前级别={signalMode})");
-
-            if (previousLevel > OperationLevel.IXL)
-            {
-                // 初始级别来自 JSON 时按初始级别记录；尚未下发时才按当前默认级别记录。
-                var configuredLevel = !waysideInitialLevelApplied && mapPlugin.WaysideInitialLevel >= 0
-                    ? (OperationLevel)mapPlugin.WaysideInitialLevel
-                    : previousLevel;
-                if (configuredLevel > OperationLevel.IXL)
-                {
-                    Log($"记忆定位: 初始级别 {(int)configuredLevel}({configuredLevel}) 不适用于记忆定位，已强制保持 IXL 等待确认");
-                    PluginLog.Write($"记忆定位: 初始级别={(int)configuredLevel}({configuredLevel}) -> 强制 IXL（确认前不得进入 CBTC/BM）");
-                }
-            }
         }
 
         /// <summary>

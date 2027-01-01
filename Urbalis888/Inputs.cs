@@ -107,6 +107,10 @@ namespace Urbalis888
                     Log("RM 按钮：降级到 IXL 并清除 BM 选择");
                     PluginLog.Write("RM 按钮：降级到 IXL 并清除 BM 选择");
                 }
+                else if (UrbalisState.Driving != DrivingMode.RM)
+                {
+                    Log("无法进入 RM: 需速度低于 RM 限速，且处于 IXL 或距移动授权终点小于 rmbuttondistance");
+                }
             }
             else if (key == Config.BmKey)
             {

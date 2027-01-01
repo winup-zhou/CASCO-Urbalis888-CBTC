@@ -298,13 +298,15 @@ namespace Urbalis888
         public static readonly Color4 DistanceGreen = new Color4(0f, 234f / 255f, 0f, 1f);
         // ── 派生判断 ────────────────────────────────────────────────────
         /// <summary>
-        /// RM 按钮点亮条件：速度低于 RM 限速，且剩余移动授权距离小于可配置的
-        /// <see cref="Config.RMButtonDistance"/>；只要授权剩余距离大于该值就不能降级 RM。
+        /// RM 按钮点亮条件：速度低于 RM 限速，且当前处于 IXL（无 CBTC/BM 授权终点），
+        /// 或剩余移动授权距离小于可配置的 <see cref="Config.RMButtonDistance"/>。
+        /// BM/CBTC 下只要授权剩余距离大于该值就不能降级 RM；IXL 下可直接按 RM 进入限制人工驾驶。
         /// </summary>
         public static bool RMButtonLit =>
             Driving != DrivingMode.RM
             && !OffMode
-            && SpeedKmh < Config.RMSpeed && DistanceToAuthorityEnd < Config.RMButtonDistance;
+            && SpeedKmh < Config.RMSpeed
+            && (Level == OperationLevel.IXL || DistanceToAuthorityEnd < Config.RMButtonDistance);
 
         /// <summary>与 ZC/WCU 的通信正常（设备具备无线能力、无线可用且无通信故障）。</summary>
         public static bool CommunicationHealthy =>
