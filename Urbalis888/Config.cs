@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Windows.Forms;
 
 using BveEx.PluginHost.Input;
 using Urbalis888.Display;
@@ -67,6 +68,10 @@ namespace Urbalis888 {
         public static double BMSelectTimeout = 10;
         /// <summary>ATC 初始化测试从“进行中”到“成功”的最短等待秒数。</summary>
         public static double AtcInitSeconds = 5;
+        /// <summary>按下 ATC 重启系统键后等待多少秒开始重启（默认 5 秒）。</summary>
+        public static double AtcRestartDelaySeconds = 5;
+        /// <summary>ATC 重启离线持续时间（秒，默认 40 秒）；结束后 DMI 自动回屏保。</summary>
+        public static double AtcRestartDurationSeconds = 40;
         public static double DoorEnableWindow = 1;
         /// <summary>车门打开后至少等待该秒数，才允许请求关门或显示关门请求图标（最小 5 秒）。</summary>
         public static double DoorCloseRequestDelaySeconds = 5;
@@ -122,6 +127,10 @@ namespace Urbalis888 {
         public static int PanelATB = 30;
         /// <summary>门模式开关原版面板输出；-1 表示不输出。</summary>
         public static int PanelDoorMode = -1;
+        /// <summary>ATC 重启按钮/状态指示灯面板输出索引；-1 不输出。</summary>
+        public static int PanelAtcRestart = -1;
+        /// <summary>ATC 旁路按钮/状态指示灯面板输出索引；-1 不输出。</summary>
+        public static int PanelAtcBypass = -1;
         /// <summary>速度表量程（km/h）可选值。</summary>
         public static readonly int[] DialSpeedMaxOptions = { 100, 120, 140, 160, 180 };
         /// <summary>速度表量程（km/h），仅支持 100/120/140/160/180。</summary>
@@ -144,6 +153,10 @@ namespace Urbalis888 {
         public static AtsKeyName DoorModeKey = AtsKeyName.C1;
         /// <summary>ATS 按键绑定：ATB 按钮。</summary>
         public static AtsKeyName AtbKey = AtsKeyName.C2;
+        /// <summary>系统键盘按键（Windows Forms Keys，不占用 BVE ATS 键）：ATC 重启。</summary>
+        public static Keys AtcRestartKey = Keys.F9;
+        /// <summary>系统键盘按键（Windows Forms Keys，不占用 BVE ATS 键）：ATC 旁路切换。</summary>
+        public static Keys AtcBypassKey = Keys.F10;
 
         /// <summary>BVE ATS 原版声音数组索引：按钮按下 / 抬起共用；-1 表示不输出。</summary>
         public static int SoundButtonPress = 16;
@@ -261,6 +274,12 @@ namespace Urbalis888 {
             dict.Cfg("operation.bmselecttimeout", ref BMSelectTimeout);
             dict.Cfg("operation.atcinitseconds", ref AtcInitSeconds);
             if (AtcInitSeconds < 0) AtcInitSeconds = 0;
+            dict.Cfg("operation.atcrestartdelay", ref AtcRestartDelaySeconds);
+            if (AtcRestartDelaySeconds < 0) AtcRestartDelaySeconds = 0;
+            if (AtcRestartDelaySeconds > 3600) AtcRestartDelaySeconds = 3600;
+            dict.Cfg("operation.atcrestartduration", ref AtcRestartDurationSeconds);
+            if (AtcRestartDurationSeconds < 0) AtcRestartDurationSeconds = 0;
+            if (AtcRestartDurationSeconds > 3600) AtcRestartDurationSeconds = 3600;
             dict.Cfg("operation.doorcloserequestdelay", ref DoorCloseRequestDelaySeconds);
             if (DoorCloseRequestDelaySeconds < 5) DoorCloseRequestDelaySeconds = 5;
             dict.Cfg("operation.autodooropendelay", ref AutoDoorOpenDelayMs);
@@ -310,6 +329,8 @@ namespace Urbalis888 {
             dict.Cfg("panel.cbtc", ref PanelCBTC);
         dict.Cfg("panel.atb", ref PanelATB);
         dict.Cfg("panel.doormode", ref PanelDoorMode);
+        dict.Cfg("panel.atcrestart", ref PanelAtcRestart);
+        dict.Cfg("panel.atcbypass", ref PanelAtcBypass);
             AtoKey1 = dict.CfgAtsKey("keys.ato1", AtsKeyName.A1);
             AtoKey2 = dict.CfgAtsKey("keys.ato2", AtsKeyName.B1);
             var atoMode = "dual";
@@ -321,6 +342,8 @@ namespace Urbalis888 {
             BmKey = dict.CfgAtsKey("keys.bm", AtsKeyName.B2);
             DoorModeKey = dict.CfgAtsKey("keys.doormode", AtsKeyName.C1);
             AtbKey = dict.CfgAtsKey("keys.atb", AtsKeyName.C2);
+            AtcRestartKey = dict.CfgSystemKey("keys.atcrestart", Keys.F9);
+            AtcBypassKey = dict.CfgSystemKey("keys.atcbypass", Keys.F10);
             dict.Cfg("sounds.buttonpress", ref SoundButtonPress);
             dict.Cfg("sounds.buttonrelease", ref SoundButtonRelease);
             dict.Cfg("sounds.doormodetoggle", ref SoundDoorModeToggle);
@@ -455,6 +478,20 @@ namespace Urbalis888 {
             {
                 return result;
             }
+            return fallback;
+        }
+
+        /// <summary>
+        /// 解析系统键盘按键（Windows Forms Keys 名称，如 F9、F10、D1、Oem...）。
+        /// 与 BVE ATS 键（A1/B1/C1 等）无关，不占用 ATS 键位。
+        /// </summary>
+        private static Keys CfgSystemKey(this Dictionary<string, string> configDict,
+            string key, Keys fallback)
+        {
+            if (!configDict.TryGetValue(key, out var raw) || string.IsNullOrWhiteSpace(raw))
+                return fallback;
+            if (Enum.TryParse(raw.Trim(), true, out Keys result))
+                return result;
             return fallback;
         }
     }

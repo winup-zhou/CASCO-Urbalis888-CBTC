@@ -83,6 +83,31 @@ namespace Urbalis888
             statePrimed = false;
         }
 
+        /// <summary>
+        /// ATC 重启/旁路离线期间：停止当前所有提示音（尤其 EB/警告循环）并同步边沿状态，
+        /// 避免恢复时补播旧状态的提示音；旁路期间移动时的红针/红方块由 DMI 直接绘制，不发声。
+        /// </summary>
+        public static void SilenceForOffline()
+        {
+            if (!initialized || disposed) return;
+            SetWarning(false);
+            foreach (var pair in Loaded)
+            {
+                var item = pair.Value;
+                if (item == null) continue;
+                try { item.Sound?.Stop(0); } catch { }
+                item.Active = false;
+            }
+            statePrimed = true;
+            lastEbActive = true;
+            lastWarning = false;
+            lastBmPrompt = Urbalis888Ats.BMsel;
+            lastTargetShown = false;
+            lastTargetSpeed = double.NaN;
+            lastDepartureAllowed = false;
+            lastMessageCount = Urbalis888Ats.Messages?.Count ?? 0;
+        }
+
         /// <summary>播放一次；若同一音效还在播放，先停止并从头重播。</summary>
         private static void Play(string name)
         {

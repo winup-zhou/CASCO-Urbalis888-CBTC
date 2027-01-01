@@ -30,6 +30,7 @@
 | `KeySwitchOn` | 车辆钥匙开关是否打开；默认 `true`（没有车辆侧插件时保持原行为） |
 | `DoorEnableBypass` | 门使能旁路开关是否打开；打开后车辆侧可以无视门使能直接开门 |
 | `EmergencyBrakeRequest` | 车辆侧紧急制动请求；Urbalis 仅据此显示 EB 图标并播放原有提示音，实际制动由车辆侧最终 ATS 输出实施 |
+| `BrakeForceReduced` | 车辆制动力减小反馈（`true` 时 DMI C4 区显示“制动力减小”图标；`false` 或无反馈时不显示）。只影响 DMI 显示，不参与 ATC 制动计算；ATC 重启/旁路时仍按该反馈显示 |
 | `AtsOutputSuppressed` | 新旧信号系统转换预留：置 `true` 时 Urbalis 不再写入 BVE `AtsHandles`，用于让出最终手柄输出权；默认 `false` |
 
 Urbalis 会读取钥匙开关：钥匙关闭时不接通 ATO、不输出门使能，也不触发自动开门。
@@ -68,6 +69,8 @@ Urbalis888.VehicleInterface.AtsOutputSuppressed = false; // 恢复写入
 
 **开门施加制动 / ATO 停稳保持制动**：仅 `ATOValid` 为真（AM 模式且无 ATP 紧急制动/ATB 到达 EB 干预）时输出。ATO 停稳后 ATO 控制脱开、等待下一次 ATO 启动或司机接管期间持续输出保持制动档位（默认 B4），直到再次接通 ATO 或转 CM/RM；RM/CM 下即使车门打开，ATC 也不会输出该制动。示例日志中停稳等待期间会看到 `ATO 输出: P0 B4`，转入 CM/RM 后显示 `ATO 输出: 无效`。
 
+**制动力减小图标（C4）**：车辆侧插件将 `VehicleInterface.BrakeForceReduced` 置为 `true` 时，DMI 在 C2-C3 与 C5 之间的 C4 区显示原始“制动力减小”图标（红叉制动盘）；置回 `false` 或无车辆侧反馈时该区域空白。示例插件默认用系统键 `G` 切换模拟（`[keys] brake_force_reduced`，初始值 `[brakes] initial_reduced`），并记录“制动力减小反馈: ON/OFF”日志；`[panel] brake_force_reduced` 可输出车辆指示灯（默认 `-1` 不输出）。
+
 ### ATO 输出档位与扩展档位
 
 启用扩展牵引档位后，`ATOPowerNotch` 可能大于 `NotchInfo.PowerNotchCount`
@@ -99,7 +102,7 @@ Urbalis 的车门模式由车载 ATS 键 `UrbalisConfig.ini` 的 `[keys] doormod
 [Samples/Urbalis888VehicleExample.sample.ini](../Samples/Urbalis888VehicleExample.sample.ini)，
 每个键的默认值、单位和取值范围见
 [CONFIG_REFERENCE.md](../CONFIG_REFERENCE.md) 的“3. Urbalis888VehicleExample.ini”。
-- `[panel] key` / `bypass`：钥匙、门使能旁路开关的原版面板输出索引；默认 `-1` 不输出。
+- `[panel] key` / `bypass` / `brake_force_reduced`：钥匙、门使能旁路、制动力减小反馈的原版面板输出索引；默认 `-1` 不输出。
   门模式开关的原版输出由 ATC 插件配置。
 - 所有键位是 `System.Windows.Forms.Keys` 名称（普通键盘按键），不是 BVE ATS 键。
 - 默认 `initial_on = false`，进入场景后先按 `K` 打开钥匙，否则手柄被联锁在中立/紧急制动侧。

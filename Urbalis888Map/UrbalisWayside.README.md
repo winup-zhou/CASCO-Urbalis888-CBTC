@@ -193,6 +193,24 @@ PSD 模拟由轨旁插件根据 BVE 车门状态统一控制：关门延迟从�
 车辆未停准/通过站台时，即使车门状态变化也不会触发 PSD 开或关；停车过程会同步门状态
 边沿，避免停准瞬间误触发。
 
+## 其他插件接口：ATC 状态（重启 / 旁路）
+
+车辆插件通过 `Urbalis888.Map.ObcuAtsMode` 向轨旁告知车载 ATC 状态，由
+`UrbalisMapPlugin.AtsMode` / `SetAtsMode(ObcuAtsMode)` 写入：
+
+| 值 | 含义 |
+| --- | --- |
+| `Normal` | 正常：轨旁照常识别本车并按 CBTC/BM 逻辑处理 |
+| `Restarting` | ATC 重启中：轨旁强制按非 CBTC 车处理并重置识别 |
+| `Bypass` | ATC 旁路（EUM）：轨旁强制按非 CBTC 车处理并重置识别 |
+
+`AtsInactive` 为 `true`（即非 `Normal`）时：`HeadIdentified` / `TrainIdentified` 强制为
+`false` 并重置移动授权；`CbtcSignalMode` 为 `false`（信号机按非 CBTC 方案点灯）；
+`CanUpgradeToCBTC` / `CanUpgradeToBm` 为 `false`；跳站失效；TDT 按非 CBTC（完整压入站台
+闭塞即点亮）逻辑触发；CBTC 移动授权截断至当前位置。车辆插件在重启/旁路期间忽略全部
+968xx 信标，恢复为 `Normal` 后仍需重新定位（库内记忆站 96804/96805，其余经 2 个定位 FB）
+并完成头部识别。相关状态切换写入轨旁日志 `AtsMode: ...`，`OBCU` 日志附带 `ats=` 字段。
+
 ## 时间输入校验与兜底
 
 MAP 插件只校验 JSON 输入的 `routeOpenTime` / `departureTime` / `closeRequestTime`，

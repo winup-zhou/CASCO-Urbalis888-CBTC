@@ -311,7 +311,8 @@ namespace Urbalis888.Display
             if (RightDialogOpen) return;
 
             // 工号按钮（仅壳体；文字在文字层绘制）
-            if (!UrbalisState.AtbEndChange && UrbalisState.CabActive)
+            if (!UrbalisState.AtbEndChange && UrbalisState.CabActive
+                && !UrbalisState.AtcRestarting)
             {
                 DrawButtonShell(dc, DmiLayout.CrewButtonRect, ButtonStyle.Gray,
                     Urbalis888Ats.IsPressed(Urbalis888Ats.ButtonIds.Crew));
@@ -608,6 +609,7 @@ namespace Urbalis888.Display
 
         private void DrawDialogs(ID2D1DeviceContext dc)
         {
+            if (UrbalisState.AtcState == AtcOperatingState.Restarting) return;
             if (Urbalis888Ats.MenuOpen)
             {
                 DrawMenu(dc);
@@ -637,16 +639,19 @@ namespace Urbalis888.Display
             DrawTextCenter(dc, "发车时间", topCol3, 8, 20, GreyText);
 
             DrawButtons(dc);
+            var atcRestarting = UrbalisState.AtcState == AtcOperatingState.Restarting;
+            var atcBypassed = UrbalisState.AtcState == AtcOperatingState.Bypassed;
+            var atcOffline = atcRestarting || atcBypassed;
 
             if (!RightDialogOpen)
             {
                 // DEP 小窗：只有站内停准、通信正常、门关闭且有发车倒计时时显示
                 // N.png 的 "DEP:" 内容中心约在帧内 x=73.5，放在右侧第 2 列中心
-                if (UrbalisState.ShowDepartureCountdown)
+                if (!atcOffline && UrbalisState.ShowDepartureCountdown)
                     DrawFrame(dc, "N.png", DmiLayout.RightColumn2Center - 73.5f, 65, 64, 64, 1);
             }
 
-            if (UrbalisState.ShowTargetInfo) Draw(dc, "A2.png", 1, 148);
+            if (!atcOffline && UrbalisState.ShowTargetInfo) Draw(dc, "A2.png", 1, 148);
 
             // 站名：来自线路 JSON 的 stations[].name，未找到时回退为 N号站 / ---
             var commHealthy = UrbalisState.CommunicationHealthy;
@@ -662,9 +667,10 @@ namespace Urbalis888.Display
             var stationInfoAvailable = identityAvailable
                                        && UrbalisState.Level == OperationLevel.CBTC
                                        && !UrbalisState.OffMode
-                                       && !UrbalisState.RMRMode;
+                                       && !UrbalisState.RMRMode
+                                       && !atcOffline;
             // 车次号/目的地也必须完成定位、识别且通信有效后才显示。
-            var vehicleInfoAvailable = identityAvailable;
+            var vehicleInfoAvailable = identityAvailable && !atcOffline;
             // 虚拟站台在 CBTC 下以“停车点停稳 + TDT 点亮”作为解除占位符/更新下一站与发车时间的时机。
             // 仅 TDT 点亮（车头车尾刚压入站台闭塞、尚未停稳）时保持原“当前站”显示与空发车时间。
             var virtualTdtRevealed = stationInfoAvailable
@@ -689,7 +695,7 @@ namespace Urbalis888.Display
             DrawStationNameCentered(dc,
                 stationInfoAvailable && !cbtcStopPlaceholder ? Urbalis888Ats.nowNextStationNumber : 0, topCol1, 39);
             DrawTextCenter(dc,
-                UrbalisState.OffMode
+                UrbalisState.OffMode || atcOffline
                     ? "---"
                     : stationInfoAvailable ? FormatTerminal(Urbalis888Ats.destination) : "---",
                 topCol2, 39, 20, White);
@@ -709,7 +715,7 @@ namespace Urbalis888.Display
             }
             if (!RightDialogOpen)
             {
-                var rightDestination = UrbalisState.OffMode
+                var rightDestination = UrbalisState.OffMode || atcOffline
                     ? "--"
                     : vehicleInfoAvailable
                         ? FormatDestination(Urbalis888Ats.destination)
@@ -717,12 +723,10 @@ namespace Urbalis888.Display
                 DrawTextCentered(dc, rightDestination, DmiLayout.TopDestinationCenter, 20, 20, White);
             }
 
-            var doorFrame = 3;
-            if (UrbalisState.Driving != DrivingMode.EUM)
-            {
-                doorFrame = (int)UrbalisState.Door - 1;
-                if (doorFrame < 0 || doorFrame > 2) doorFrame = 3;
-            }
+            // 门模式帧按实际门模式开关位置计算；正常 EUM 下仍由 M7 绘制条件隐藏，
+            // ATC 旁路（EUM）时按需求正常显示 M7。
+            var doorFrame = (int)UrbalisState.Door - 1;
+            if (doorFrame < 0 || doorFrame > 2) doorFrame = 3;
             // M1：AM > CM > RMF/RMR/RM2 > ATC切除 > 其它
             var modeFrame = UrbalisState.RMRMode ? (int)DrivingMode.RM : (int)UrbalisState.Driving;
             if (modeFrame < 0 || modeFrame > 3) modeFrame = 3;
@@ -742,7 +746,25 @@ namespace Urbalis888.Display
             // 右侧状态图标；右侧面板打开时不绘制
             if (!RightDialogOpen)
             {
-                if (UrbalisState.OffMode && !offModeInfoAvailable)
+                if (atcRestarting)
+                {
+                    // ATC 重启：M 区不显示（M1..M10 全部隐藏；C1/C2-C3/C4/C5 另行绘制）。
+                }
+                else if (atcBypassed)
+                {
+                    // ATC 旁路：M1=EUM；不显示 M2 级别；仅开门时 M5 无授权开门；
+                    // M7 门模式正常显示；M9 无线电与 M10 定位状态正常显示；其余 M 图标不显示。
+                    DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64,
+                        (int)DrivingMode.EUM);
+                    if (Urbalis888Ats.doorOpen)
+                        DrawFrame(dc, "M5.png", DmiLayout.RightColumn2Center - 65f, 266, 64, 64, 4);
+                    DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
+                    DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
+                        UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
+                    DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
+                        UrbalisState.Localised ? 1 : 0);
+                }
+                else if (UrbalisState.OffMode && !offModeInfoAvailable)
                 {
                     // OFF：只保留速度表；除 ATB 有效、未授权开门、紧急制动和无线电无效外不显示控车图标。
                     if (UrbalisState.AutoTurnbackAvailable
@@ -811,38 +833,49 @@ namespace Urbalis888.Display
                         DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64,
                             (int)UrbalisState.SpecialState);
                 }
-                // 无线状态始终显示：0=无线不可用/故障，1=无线可用。
-                DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
-                    UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
-                // 门模式显示的是门模式开关位置；RM/OFF/EUM/ATB 不显示。
-                if (!UrbalisState.OffMode && UrbalisState.Driving != DrivingMode.RM
-                    && UrbalisState.Driving != DrivingMode.EUM && !UrbalisState.AtbActive)
-                    DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
-                // 驾驶模式与控制级别是基本模式信息，不依赖识别/定位状态；OFF 时不显示。
-                if (!UrbalisState.OffMode)
+                if (!atcOffline)
                 {
-                    DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64, modeFrame);
-                    DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
+                    // 无线状态始终显示：0=无线不可用/故障，1=无线可用。
+                    DrawFrame(dc, "M9.png", DmiLayout.RightColumn2Center - 52.5f, 400, 64, 64,
+                        UrbalisState.RadioFailure || !UrbalisState.RadioAvailable ? 0 : 1);
+                    // 门模式显示的是门模式开关位置；RM/OFF/EUM/ATB 不显示。
+                    if (!UrbalisState.OffMode && UrbalisState.Driving != DrivingMode.RM
+                        && UrbalisState.Driving != DrivingMode.EUM && !UrbalisState.AtbActive)
+                        DrawFrame(dc, "M7.png", DmiLayout.RightColumn2Center - 69.5f, 333, 64, 64, doorFrame);
+                    // 驾驶模式与控制级别是基本模式信息，不依赖识别/定位状态；OFF 时不显示。
+                    if (!UrbalisState.OffMode)
+                    {
+                        DrawFrame(dc, "M1.png", DmiLayout.RightColumn2Center - 66f, 132, 64, 64, modeFrame);
+                        DrawFrame(dc, "M2.png", DmiLayout.RightColumn3Center - 68f, 132, 64, 64, levelFrame);
+                    }
                 }
                 // 司机室激活状态图标与下方翻页按钮同中心线
                 // C5：上三角=当前司机室，下三角=尾端；白=未激活，绿=激活，红=ATC 旁路。
-                // 当前仅使用帧 0（均未激活）和帧 2（本端激活）。
+                // 帧 0=两端未激活（ATC 重启），帧 2=本端激活，帧 7=两端红（ATC 旁路）。
+                var c5Frame = atcBypassed ? 7 : atcRestarting ? 0 : (UrbalisState.CabActive ? 2 : 0);
                 DrawFrame(dc, "C5.png",
                     DmiLayout.UpButtonRect.X + DmiLayout.UpButtonRect.Width / 2f - 16.5f, 400, 64, 64,
-                    UrbalisState.CabActive ? 2 : 0);
+                    c5Frame);
             }
 
             // 牵引/制动状态始终显示；未接通状态退回惰行帧，避免隐藏 C1
-            var c1Frame = (int)UrbalisState.ATOState;
+            var c1Frame = atcRestarting ? (int)ATOControlState.Coast : (int)UrbalisState.ATOState;
             if (c1Frame != (int)ATOControlState.Power
                 && c1Frame != (int)ATOControlState.Brake
                 && c1Frame != (int)ATOControlState.Coast)
                 c1Frame = (int)ATOControlState.Coast;
             DrawFrame(dc, "C1.png", 25, 400, 64, 64, c1Frame);
             // C2-C3 帧：0 空白 / 1 AM-CBTC / 2 AM-BM（BM 预选模式，OFF 模式也显示）
-            var selFrame = UrbalisState.EnforceBMDisplay == EnforceBMMode.AM_CBTC ? 1
+            var selFrame = atcRestarting ? 0
+                : UrbalisState.EnforceBMDisplay == EnforceBMMode.AM_CBTC ? 1
                 : UrbalisState.EnforceBMDisplay == EnforceBMMode.AM_BM ? 2 : 0;
             DrawFrame(dc, "C2-C3.png", 115, 400, 64, 64, selFrame);
+
+            // C4 区（激活状态 C5 左侧）：车辆制动力减小图标，由车辆侧插件反馈决定是否显示。
+            // 原始图标取自 DMI 手册 image16/image17（帧0=制动力降低，帧1=正常/无信息空白）；
+            // 参考实车图在 EUM/ATC 旁路时仍按车辆反馈显示。
+            if (VehicleInterface.BrakeForceReduced)
+                DrawFrame(dc, "C4.png", 344, 400, 64, 64, 0);
 
             if (UrbalisState.NewMessageFlag == 1) Draw(dc, "NM.png", 41, 478);
             DrawFrame(dc, "Life.png", 7, 558, 40, 40, UrbalisState.Heartbeat);
@@ -950,7 +983,10 @@ namespace Urbalis888.Display
             // 车次 / 日期时间
             if (!RightDialogOpen)
             {
-                var serviceNumber = UrbalisState.Localised && UrbalisState.TrainIdentified
+                var atcOffline = UrbalisState.AtcState == AtcOperatingState.Restarting
+                                 || UrbalisState.AtcState == AtcOperatingState.Bypassed;
+                var serviceNumber = !atcOffline
+                                    && UrbalisState.Localised && UrbalisState.TrainIdentified
                                     && UrbalisState.CommunicationHealthy
                                     && Urbalis888Ats.trainNumber > 0
                     ? Urbalis888Ats.trainNumber.ToString("D4")
@@ -968,7 +1004,8 @@ namespace Urbalis888.Display
                 93, 565, 20, GreyText);
 
             // 司机号按钮文字
-            if (!RightDialogOpen && !UrbalisState.AtbEndChange && UrbalisState.CabActive)
+            if (!RightDialogOpen && !UrbalisState.AtbEndChange && UrbalisState.CabActive
+                && UrbalisState.AtcState != AtcOperatingState.Restarting)
             {
                 var crew = Urbalis888Ats.CrewID.Count > 0
                     ? string.Concat(Urbalis888Ats.CrewID)
@@ -978,7 +1015,9 @@ namespace Urbalis888.Display
             }
 
             // 离站倒计时：停准、通信正常、门关闭且存在发车时间
-            if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown)
+            if (!RightDialogOpen && UrbalisState.ShowDepartureCountdown
+                && UrbalisState.AtcState != AtcOperatingState.Restarting
+                && UrbalisState.AtcState != AtcOperatingState.Bypassed)
             {
             var remain = TimeOfDay.RemainingMs(Urbalis888Ats.time,
                 StationManager.NextStation.DepartureTime) / 1000;
@@ -1404,6 +1443,7 @@ namespace Urbalis888.Display
             { 12, "ATC 初始化测试进行中" },
             { 13, "ATC 初始化测试成功" },
             { 14, "ATC 初始化测试失败" },
+            { 15, "ATC重启，进行维护" },
         };
 
         public void Dispose()

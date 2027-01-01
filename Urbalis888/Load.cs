@@ -96,6 +96,8 @@ namespace Urbalis888
         public static int PanelATOOutput = 0;
         public static int PanelCBTCOutput = 0;
         public static int PanelATBOutput = 0;
+        public static int PanelAtcRestartOutput = 0;
+        public static int PanelAtcBypassOutput = 0;
 
         /// <summary>是否选择了强制 BM（强制=红色 AM-BM，非强制=闪烁）。</summary>
         public static bool BMforced = false;
@@ -126,6 +128,15 @@ namespace Urbalis888
         internal static int atbActivationEbFlashStartTime = -1;
         internal static int atbActivationRequestTime = -1;
         internal static bool atbActivationInitStarted;
+        // ── ATC 重启 / 旁路（系统键盘触发） ──
+        internal static int atcRestartRequestTime = -1;
+        internal static int atcRestartStartTime = -1;
+        internal static bool atcRestartRequested;
+        internal static bool atcBypassToggleRequested;
+        internal static bool atcRestartFromHold;
+        private static bool atcRestartKeyHeld;
+        private static bool atcBypassKeyHeld;
+        private static Form systemKeyForm;
         private static readonly List<int> pendingAtsSounds = new List<int>();
         private static readonly object pendingAtsSoundLock = new object();
         internal static bool modeAvailableMessageShown = false;
@@ -234,6 +245,7 @@ namespace Urbalis888
 
             // BveEX 的 AtsKeys 在插件构造时即可用；不依赖可能已经错过的 Native.Opened
             SubscribeKeys();
+            SubscribeSystemKeys();
         }
 
         internal static void DisposePlugin()
@@ -261,9 +273,10 @@ namespace Urbalis888
 
             if (Hacker != null)
             {
-                Hacker.ScenarioCreated -= OnScenarioCreated;
-                Hacker.ScenarioClosed -= OnScenarioClosed;
-                Hacker = null;
+            Hacker.ScenarioCreated -= OnScenarioCreated;
+            Hacker.ScenarioClosed -= OnScenarioClosed;
+            UnsubscribeSystemKeys();
+            Hacker = null;
             }
 
             DisposeScreen();
@@ -316,6 +329,7 @@ namespace Urbalis888
         private static void OnNativeOpened(object sender, EventArgs e)
         {
             SubscribeKeys();
+            SubscribeSystemKeys();
         }
 
         private static void SubscribeKeys()
@@ -333,6 +347,69 @@ namespace Urbalis888
             if (keys == null) return;
             keys.AnyKeyPressed -= OnAnyKeyPressed;
             keys.AnyKeyReleased -= OnAnyKeyReleased;
+        }
+
+        /// <summary>
+        /// ATC 重启/旁路使用系统键盘按键（Windows Forms Keys），不占用 BVE ATS 键。
+        /// 事件只置请求标志，由 Tick 结合当前场景时间消费，避免在 BVE 消息线程直接改状态。
+        /// </summary>
+        private static void SubscribeSystemKeys()
+        {
+            var form = Hacker?.MainFormSource;
+            if (form == null) return;
+            if (ReferenceEquals(systemKeyForm, form)) return;
+            UnsubscribeSystemKeys();
+            systemKeyForm = form;
+            form.KeyDown += OnSystemKeyDown;
+            form.KeyUp += OnSystemKeyUp;
+        }
+
+        private static void UnsubscribeSystemKeys()
+        {
+            if (systemKeyForm == null) return;
+            try
+            {
+                systemKeyForm.KeyDown -= OnSystemKeyDown;
+                systemKeyForm.KeyUp -= OnSystemKeyUp;
+            }
+            catch { }
+            systemKeyForm = null;
+        }
+
+        private static void OnSystemKeyDown(object sender, KeyEventArgs e)
+        {
+            if (Config.AtcRestartKey != Keys.None && e.KeyCode == Config.AtcRestartKey)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                if (atcRestartKeyHeld) return;
+                atcRestartKeyHeld = true;
+                atcRestartRequested = true;
+                Log("ATC重启: 系统键按下");
+            }
+            else if (Config.AtcBypassKey != Keys.None && e.KeyCode == Config.AtcBypassKey)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                if (atcBypassKeyHeld) return;
+                atcBypassKeyHeld = true;
+                atcBypassToggleRequested = true;
+                Log("ATC旁路: 系统键按下");
+            }
+        }
+
+        private static void OnSystemKeyUp(object sender, KeyEventArgs e)
+        {
+            if (Config.AtcRestartKey != Keys.None && e.KeyCode == Config.AtcRestartKey)
+            {
+                atcRestartKeyHeld = false;
+                e.Handled = true;
+            }
+            else if (Config.AtcBypassKey != Keys.None && e.KeyCode == Config.AtcBypassKey)
+            {
+                atcBypassKeyHeld = false;
+                e.Handled = true;
+            }
         }
 
         private static void OnVehicleSpecLoaded(object sender, EventArgs e)
@@ -419,6 +496,15 @@ namespace Urbalis888
         private static void OnScenarioCreated(ScenarioCreatedEventArgs e)
         {
             Scenario = e.Scenario;
+            SubscribeSystemKeys();
+            UrbalisState.AtcState = AtcOperatingState.Normal;
+            atcRestartRequestTime = -1;
+            atcRestartStartTime = -1;
+            atcRestartRequested = false;
+            atcBypassToggleRequested = false;
+            atcRestartFromHold = false;
+            atcRestartKeyHeld = false;
+            atcBypassKeyHeld = false;
             ResetMemoryLocalizationSession();
             localised = false;
             modeAvailableMessageShown = false;
@@ -487,7 +573,14 @@ namespace Urbalis888
         private static void ResetState()
         {
             ResetMemoryLocalizationSession();
-            a1Down = b1Down = atbKeyDown = false;
+            a1Down = b1Down = rmKeyDown = bmKeyDown = doorModeKeyDown = atbKeyDown = false;
+            atcRestartKeyHeld = false;
+            atcBypassKeyHeld = false;
+            atcRestartRequested = false;
+            atcBypassToggleRequested = false;
+            atcRestartFromHold = false;
+            atcRestartRequestTime = -1;
+            atcRestartStartTime = -1;
             time = 0;
             doorOpenTime = 0;
             doorCloseTime = 0;
@@ -511,6 +604,8 @@ namespace Urbalis888
             PanelATOOutput = 0;
             PanelCBTCOutput = 0;
             PanelATBOutput = 0;
+            PanelAtcRestartOutput = 0;
+            PanelAtcBypassOutput = 0;
             Touch = false;
             destination = 0;
             trainNumber = 0;
@@ -640,6 +735,194 @@ namespace Urbalis888
             // 跳站/复位时同步清除显示状态，避免旧会话的 L 图标残留。
             UrbalisState.MemoryLocalization = MemoryLocalizationState.None;
             UrbalisState.MemoryLocalizationVisible = false;
+        }
+
+        /// <summary>
+        /// ATC 重启开始/旁路进入与恢复时使用的 ATC 运行态复位（不重置场景时间、位置、亮度、音量、
+        /// 站台物理状态或完整 StationManager，也不同于整场景 ResetState）。
+        /// 清定位/识别/轨旁会话/ATC 初始化/EB/ATO/手柄锁存，使恢复后必须重新做定位初始化。
+        /// 记忆定位仅在当前位于 memoryLocalization 起始站时重新开启会话；主线走普通 FB 定位。
+        /// </summary>
+        internal static void ResetAtcForReinitialization(bool clearMessages)
+        {
+            // 定位、记忆定位会话与轨旁识别
+            localised = false;
+            BaliseCount = 0;
+            lastCbtcTickLocation = double.NaN;
+            cbtcTouchedTerritories.Clear();
+            ResetMemoryLocalizationSession();
+            if (mapPlugin != null && mapPlugin.StartMemoryLocalization
+                && mapPlugin.WaysideStationMemoryLocalization)
+            {
+                // 起点仍在记忆定位站：下一正常帧重新进入 Pending，等待 96804/96805 或 FB 重新定位。
+                memoryLocalizationInitialized = false;
+            }
+            else
+            {
+                // 正线/非记忆站：不重放 96804/96805，按普通 FB 定位 + 头部识别恢复。
+                memoryLocalizationInitialized = true;
+            }
+            waysideInitialLevelApplied = false;
+            bmHeadIdentificationPending = false;
+            bmHeadIdentificationSignalLocation = double.NaN;
+            BMSignalOverrun = false;
+            communicationBmLossFallback = false;
+            BMStopPoint = -1;
+            BMProtectionPoint = -1;
+            BMMainStopPoint = -1;
+            BMMainProtectionPoint = -1;
+            BMFillStopPoint = -1;
+            BMFillProtectionPoint = -1;
+            BMMainSignalLocation = -1;
+            BMFillSignalLocation = -1;
+            BMSignalLocation = -1;
+            BMMainValid = false;
+            BMFillValid = false;
+            BMstatus = false;
+            BMforced = false;
+            BMPreselectedInRm = false;
+            BMsel = false;
+            BMselStartTime = 0;
+            RMstatus = false;
+            RMsel = false;
+            movementEndpoint = SpeedLimit.inf;
+            stoppingEndpoint = SpeedLimit.inf;
+            nextLimit = null;
+            trackLimit.Reset();
+
+            // 默认恢复上电状态：CM-CBTC、未定位，由司机按 RM/IXL 去重新定位；不保留旧级别/预选。
+            signalMode = OperationLevel.CBTC;
+            driveMode = DrivingMode.CM;
+            autoDoorOpenStopPosition = double.NaN;
+            autoDoorOpenHandled = false;
+            autoDoorOpenZeroSpeedSince = -1;
+            lastAutoTurnbackAvailable = false;
+            atbCompletedStandby = false;
+            atbArrivalEmergencyBrake = false;
+            atbActivationEbFlashStartTime = -1;
+            atbActivationRequestTime = -1;
+            atbActivationInitStarted = false;
+
+            // ATO / EB / 牵引与换向锁存
+            atoEngaged = false;
+            atoWasMoving = false;
+            atoStopHold = false;
+            lastAtoControllingLogged = false;
+            lastAtoHoldBrakeLogged = false;
+            lastDepartureIndicationLogged = DepartureIndicationState.None;
+            ATO.ResetCache();
+            ebState = EbState.None;
+            manualEbLatched = false;
+            reverseOverrunLatched = false;
+            tractionInterlock = false;
+            tractionCutoff = false;
+            wheelSlipModerate = false;
+            wheelslip = false;
+            lastAcc = 0;
+            lastSpeed = 0;
+            lastlocation = 0;
+            lastJudgeTime = 0;
+            ebAccelLastSpeed = 0;
+            ebAccelLastTime = 0;
+            ebMeasuredAccel = 0;
+            reverseStartLocation = Config.LessInf;
+            driverEbRequested = false;
+            manualEbRequested = false;
+            otherPluginEbRequested = false;
+
+            // 重新执行 ATC 初始化测试与定位初始化
+            atoInitTestTriggered = false;
+            atoInitSuccessShown = false;
+            atoInitTestCompleted = false;
+            atoInitTestStartTime = 0;
+            atoInitFirstActivationHandled = false;
+            atoInitDirectStartPending = false;
+            atoInitDirectSuccessPending = false;
+            atoInitBlockedByAtb = false;
+            atoInitSuccessJustShown = false;
+            atoInitInitialHandlesNeb = true;
+            atoInitScenarioIsJump = false;
+            jumpInitDirectCompleted = false;
+            jumpInitDirectSuccessPending = false;
+            modeAvailableMessageShown = false;
+            cmAmPromptAfterOffPending = false;
+            cmAmPromptAfterOffSeenOff = false;
+
+            // 对话框/触控/消息
+            MenuOpen = false;
+            MenuPage = 0;
+            CREWIDsel = false;
+            CrewID = new List<int>(lastCrewID);
+            UrbalisState.Overlay = ScreenOverlay.None;
+            Touch = false;
+            upbuttonClickable = false;
+            downbuttonClickable = false;
+            ClearPressed();
+            if (clearMessages)
+            {
+                Messages.Clear();
+                msgpos = 2;
+                MsglastShowTime = 0;
+            }
+
+            // 显示模型（保留亮度/音量/心跳/AtcState，由调用方设置）
+            UrbalisState.Level = OperationLevel.CBTC;
+            UrbalisState.Driving = DrivingMode.CM;
+            UrbalisState.Door = doorMode;
+            UrbalisState.Localised = false;
+            UrbalisState.RadioAvailable = false;
+            UrbalisState.RadioFailure = false;
+            UrbalisState.TrainIdentified = false;
+            UrbalisState.IdentityAvailable = false;
+            UrbalisState.CmAmAvailable = false;
+            UrbalisState.LocalisedMovementAuthorityValid = false;
+            UrbalisState.CommunicationBm = false;
+            UrbalisState.BMRequestPending = false;
+            UrbalisState.BMForced = false;
+            UrbalisState.BMActive = false;
+            UrbalisState.MovementAuthorityEnd = Config.LessInf;
+            UrbalisState.EnforceBM = EnforceBMMode.AM_CBTC;
+            UrbalisState.EnforceBMRequested = EnforceBMMode.None;
+            UrbalisState.EnforceBMDisplay = EnforceBMMode.AM_CBTC;
+            UrbalisState.EnforceBMRed = false;
+            UrbalisState.ShowTargetInfo = false;
+            UrbalisState.TargetSpeedKmh = 0;
+            UrbalisState.TargetDistanceM = 0;
+            UrbalisState.TargetDistanceBar = 0;
+            UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+            UrbalisState.HmiPage = 0;
+            UrbalisState.EbLevel = EbLevelState.None;
+            UrbalisState.ATOActive = false;
+            UrbalisState.ATOState = ATOControlState.NotActive;
+            UrbalisState.DoorRelease = DoorReleaseState.Closed;
+            UrbalisState.StopWindow = StopWindowState.None;
+            UrbalisState.DepartureIndication = DepartureIndicationState.None;
+            UrbalisState.RecommendSpeedKmh = -1;
+            UrbalisState.EbPatternSpeedKmh = -1;
+            UrbalisState.EbState = 4;
+            UrbalisState.SpecialState = SpecialStateKind.Normal;
+            UrbalisState.AckBlink = false;
+            UrbalisState.MessageIndex0 = 0;
+            UrbalisState.MessageIndex1 = 0;
+            UrbalisState.MessageIndex2 = 0;
+            UrbalisState.NewMessageFlag = 0;
+            UrbalisState.AutoTurnbackAvailable = false;
+            UrbalisState.AtbActive = false;
+            UrbalisState.AtbEndChange = false;
+            UrbalisState.PlatformDoorOpen = false;
+            UrbalisState.CabActive = false;
+            UrbalisState.RMRMode = false;
+            UrbalisState.OffMode = false;
+            UrbalisState.Overlay = ScreenOverlay.None;
+            UrbalisState.SignalOpen = false;
+            UrbalisState.MemoryLocalization = MemoryLocalizationState.None;
+            UrbalisState.MemoryLocalizationVisible = false;
+
+            VehicleInterface.ResetOutputs();
+            StationManager.ResetScenarioState();
+            mapPlugin?.ClearAtbSignalTransient();
+            mapPlugin?.ResetTransientState();
+            lastDrawTime = 0;
         }
 
         // ───────────────────────────── 触控 ─────────────────────────────
@@ -811,6 +1094,9 @@ namespace Urbalis888
         }
         private static void OnScreenClick(int x, int y)
         {
+            if (UrbalisState.AtcState == AtcOperatingState.Restarting
+                || UrbalisState.AtcState == AtcOperatingState.RestartStandby)
+                return;
             var wasStandby = IsCabScreenStandby();
             if (!UrbalisState.CabActive || wasStandby)
             {
@@ -895,7 +1181,8 @@ namespace Urbalis888
                 else if (DmiLayout.MenuButtonRectMain.Contains(x, y))
                 {
                     MarkPressed(ButtonIds.Menu);
-                    if (UrbalisState.Driving == DrivingMode.RM || UrbalisState.OffMode)
+                    if (UrbalisState.AtcState == AtcOperatingState.Normal
+                        && (UrbalisState.Driving == DrivingMode.RM || UrbalisState.OffMode))
                     {
                         MenuOpen = !MenuOpen;
                         MenuPage = 0;
@@ -917,7 +1204,8 @@ namespace Urbalis888
                     Touch = true;
                 }
                 // F 区：强制 / 非强制 BM
-                if (x >= 300 && x <= 450 && y >= 330 && y <= 390 && !(nowSpeed > 0))
+                if (UrbalisState.AtcState == AtcOperatingState.Normal
+                    && x >= 300 && x <= 450 && y >= 330 && y <= 390 && !(nowSpeed > 0))
                 {
                     BMforced = true;
                     BMsel = true;
@@ -925,7 +1213,8 @@ namespace Urbalis888
                     Touch = true;
                     return;
                 }
-                if (x >= 470 && x <= 620 && y >= 330 && y <= 390 && !(nowSpeed > 0))
+                if (UrbalisState.AtcState == AtcOperatingState.Normal
+                    && x >= 470 && x <= 620 && y >= 330 && y <= 390 && !(nowSpeed > 0))
                 {
                     BMforced = false;
                     BMsel = true;
@@ -971,6 +1260,9 @@ namespace Urbalis888
         /// <summary>驾驶室未激活且未处于点按唤醒时段时，DMI 显示橙字屏保；钥匙激活后 OFF 模式不熄屏。</summary>
         public static bool IsCabScreenStandby()
         {
+            if (UrbalisState.AtcState == AtcOperatingState.RestartStandby) return true;
+            if (UrbalisState.AtcState == AtcOperatingState.Restarting
+                || UrbalisState.AtcState == AtcOperatingState.Bypassed) return false;
             if (UrbalisState.AtbActive && !atbCompletedStandby) return false;
             var baseStandby = !UrbalisState.CabActive
                               || atbCompletedStandby;
@@ -1055,6 +1347,15 @@ namespace Urbalis888
                 {
                     if (MenuPage == 0) MenuOpen = false;
                     else MenuPage = 0;
+                }
+                else if (MenuPage == 4 && entries[i] == "确认重启")
+                {
+                    // DMI 菜单“重启 → 确认重启”作为 ATC 重启的一个确认入口，
+                    // 与系统键共用同一请求标志和 5 秒延时状态机。
+                    MenuOpen = false;
+                    MenuPage = 0;
+                    atcRestartRequested = true;
+                    Log("ATC重启: DMI菜单确认重启");
                 }
                 else if (MenuPage == 0)
                 {
@@ -1149,12 +1450,20 @@ namespace Urbalis888
             if (signalMode > OperationLevel.IXL && driveMode == DrivingMode.RM) driveMode = DrivingMode.CM;         // 有信号就至少 CM
             // IXL 只能与 RM 组合（不存在 CM IXL）：级别落入 IXL 时驾驶模式必须是 RM；
             // 从 CBTC/BM 进入 IXL/RM 仍由司机按 RM 按钮触发，进入 RM 后再升级则回到 CM。
-            if (signalMode == OperationLevel.IXL && driveMode != DrivingMode.RM) driveMode = DrivingMode.RM;
+            if (signalMode == OperationLevel.IXL && driveMode != DrivingMode.RM
+                && driveMode != DrivingMode.EUM) driveMode = DrivingMode.RM;
         }
 
         private static void ActivateAtb()
         {
             if (UrbalisState.AtbActive) return;
+            if (UrbalisState.AtcState != AtcOperatingState.Normal)
+            {
+                const string message = "ATB 激活失败: ATC 重启/旁路中";
+                Log(message);
+                PluginLog.Write(message);
+                return;
+            }
             if (UrbalisState.CabActive || VehicleInterface.KeySwitchOn)
             {
                 const string message = "ATB 激活失败: 驾驶室未退激活";

@@ -48,6 +48,8 @@ BVE ATS 按键绑定，可用名称：`S`、`A1`、`A2`、`B1`、`B2`、`C1`、`
 | `bm` | `B2` | BM 选择按钮 |
 | `doormode` | `C1` | 车门模式循环切换（MM → AM → AA） |
 | `atb` | `C2` | ATB 按钮 |
+| `atcrestart` | `F9` | **系统键盘按键**（`System.Windows.Forms.Keys` 名称，不占用 BVE ATS 键）：ATC 重启；按住达到 `atcrestartdelay` 后开始重启，提前松开取消；`None` 禁用 |
+| `atcbypass` | `F10` | **系统键盘按键**：ATC 旁路切换；按一次进入 EUM 旁路，再按一次恢复；`None` 禁用 |
 
 ### `[sounds]`
 
@@ -89,6 +91,8 @@ BVE ATS 原版声音数组索引（对应车辆 `Sound.cfg` 的 `[Ats]`）；`-1
 | `reversestepdistance` | `5` | RMR 后退超过该距离 [m] 后触发并锁存紧急制动 |
 | `bmselecttimeout` | `10` | BM 选择框自动关闭超时 [s]；`0` 表示不超时 |
 | `atcinitseconds` | `5` | ATC 初始化测试最短等待时间 [s]；`0` 可缩短测试 |
+| `atcrestartdelay` | `5` | ATC 重启按钮需按住的秒数 [s]（范围 0..3600）；系统键长按达到该值后开始重启，提前松开取消；DMI 菜单“重启 → 确认重启”同样等待该时长 |
+| `atcrestartduration` | `40` | ATC 重启离线持续时间 [s]（范围 0..3600）；期间 DMI 显示重启专用页面（M 区不显示、C1 惰行、C2-C3 无预选、C5 两端未激活、下一站/终点站/车次号/目的地占位符、无司机号）、信息栏高优先级闪烁“ATC重启，进行维护”且不清空其他消息；结束后自动回屏保并需重新激活/定位初始化 |
 | `doorcloserequestdelay` | `5` | 车门打开后至少等待多少秒才允许请求关门/显示请求关门图标；小于 5 时按 5 |
 | `autodooropendelay` | `1000` | 列车停稳后自动开门等待时间 [ms]；负值按 0 |
 | `departureallowleadseconds` | `5` | 发车倒计时剩余不超过该秒数时即显示 M6“允许发车”并播放发车音；`0` 表示仅在计划发车时刻到达后显示；范围 0..300。实体站需本站要求开门且本次停站已开过至少一次门（停准在车门允许范围内）；虚拟站需在停车点停稳（无需开门）；跳停站、非虚拟 `doorSide = 0` 站不会显示 |
@@ -207,6 +211,8 @@ openETCS/ETCS 的固定速度裕量模型。在本插件里，这 8 个键**只�
 | `cbtc` | `28` | CBTC 指示灯 |
 | `atb` | `30` | ATB 按钮灯 |
 | `doormode` | `-1` | 门模式开关原版输出 |
+| `atcrestart` | `-1` | ATC 重启按钮/状态灯输出：等待重启时闪烁（500ms）、重启中常亮、其余熄灭 |
+| `atcbypass` | `-1` | ATC 旁路开关/状态灯输出：旁路时点亮 |
 
 ---
 
@@ -273,6 +279,7 @@ p1 = 1000; 2500
 | `left_close` | `R` | 左门关 |
 | `right_open` | `O` | 右门开 |
 | `right_close` | `I` | 右门关 |
+| `brake_force_reduced` | `G` | 切换“制动力减小”模拟反馈（写入 `VehicleInterface.BrakeForceReduced`，控制 DMI C4 图标；不参与制动计算） |
 
 ### `[key_switch]`
 
@@ -293,6 +300,12 @@ p1 = 1000; 2500
 门使能旁路打开期间不执行自动开关门：车辆侧示例插件忽略自动请求，手动开关门按钮保持响应；
 此时 Urbalis 也不输出自动模式标志、不发送自动开关门请求。
 
+### `[brakes]`
+
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `initial_reduced` | `false` | 进入场景时是否默认反馈“制动力减小”（仅影响 DMI C4 图标） |
+
 ### `[panel]`
 
 BVE 车辆 `Panel` 文件 `panel[]` 输出索引；`-1` 不输出。
@@ -304,6 +317,7 @@ BVE 车辆 `Panel` 文件 `panel[]` 输出索引；`-1` 不输出。
 | `door_close` | `2` | 车门关（BVE 报告全部车门完全关闭） |
 | `key` | `-1` | 钥匙状态输出 |
 | `bypass` | `-1` | 门使能旁路状态输出 |
+| `brake_force_reduced` | `-1` | 制动力减小状态输出（可接车辆指示灯；DMI 图标不依赖此输出） |
 
 ### `[sounds]`
 

@@ -11,6 +11,11 @@ namespace Urbalis888
     {
         private static bool a1Down, b1Down, rmKeyDown, bmKeyDown, doorModeKeyDown, atbKeyDown;
 
+        internal static void ClearAtsKeyLatches()
+        {
+            a1Down = b1Down = rmKeyDown = bmKeyDown = doorModeKeyDown = atbKeyDown = false;
+        }
+
         public static int time;
         public static int doorOpenTime, doorCloseTime;
 
@@ -22,6 +27,32 @@ namespace Urbalis888
         /// </summary>
         internal static void KeyDown(AtsKeyName key)
         {
+            // ATC 重启中/重启完成待重新激活：屏蔽全部 ATS 键。
+            if (UrbalisState.AtcState == AtcOperatingState.Restarting
+                || UrbalisState.AtcState == AtcOperatingState.RestartStandby)
+            {
+                ClearAtsKeyLatches();
+                return;
+            }
+            // ATC 旁路（EUM）：ATC 不输出任何干预，只允许门模式开关操作（M7 正常显示），
+            // ATO/RM/BM/ATB 等模式键全部忽略。
+            if (UrbalisState.AtcState == AtcOperatingState.Bypassed)
+            {
+                if (key == Config.DoorModeKey)
+                {
+                    if (!doorModeKeyDown)
+                    {
+                        doorModeKeyDown = true;
+                        QueueAtsSound(Config.SoundDoorModeToggle);
+                        doorMode = doorMode == DoorMode.MM
+                            ? DoorMode.AM
+                            : doorMode == DoorMode.AM ? DoorMode.AA : DoorMode.MM;
+                        Log("车门模式切换(ATC旁路): " + doorMode);
+                    }
+                }
+                a1Down = b1Down = rmKeyDown = bmKeyDown = atbKeyDown = false;
+                return;
+            }
             // ATB 按钮在驾驶室退激活（OFF）时仍可操作，用于无人折返。
             if (key == Config.AtbKey)
             {
@@ -224,6 +255,9 @@ namespace Urbalis888
 
         internal static void SetBeaconData(BeaconPassedEventArgs data)
         {
+            // ATC 重启/旁路期间忽略所有 968xx 应答器：不累计定位、不触发 96804/96805，
+            // 确保恢复后必须重新完成定位初始化。
+            if (UrbalisState.AtcOffline) return;
             switch (data.Type)
             {
                 case 96801:
@@ -447,6 +481,7 @@ namespace Urbalis888
 
         internal static void SetSignal(int signal)
         {
+            if (UrbalisState.AtcOffline) return;
             var signalOpen = mapPlugin?.IsSignalOpen(signal) ?? signal > 0;
             UrbalisState.SignalOpen = signalOpen;
 

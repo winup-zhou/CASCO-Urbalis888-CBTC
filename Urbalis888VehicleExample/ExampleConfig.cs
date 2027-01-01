@@ -17,9 +17,12 @@ namespace Urbalis888.VehicleExample
         public Keys LeftClose = Keys.R;
         public Keys RightOpen = Keys.O;
         public Keys RightClose = Keys.I;
+        /// <summary>系统键盘按键：切换“制动力减小”模拟反馈。</summary>
+        public Keys BrakeForceReduce = Keys.G;
 
         public bool InitialKeyOn = false;
         public bool InitialBypass = false;
+        public bool InitialBrakeForceReduced = false;
         public string OffBrake = "emergency";
         /// <summary>换向器切换时制动手柄必须所在的位置；留空沿用 OffBrake。</summary>
         public string ReverserBrake = "";
@@ -31,6 +34,7 @@ namespace Urbalis888.VehicleExample
         public int PanelDoorClose = 2;
         public int PanelKeySwitch = -1;
         public int PanelDoorBypass = -1;
+        public int PanelBrakeForceReduced = -1;
 
         public int SoundButtonPress = 16;
         public int SoundButtonRelease = 17;
@@ -75,8 +79,10 @@ namespace Urbalis888.VehicleExample
             config.LeftClose = GetKey(values, "keys.left_close", config.LeftClose);
             config.RightOpen = GetKey(values, "keys.right_open", config.RightOpen);
             config.RightClose = GetKey(values, "keys.right_close", config.RightClose);
+            config.BrakeForceReduce = GetKey(values, "keys.brake_force_reduced", config.BrakeForceReduce);
             config.InitialKeyOn = GetBool(values, "key_switch.initial_on", config.InitialKeyOn);
             config.InitialBypass = GetBool(values, "doors.initial_bypass", config.InitialBypass);
+            config.InitialBrakeForceReduced = GetBool(values, "brakes.initial_reduced", config.InitialBrakeForceReduced);
             config.MaxDoorOpenSpeedKmh = GetDouble(values, "doors.max_open_speed_kmh", config.MaxDoorOpenSpeedKmh);
             config.DoorOpenCompleteMs = GetInt(values, "doors.door_open_complete_ms", config.DoorOpenCompleteMs);
             if (config.DoorOpenCompleteMs < 0) config.DoorOpenCompleteMs = 0;
@@ -85,6 +91,7 @@ namespace Urbalis888.VehicleExample
             config.PanelDoorClose = GetInt(values, "panel.door_close", config.PanelDoorClose);
             config.PanelKeySwitch = GetInt(values, "panel.key", config.PanelKeySwitch);
             config.PanelDoorBypass = GetInt(values, "panel.bypass", config.PanelDoorBypass);
+            config.PanelBrakeForceReduced = GetInt(values, "panel.brake_force_reduced", config.PanelBrakeForceReduced);
             config.SoundButtonPress = GetInt(values, "sounds.button_press", config.SoundButtonPress);
             config.SoundButtonRelease = GetInt(values, "sounds.button_release", config.SoundButtonRelease);
             config.SoundKeyOn = GetInt(values, "sounds.key_on", config.SoundKeyOn);

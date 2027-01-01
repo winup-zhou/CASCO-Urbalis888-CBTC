@@ -10,6 +10,14 @@ using BveTypes.ClassWrappers;
 
 namespace Urbalis888.Map
 {
+    /// <summary>车载 ATC 上报给轨旁的运行状态；非 Normal 时轨旁按非 CBTC 车处理且不再识别本车。</summary>
+    public enum ObcuAtsMode
+    {
+        Normal = 0,
+        Restarting = 1,
+        Bypass = 2,
+    }
+
     /// <summary>
     /// Urbalis 888 轨旁 map 插件（WCU 对应物）。
     /// 负责：CBTC 移动授权计算（前车 + 防护点）、玩家列车识别识别与 CBTC 升级条件、
@@ -40,6 +48,21 @@ namespace Urbalis888.Map
         public bool AtStation { get; set; } = false;
         public bool StopAtPos { get; set; } = false;
         public bool DoorOpen { get; set; } = false;
+        /// <summary>
+        /// 车载 ATC 状态（ATC 重启/旁路）。非 Normal 时轨旁强制按非 CBTC 车处理：
+        /// 不识别、不授予 CBTC 移动授权、不使用 CBTC 点灯方案、不跳站、TDT 按非 CBTC 触发。
+        /// </summary>
+        public ObcuAtsMode AtsMode { get; private set; } = ObcuAtsMode.Normal;
+        public bool AtsInactive => AtsMode != ObcuAtsMode.Normal;
+
+        /// <summary>由车载 ATC 设置重启/旁路状态；进入非 Normal 时立即重置识别与移动授权。</summary>
+        public void SetAtsMode(ObcuAtsMode mode)
+        {
+            if (AtsMode == mode) return;
+            AtsMode = mode;
+            if (mode != ObcuAtsMode.Normal) ResetTransientState();
+            MapLog.Write($"AtsMode: {mode}");
+        }
 
         // ── WCU → OBCU 输出 ─────────────────────────────────────────────
         /// <summary>CBTC 移动授权终点（绝对距离程 [m]），已包含安全余量。</summary>
@@ -91,15 +114,15 @@ namespace Urbalis888.Map
         public double BmMainProtectionPosition { get; private set; }
         /// <summary>WCU 判定 CBTC 可用（可用于非强制 BM 自动升级）。</summary>
         public bool CanUpgradeToCBTC =>
-            TrainIdentified && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
+            !AtsInactive && TrainIdentified && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation)
             && MovementAuthority > SelfTrainLocation + 0.01
             && !UpgradeBlockedBySignal;
         /// <summary>当前是否实际处于 CBTC 信号显示模式（未定位/未识别/无无线时仍按非 CBTC 点灯）。</summary>
         public bool CbtcSignalMode =>
-            OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable;
+            !AtsInactive && OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable;
         /// <summary>通信 BM 原地升级条件：已定位的车辆在 CBTC 区域内、无线可用且未被近处信号机阻挡。</summary>
         public bool CanUpgradeToBm =>
-            RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
+            !AtsInactive && RadioAvailable && IsInCBTCTerritory(SelfTrainLocation) && !UpgradeBlockedBySignal
             && (HasBmMainAuthority || HasBmSignalStop || TrainIdentified);
         /// <summary>当前列车前方下一架信号机位置；没有时返回 LessInf。</summary>
         public double NextSignalLocation
@@ -171,6 +194,8 @@ namespace Urbalis888.Map
             atbSignalActive = false;
             atbMaRetracted = false;
             movementAuthorityBase = MapConfig.LessInf;
+            signalLimitedAuthorityBase = MapConfig.LessInf;
+            CanUpgradeLocation = -MapConfig.LessInf;
             HeadIdentified = false;
             TrainIdentified = false;
         }
@@ -210,7 +235,7 @@ namespace Urbalis888.Map
         {
             get
             {
-                if (!Localised || !RadioAvailable) return false;
+                if (AtsInactive || !Localised || !RadioAvailable) return false;
                 var sections = sectionManager?.Sections;
                 if (sections == null || sections.Count == 0) return true;
                 var firstNextIndex = -1;
@@ -243,6 +268,9 @@ namespace Urbalis888.Map
         // 车站 / 扣车（与 TGMT WCU 保持接口一致，供后续使用）
         public bool TrainHold { get; private set; } = false;
         public bool NextStaPass { get; private set; } = false;
+        /// <summary>当前轨旁车站是否为记忆定位起始站（用于 ATC 重启/旁路恢复后决定是否重新开启记忆定位会话）。</summary>
+        public bool WaysideStationMemoryLocalization =>
+            currentWaysideStation != null && currentWaysideStation.MemoryLocalization;
         public double StationLocation { get; private set; } = 0;
         public TimeSpan DepTime { get; private set; } = TimeSpan.Zero;
         public int CurrentStaIndex { get; private set; } = 0;
@@ -469,6 +497,7 @@ namespace Urbalis888.Map
                 atbSignalActive = false;
                 atbMaRetracted = false;
                 CanUpgradeLocation = -MapConfig.LessInf;
+                AtsMode = ObcuAtsMode.Normal;
                 TrainIdentified = false;
                 HeadIdentified = false;
                 RouteOpen = true;
@@ -620,7 +649,7 @@ namespace Urbalis888.Map
                 {
                     MapLog.Write($"OBCU: level={level}, localised={Localised}, radio={RadioAvailable}, "
                                  + $"identified={TrainIdentified}, MA={MovementAuthority:F1}, "
-                                 + $"blockedByNearSignal={UpgradeBlockedBySignal}");
+                                 + $"blockedByNearSignal={UpgradeBlockedBySignal}, ats={AtsMode}");
                     lastObcuLevel = level;
                     lastUpgradeBlocked = UpgradeBlockedBySignal;
                 }
@@ -659,7 +688,7 @@ namespace Urbalis888.Map
             var territoryValid = IsTrainInCBTCTerritory(
                 SelfTrainLocation, SelfTrainLocation - trainLengthForTerritory);
 
-            if (!positionValid || !radioValid || !territoryValid)
+            if (AtsInactive || !positionValid || !radioValid || !territoryValid)
             {
                 HeadIdentified = false;
                 TrainIdentified = false;
@@ -1197,7 +1226,7 @@ namespace Urbalis888.Map
                 {
                     // 非 CBTC 及虚拟站台：列车完整压入站台所在闭塞分区即点亮；
                     // CBTC 实体站台：等待车门打开后点亮。
-                    var virtualOrNonCbtc = station.Virtual || OBCULevel < 2;
+                    var virtualOrNonCbtc = station.Virtual || OBCULevel < 2 || AtsInactive;
                     var tdtReady = virtualOrNonCbtc
                         ? IsTrainFullyInStationSection(station)
                         : DoorOpen;
@@ -1338,6 +1367,7 @@ namespace Urbalis888.Map
             // 跳停仅在 CBTC 等级、已定位且无线可用时生效；
             // BM（无论是否具备通信）和 IXL 都按正常停车站处理。
             return station != null && station.Pass
+                   && !AtsInactive
                    && OBCULevel >= 2
                    && Localised
                    && RadioAvailable;
@@ -1424,7 +1454,7 @@ namespace Urbalis888.Map
             if (!psdStateKnown)
             {
                 // PSD 状态未知只用于提示图标，不参与 PSD 未锁闭 EB
-                PsdStatusUnknown = OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable
+                PsdStatusUnknown = !AtsInactive && OBCULevel >= 2 && Localised && TrainIdentified && RadioAvailable
                                    && IsSelfInPlatformArea(station) && IsPrecedingTrainOnPlatform(station);
                 PsdOpen = false;
                 psdMoving = false;
@@ -1752,11 +1782,11 @@ namespace Urbalis888.Map
             var maTrainLength = Math.Max(SelfTrainLength, WaysideSettings.MinTrainLength);
             var trainInCbtcTerritory = IsTrainInCBTCTerritory(
                 SelfTrainLocation, SelfTrainLocation - maTrainLength);
-            if (!TrainIdentified || !trainInCbtcTerritory)
+            if (AtsInactive || !TrainIdentified || !trainInCbtcTerritory)
             {
                 // 进路闭塞内（快速初始化 CBTC）允许未完成正常识别的列车保留 CBTC 移动授权，
                 // 但必须已定位且无线可用，且授权终点限制在当前进路闭塞区域的末端。
-                if (!TrainIdentified && inRouteBlock && Localised && RadioAvailable)
+                if (!AtsInactive && !TrainIdentified && inRouteBlock && Localised && RadioAvailable)
                 {
                     ma = Math.Min(ma, routeBlockZone.End);
                     signalLimitedMa = Math.Min(signalLimitedMa, routeBlockZone.End);

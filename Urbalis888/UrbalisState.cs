@@ -121,6 +121,16 @@ namespace Urbalis888
         Intervention = 2,
     }
 
+    /// <summary>ATC 生命周期状态：正常、重启等待（按下后的延时）、重启中、旁路、重启完成待重新激活。</summary>
+    public enum AtcOperatingState
+    {
+        Normal = 0,
+        RestartPending = 1,
+        Restarting = 2,
+        Bypassed = 3,
+        RestartStandby = 4,
+    }
+
     /// <summary>ATO 控制状态（C1 图标帧）。</summary>
     public enum ATOControlState
     {
@@ -283,6 +293,14 @@ namespace Urbalis888
         public static bool RadioFailure { get; set; }
         /// <summary>是否处于 RMR（限制人工后退）模式。</summary>
         public static bool RMRMode { get; set; }
+        /// <summary>ATC 重启/旁路状态；非 Normal 时 ATC 不输出干预并按特殊页面显示。</summary>
+        public static AtcOperatingState AtcState { get; set; } = AtcOperatingState.Normal;
+        public static bool AtcBypassed => AtcState == AtcOperatingState.Bypassed;
+        public static bool AtcRestarting => AtcState == AtcOperatingState.Restarting;
+        public static bool AtcRestartStandby => AtcState == AtcOperatingState.RestartStandby;
+        public static bool AtcOffline => AtcState == AtcOperatingState.Restarting
+                                         || AtcState == AtcOperatingState.Bypassed
+                                         || AtcState == AtcOperatingState.RestartStandby;
         /// <summary>方向手柄在零位时为 OFF 模式，只保留完整速度表，不显示控车信息。</summary>
         public static bool OffMode { get; set; }
         public static ScreenOverlay Overlay { get; set; } = ScreenOverlay.None;
@@ -305,6 +323,7 @@ namespace Urbalis888
         public static bool RMButtonLit =>
             Driving != DrivingMode.RM
             && !OffMode
+            && AtcState == AtcOperatingState.Normal
             && SpeedKmh < Config.RMSpeed
             && (Level == OperationLevel.IXL || DistanceToAuthorityEnd < Config.RMButtonDistance);
 
@@ -382,6 +401,7 @@ namespace Urbalis888
             BMActive = false;
             RadioFailure = false;
             RMRMode = false;
+            AtcState = AtcOperatingState.Normal;
             OffMode = false;
             Overlay = ScreenOverlay.None;
             Brightness = Math.Max(10, Math.Min(100, Config.DefaultBrightness));

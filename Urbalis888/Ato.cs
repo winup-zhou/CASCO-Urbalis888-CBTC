@@ -547,6 +547,8 @@ namespace Urbalis888 {
 
         /// <summary>返回无法接通 AM 的具体原因，便于日志排查。</summary>
         public static string GetUnavailableReason() {
+            if (UrbalisState.AtcState != AtcOperatingState.Normal)
+                return "ATC 重启/旁路中";
             // 库内进路闭塞区默认不启用 ATO（人工 CM 驾驶）：车头位于该区域时按钮熄灭、
             // 无法接通；已接通时在 Tick 中自动退出 AM 转 CM，离开区域后恢复可用。
             if (Urbalis888Ats.mapPlugin != null && Urbalis888Ats.mapPlugin.InRouteBlockZone)

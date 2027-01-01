@@ -45,6 +45,7 @@ namespace Urbalis888.VehicleExample
 
         private bool keySwitchOn;
         private bool bypassOn;
+        private bool brakeForceReduced;
         private bool previousAutoLeft;
         private bool previousAutoRight;
         private bool previousAutoCloseLeft;
@@ -53,6 +54,7 @@ namespace Urbalis888.VehicleExample
         private bool keySwitchKeyHeld;
         private bool startedInitialNeb;
         private bool bypassKeyHeld;
+        private bool brakeForceReduceKeyHeld;
         private bool leftOpenKeyHeld;
         private bool leftCloseKeyHeld;
         private bool rightOpenKeyHeld;
@@ -105,6 +107,7 @@ namespace Urbalis888.VehicleExample
 
             VehicleInterface.KeySwitchOn = true;
             VehicleInterface.DoorEnableBypass = false;
+            VehicleInterface.BrakeForceReduced = false;
         }
 
         private void OnScenarioCreated(ScenarioCreatedEventArgs e)
@@ -113,6 +116,8 @@ namespace Urbalis888.VehicleExample
 
             keySwitchOn = config.InitialKeyOn;
             bypassOn = config.InitialBypass;
+            brakeForceReduced = config.InitialBrakeForceReduced;
+            brakeForceReduceKeyHeld = false;
             previousAutoLeft = false;
             previousAutoRight = false;
             previousAutoCloseLeft = false;
@@ -134,7 +139,7 @@ namespace Urbalis888.VehicleExample
             lastAtoPowerNotch = 0;
             lastAtoBrakeNotch = 0;
             LogBveStations(e.Scenario);
-        Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}");
+        Log($"场景创建: key={keySwitchOn}, bypass={bypassOn}, brakeForceReduced={brakeForceReduced}");
         }
 
         private void OnStarted(object sender, StartedEventArgs e)
@@ -168,6 +173,7 @@ namespace Urbalis888.VehicleExample
             previousAutoCloseRight = false;
             wasAnyDoorTargetOpen = false;
             doorOpenStartedTimeMs = -1;
+            brakeForceReduceKeyHeld = false;
             lock (pendingAtsSoundLock) pendingAtsSounds.Clear();
         }
 
@@ -211,6 +217,14 @@ namespace Urbalis888.VehicleExample
                 SyncInterfaceInputs();
                 QueueAtsSound(config.SoundBypassToggle);
                 Log("门使能旁路: " + (bypassOn ? "ON" : "OFF"));
+            }
+            else if (e.KeyCode == config.BrakeForceReduce)
+            {
+                if (brakeForceReduceKeyHeld) return;
+                brakeForceReduceKeyHeld = true;
+                brakeForceReduced = !brakeForceReduced;
+                SyncInterfaceInputs();
+                Log("制动力减小反馈: " + (brakeForceReduced ? "ON" : "OFF"));
             }
             else if (e.KeyCode == config.LeftOpen)
             {
@@ -270,6 +284,7 @@ namespace Urbalis888.VehicleExample
         {
             if (e.KeyCode == config.KeySwitch) keySwitchKeyHeld = false;
             if (e.KeyCode == config.DoorBypass) bypassKeyHeld = false;
+            if (e.KeyCode == config.BrakeForceReduce) brakeForceReduceKeyHeld = false;
             if (e.KeyCode == config.LeftOpen && leftOpenKeyHeld)
             {
                 leftOpenKeyHeld = false;
@@ -296,6 +311,7 @@ namespace Urbalis888.VehicleExample
         {
             VehicleInterface.KeySwitchOn = keySwitchOn;
             VehicleInterface.DoorEnableBypass = bypassOn;
+            VehicleInterface.BrakeForceReduced = brakeForceReduced;
         }
 
         public override void Tick(TimeSpan elapsed)
@@ -419,6 +435,7 @@ namespace Urbalis888.VehicleExample
             SetPanel(panel, config.PanelDoorClose, fullyClosed);
             SetPanel(panel, config.PanelKeySwitch, keySwitchOn);
             SetPanel(panel, config.PanelDoorBypass, bypassOn);
+            SetPanel(panel, config.PanelBrakeForceReduced, brakeForceReduced);
         }
 
         private static bool AnyDoorTargetOpen(DoorSet doors)
@@ -706,7 +723,8 @@ namespace Urbalis888.VehicleExample
             var powerLabel = IsExtendedAtoPowerNotch(power) ? $"P{power}(扩展)" : $"P{power}";
             var brakeLabel = IsExtendedAtoBrakeNotch(brake) ? $"B{brake}(扩展)" : $"B{brake}";
             assistantText.Text =
-                $"钥匙:{state} 旁路:{bypass} 门:L{enableLeft} R{enableRight} ATO:{ato} {powerLabel} {brakeLabel}";
+                $"钥匙:{state} 旁路:{bypass} 门:L{enableLeft} R{enableRight} ATO:{ato} {powerLabel} {brakeLabel}"
+                + (brakeForceReduced ? " 制动力:减小" : "");
         }
 
         /// <summary>

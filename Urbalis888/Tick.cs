@@ -5,6 +5,8 @@ using System.Windows.Forms;
 using BveEx.Extensions.Native;
 using BveTypes.ClassWrappers;
 
+using MapAtsMode = Urbalis888.Map.ObcuAtsMode;
+
 namespace Urbalis888 {
 
     public static partial class Urbalis888Ats {
@@ -79,8 +81,9 @@ static bool manualEbLatched;
             var atsPlugin = AtsPlugin;
             var state = nativeState;
             var stateTime = TimeOfDay.Normalize((int)state.Time.TotalMilliseconds);
-            var previousSignalMode = UrbalisState.Level;
-            var wasAtbActive = UrbalisState.AtbActive;
+            location = state.Location;
+            time = stateTime;
+            nowSpeed = state.Speed;
 
             var panelArray = Native.AtsPanelArray;
             if (panelArray == null) return;
@@ -91,8 +94,12 @@ static bool manualEbLatched;
             // 屏幕点按是在 BVE 消息循环里识别出来的，统一放到帧首处理
             DrainScreenClick();
 
-            location = state.Location;
-            time = stateTime;
+            // ATC 重启/旁路状态机：处理系统键请求、5 秒延时、重启时长、旁路离线分支。
+            // 返回 true 表示本帧已由离线分支处理完毕（ATC 不施加任何干预）。
+            if (HandleAtcSpecialTick(state, stateTime, panel, atsPlugin)) return;
+
+            var previousSignalMode = UrbalisState.Level;
+            var wasAtbActive = UrbalisState.AtbActive;
             atoInitSuccessJustShown = false;
             if (!scenarioDateInitialized && mapPlugin != null)
             {
@@ -1874,124 +1881,7 @@ static bool manualEbLatched;
                 nowNextStationNumber = StationManager.NextStation.NextstationNumber;
             }
 
-            if (Messages.Count == 0)
-            {
-                UrbalisState.MessageIndex0 = 0;
-                UrbalisState.MessageIndex1 = 0;
-                UrbalisState.MessageIndex2 = 0;
-                UrbalisState.AckBlink = false;
-                UrbalisState.NewMessageFlag = 0;
-            }
-            else
-            {
-            if (msgpos > Messages.Count - 1) msgpos = Messages.Count - 1;
-            if (msgpos < 2) msgpos = 2;
-
-            //信息提示栏
-            if(Messages[Messages.Count - 1].Item3 > 0)
-            {
-                if (Messages[Messages.Count - 1].Item3 == 1)
-                {
-                    upbuttonClickable = false;
-                    downbuttonClickable = false;
-                    if (Messages.Count == 1)
-                    {
-                        UrbalisState.MessageIndex2 = 0;
-                        UrbalisState.MessageIndex1 = 0;
-                        UrbalisState.MessageIndex0 = Messages[0].Item2;
-                    }
-                    else if (Messages.Count == 2)
-                    {
-                        UrbalisState.MessageIndex2 = 0;
-                        UrbalisState.MessageIndex1 = Messages[0].Item2;
-                        UrbalisState.MessageIndex0 = Messages[1].Item2;
-                    }
-                    else if (Messages.Count == 3)
-                    {
-                        UrbalisState.MessageIndex2 = Messages[0].Item2;
-                        UrbalisState.MessageIndex1 = Messages[1].Item2;
-                        UrbalisState.MessageIndex0 = Messages[2].Item2;
-                    }
-
-                    else
-                    {
-                        msgpos = Messages.Count - 1;
-                        UrbalisState.MessageIndex2 = Messages[msgpos - 2].Item2;
-                        UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
-                        UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
-                    }
-                    UrbalisState.NewMessageFlag = 1;
-                if (TimeOfDay.ElapsedMs(MsglastShowTime, stateTime) > 5000)
-                    {
-                        Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
-                        Messages.RemoveAt(Messages.Count - 2);
-
-                        UrbalisState.NewMessageFlag = 0;
-                    }
-
-                }
-                else if (Messages[Messages.Count - 1].Item3 == 2)
-                {
-                    UrbalisState.NewMessageFlag = 0;
-                    upbuttonClickable = false;
-                    downbuttonClickable = false;
-                    UrbalisState.AckBlink = true;
-                    UrbalisState.MessageIndex2 = 0;
-                    UrbalisState.MessageIndex1 = Messages[Messages.Count - 1].Item2;
-                    UrbalisState.MessageIndex0 = 0;
-                if (TimeOfDay.ElapsedMs(MsglastShowTime, stateTime) > 5000)
-                    {
-                        Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
-                        Messages.RemoveAt(Messages.Count - 2);
-                        UrbalisState.AckBlink = false;
-                        if (Messages.Count > 3) msgpos = Messages.Count - 1;
-
-                    }
-                }
-            }
-            else
-            {
-                if (Messages.Count < 3)
-                {
-                    upbuttonClickable = false;
-                    downbuttonClickable = false;
-                }
-                else
-                {
-                    if (msgpos >= Messages.Count - 1) upbuttonClickable = false;
-                    else upbuttonClickable = true;
-                    if (msgpos <= 2) downbuttonClickable = false;
-                    else downbuttonClickable = true;
-                }
-                if (Messages.Count == 1)
-                {
-                    UrbalisState.MessageIndex2 = 0;
-                    UrbalisState.MessageIndex1 = 0;
-                    UrbalisState.MessageIndex0 = Messages[0].Item2;
-                }
-                else if (Messages.Count == 2)
-                {
-                    UrbalisState.MessageIndex2 = 0;
-                    UrbalisState.MessageIndex1 = Messages[0].Item2;
-                    UrbalisState.MessageIndex0 = Messages[1].Item2;
-                }
-                else if (Messages.Count == 3)
-                {
-                    UrbalisState.MessageIndex2 = Messages[0].Item2;
-                    UrbalisState.MessageIndex1 = Messages[1].Item2;
-                    UrbalisState.MessageIndex0 = Messages[2].Item2;
-                }
-
-                else
-                {
-                    UrbalisState.AckBlink = false;
-                    UrbalisState.NewMessageFlag = 0;
-                    UrbalisState.MessageIndex2 = Messages[msgpos - 2].Item2;
-                    UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
-                    UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
-                }
-            }
-            }
+            UpdateMessageDisplay(stateTime);
             // 只有当前最新消息仍为高优先级时才闪烁；消息被低优先级替换或已超时后必须熄灭。
             UrbalisState.AckBlink = Messages.Count > 0 && Messages[Messages.Count - 1].Item3 == 2;
             // 显示高/低优先级最新消息提示图标时，禁止上下翻页。
@@ -2137,10 +2027,15 @@ static bool manualEbLatched;
                 && (UrbalisState.AtbActive
                     || (UrbalisState.AutoTurnbackAvailable
                         && !doorOpen && !UrbalisState.PlatformDoorOpen)) ? 1 : 0;
+            PanelAtcRestartOutput = UrbalisState.AtcState == AtcOperatingState.RestartPending
+                && time % 1000 < 500 ? 1 : 0;
+            PanelAtcBypassOutput = 0;
             WritePanel(panel, Config.PanelRM, PanelRMOutput);
             WritePanel(panel, Config.PanelATO, PanelATOOutput);
             WritePanel(panel, Config.PanelCBTC, PanelCBTCOutput);
             WritePanel(panel, Config.PanelATB, PanelATBOutput);
+            WritePanel(panel, Config.PanelAtcRestart, PanelAtcRestartOutput);
+            WritePanel(panel, Config.PanelAtcBypass, PanelAtcBypassOutput);
             // 门模式开关属于 ATC 车载输出；钥匙/门使能旁路由车辆侧插件输出。
             WritePanel(panel, Config.PanelDoorMode, doorMode == DoorMode.MM ? 0 : 1);
             SetEnabled(ButtonIds.Up, upbuttonClickable);
@@ -2197,6 +2092,555 @@ static bool manualEbLatched;
         /// 把计算出的手柄指令写回 BVE。原来靠 Elapse 的返回值，现在直接写
         /// <c>Scenario.Vehicle.Instruments.AtsPlugin.AtsHandles</c>。
         /// </summary>
+        /// <summary>
+        /// 刷新信息提示栏的显示索引、翻页按钮和新消息/确认状态；正常与 ATC 旁路页面共用。
+        /// </summary>
+        private static void UpdateMessageDisplay(int stateTime)
+        {
+            if (Messages.Count == 0)
+            {
+                UrbalisState.MessageIndex0 = 0;
+                UrbalisState.MessageIndex1 = 0;
+                UrbalisState.MessageIndex2 = 0;
+                UrbalisState.AckBlink = false;
+                UrbalisState.NewMessageFlag = 0;
+            }
+            else
+            {
+            if (msgpos > Messages.Count - 1) msgpos = Messages.Count - 1;
+            if (msgpos < 2) msgpos = 2;
+
+            //信息提示栏
+            if(Messages[Messages.Count - 1].Item3 > 0)
+            {
+                if (Messages[Messages.Count - 1].Item3 == 1)
+                {
+                    upbuttonClickable = false;
+                    downbuttonClickable = false;
+                    if (Messages.Count == 1)
+                    {
+                        UrbalisState.MessageIndex2 = 0;
+                        UrbalisState.MessageIndex1 = 0;
+                        UrbalisState.MessageIndex0 = Messages[0].Item2;
+                    }
+                    else if (Messages.Count == 2)
+                    {
+                        UrbalisState.MessageIndex2 = 0;
+                        UrbalisState.MessageIndex1 = Messages[0].Item2;
+                        UrbalisState.MessageIndex0 = Messages[1].Item2;
+                    }
+                    else if (Messages.Count == 3)
+                    {
+                        UrbalisState.MessageIndex2 = Messages[0].Item2;
+                        UrbalisState.MessageIndex1 = Messages[1].Item2;
+                        UrbalisState.MessageIndex0 = Messages[2].Item2;
+                    }
+
+                    else
+                    {
+                        msgpos = Messages.Count - 1;
+                        UrbalisState.MessageIndex2 = Messages[msgpos - 2].Item2;
+                        UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
+                        UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
+                    }
+                    UrbalisState.NewMessageFlag = 1;
+                if (TimeOfDay.ElapsedMs(MsglastShowTime, stateTime) > 5000)
+                    {
+                        Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                        Messages.RemoveAt(Messages.Count - 2);
+
+                        UrbalisState.NewMessageFlag = 0;
+                    }
+
+                }
+                else if (Messages[Messages.Count - 1].Item3 == 2)
+                {
+                    UrbalisState.NewMessageFlag = 0;
+                    upbuttonClickable = false;
+                    downbuttonClickable = false;
+                    UrbalisState.AckBlink = true;
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.MessageIndex1 = Messages[Messages.Count - 1].Item2;
+                    UrbalisState.MessageIndex0 = 0;
+                if (TimeOfDay.ElapsedMs(MsglastShowTime, stateTime) > 5000)
+                    {
+                        Messages.Add(new Tuple<int, int, int>(Messages[Messages.Count - 1].Item1, Messages[Messages.Count - 1].Item2, 0));
+                        Messages.RemoveAt(Messages.Count - 2);
+                        UrbalisState.AckBlink = false;
+                        if (Messages.Count > 3) msgpos = Messages.Count - 1;
+
+                    }
+                }
+            }
+            else
+            {
+                if (Messages.Count < 3)
+                {
+                    upbuttonClickable = false;
+                    downbuttonClickable = false;
+                }
+                else
+                {
+                    if (msgpos >= Messages.Count - 1) upbuttonClickable = false;
+                    else upbuttonClickable = true;
+                    if (msgpos <= 2) downbuttonClickable = false;
+                    else downbuttonClickable = true;
+                }
+                if (Messages.Count == 1)
+                {
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.MessageIndex1 = 0;
+                    UrbalisState.MessageIndex0 = Messages[0].Item2;
+                }
+                else if (Messages.Count == 2)
+                {
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.MessageIndex1 = Messages[0].Item2;
+                    UrbalisState.MessageIndex0 = Messages[1].Item2;
+                }
+                else if (Messages.Count == 3)
+                {
+                    UrbalisState.MessageIndex2 = Messages[0].Item2;
+                    UrbalisState.MessageIndex1 = Messages[1].Item2;
+                    UrbalisState.MessageIndex0 = Messages[2].Item2;
+                }
+
+                else
+                {
+                    UrbalisState.AckBlink = false;
+                    UrbalisState.NewMessageFlag = 0;
+                    UrbalisState.MessageIndex2 = Messages[msgpos - 2].Item2;
+                    UrbalisState.MessageIndex1 = Messages[msgpos - 1].Item2;
+                    UrbalisState.MessageIndex0 = Messages[msgpos].Item2;
+                }
+            }
+            }
+        }
+
+        // ───────────────────────────── ATC 重启 / 旁路（系统键） ─────────────────────────────
+
+        /// <summary>
+        /// 每帧开头处理 ATC 重启/旁路请求与计时；返回 true 表示本帧由离线分支处理（ATC 不输出干预）。
+        /// 时序：长按重启系统键（或 DMI 菜单确认）→ RestartPending 延时（默认 5s，松手取消）
+        /// → Restarting（配置时长）→ RestartStandby（自动屏保，钥匙关闭后恢复普通未定位待激活）。
+        /// </summary>
+        private static bool HandleAtcSpecialTick(VehicleState state, int stateTime,
+            IList<int> panel, AtsPlugin atsPlugin)
+        {
+            if (atcBypassToggleRequested)
+            {
+                atcBypassToggleRequested = false;
+                HandleAtcBypassToggle(stateTime);
+            }
+            if (atcRestartRequested)
+            {
+                atcRestartRequested = false;
+                HandleAtcRestartRequest(stateTime);
+            }
+
+            if (UrbalisState.AtcState == AtcOperatingState.RestartPending)
+            {
+                if (atcRestartFromHold && !atcRestartKeyHeld)
+                {
+                    // 系统键长按未满 5 秒即松开：取消重启。
+                    CancelAtcRestartPending("按下未满设定时间");
+                }
+                else
+                {
+                    EnsureAtcRestartHighPriorityMessage(stateTime);
+                    if (atcRestartRequestTime >= 0
+                        && TimeOfDay.ElapsedMs(atcRestartRequestTime, stateTime)
+                           >= (int)Math.Round(Config.AtcRestartDelaySeconds * 1000))
+                    {
+                        BeginAtcRestart(stateTime);
+                    }
+                }
+            }
+            else if (UrbalisState.AtcState == AtcOperatingState.Restarting)
+            {
+                if (atcRestartStartTime >= 0
+                    && TimeOfDay.ElapsedMs(atcRestartStartTime, stateTime)
+                       >= (int)Math.Round(Config.AtcRestartDurationSeconds * 1000))
+                {
+                    CompleteAtcRestart(stateTime);
+                }
+            }
+            else if (UrbalisState.AtcState == AtcOperatingState.RestartStandby)
+            {
+                if (!VehicleInterface.KeySwitchOn)
+                {
+                    // 重启完成后 DMI 已自动回屏保；钥匙关闭视为退出待激活状态，
+                    // 下一次钥匙打开重新执行 ATC 初始化与定位初始化。
+                    UrbalisState.AtcState = AtcOperatingState.Normal;
+                    atcRestartStartTime = -1;
+                    atcRestartFromHold = false;
+                    mapPlugin?.SetAtsMode(MapAtsMode.Normal);
+                    Log("ATC重启: 检测到钥匙关闭，退出屏保待激活状态，等待重新激活与定位初始化");
+                    PluginLog.Write("ATC重启: 检测到钥匙关闭，转为正常待激活");
+                    return false;
+                }
+            }
+
+            var atcState = UrbalisState.AtcState;
+            if (atcState == AtcOperatingState.Restarting
+                || atcState == AtcOperatingState.Bypassed
+                || atcState == AtcOperatingState.RestartStandby)
+            {
+                RunAtcOfflineTick(state, stateTime, panel, atsPlugin);
+                return true;
+            }
+            return false;
+        }
+
+        private static void HandleAtcRestartRequest(int stateTime)
+        {
+            if (UrbalisState.AtbActive || atbCompletedStandby)
+            {
+                Log("ATC重启: ATB 状态中忽略请求");
+                PluginLog.Write("ATC重启: ATB 状态中忽略请求");
+                return;
+            }
+            if (UrbalisState.AtcState == AtcOperatingState.Normal)
+            {
+                UrbalisState.AtcState = AtcOperatingState.RestartPending;
+                atcRestartRequestTime = stateTime;
+                atcRestartFromHold = atcRestartKeyHeld;
+                EnsureAtcRestartHighPriorityMessage(stateTime);
+                var source = atcRestartFromHold ? "系统键（按下保持）" : "DMI 菜单确认";
+                Log($"ATC重启: 请求（{source}），{Config.AtcRestartDelaySeconds:F1}s 后开始重启");
+                PluginLog.Write($"ATC重启: 请求 source={source}, delay={Config.AtcRestartDelaySeconds:F1}s, "
+                    + $"duration={Config.AtcRestartDurationSeconds:F1}s");
+            }
+            else if (UrbalisState.AtcState == AtcOperatingState.RestartPending)
+            {
+                CancelAtcRestartPending("再次触发重启请求");
+            }
+            else
+            {
+                Log("ATC重启: 当前状态忽略请求 " + UrbalisState.AtcState);
+                PluginLog.Write("ATC重启: 当前状态忽略请求 " + UrbalisState.AtcState);
+            }
+        }
+
+        private static void CancelAtcRestartPending(string reason)
+        {
+            UrbalisState.AtcState = AtcOperatingState.Normal;
+            atcRestartRequestTime = -1;
+            atcRestartFromHold = false;
+            // 只撤下本次高优先级闪烁消息，保留信息栏中的其它历史消息。
+            Messages.RemoveAll(m => m != null && m.Item2 == 15 && m.Item3 == 2);
+            Log("ATC重启: 已取消（" + reason + "）");
+            PluginLog.Write("ATC重启: 已取消（" + reason + "）");
+        }
+
+        private static void HandleAtcBypassToggle(int stateTime)
+        {
+            if (UrbalisState.AtbActive || atbCompletedStandby)
+            {
+                Log("ATC旁路: ATB 状态中忽略请求");
+                PluginLog.Write("ATC旁路: ATB 状态中忽略请求");
+                return;
+            }
+            if (UrbalisState.AtcState == AtcOperatingState.Normal)
+            {
+                UrbalisState.AtcState = AtcOperatingState.Bypassed;
+                atcRestartRequestTime = -1;
+                atcRestartStartTime = -1;
+                atcRestartFromHold = false;
+                ResetAtcForReinitialization(false);
+                SoundManager.SilenceForOffline();
+                ClearAtsKeyLatches();
+                mapPlugin?.SetAtsMode(MapAtsMode.Bypass);
+                Log("ATC旁路: 进入，显示 EUM；ATC 不输出任何干预；轨旁识别重置并按非CBTC车处理；需重新做定位初始化");
+                PluginLog.Write("ATC旁路: ON driveMode=EUM, ATC输出已停止, 轨旁识别重置为Non-CBTC");
+            }
+            else if (UrbalisState.AtcState == AtcOperatingState.Bypassed)
+            {
+                UrbalisState.AtcState = AtcOperatingState.Normal;
+                ResetAtcForReinitialization(false);
+                ClearAtsKeyLatches();
+                mapPlugin?.SetAtsMode(MapAtsMode.Normal);
+                Log("ATC旁路: 恢复，定位/轨旁识别/ATC 初始化已重置，需重新做定位初始化");
+                PluginLog.Write("ATC旁路: OFF，定位/识别/ATC初始化已重置");
+            }
+            else
+            {
+                Log("ATC旁路: 当前状态忽略请求 " + UrbalisState.AtcState);
+                PluginLog.Write("ATC旁路: 当前状态忽略请求 " + UrbalisState.AtcState);
+            }
+        }
+
+        private static void BeginAtcRestart(int stateTime)
+        {
+            UrbalisState.AtcState = AtcOperatingState.Restarting;
+            atcRestartStartTime = stateTime;
+            atcRestartRequestTime = -1;
+            atcRestartFromHold = false;
+            ResetAtcForReinitialization(false);
+            EnsureAtcRestartHighPriorityMessage(stateTime);
+            SoundManager.SilenceForOffline();
+            ClearAtsKeyLatches();
+            mapPlugin?.SetAtsMode(MapAtsMode.Restarting);
+            Log($"ATC重启: 开始重启，轨旁识别重置为非CBTC车，DMI 特殊显示，持续 {Config.AtcRestartDurationSeconds:F1}s");
+            PluginLog.Write($"ATC重启: 开始 duration={Config.AtcRestartDurationSeconds:F1}s, "
+                + "轨旁识别重置为Non-CBTC, ATC输出已停止");
+        }
+
+        private static void CompleteAtcRestart(int stateTime)
+        {
+            UrbalisState.AtcState = AtcOperatingState.RestartStandby;
+            atcRestartStartTime = -1;
+            atcRestartFromHold = false;
+            // 重启完成：高优先级闪烁结束，消息转为普通日志保留（信息栏不清空）。
+            FinishAtcRestartMessage(stateTime);
+            UrbalisState.MessageIndex0 = 0;
+            UrbalisState.MessageIndex1 = 0;
+            UrbalisState.MessageIndex2 = 0;
+            UrbalisState.AckBlink = false;
+            UrbalisState.NewMessageFlag = 0;
+            cabOffScreenWakeStart = -1;
+            Log("ATC重启: 完成，DMI 自动恢复屏保，等待重新激活并重新做定位初始化");
+            PluginLog.Write("ATC重启: 完成（DMI自动恢复屏保，需重新激活/定位/ATC初始化）");
+        }
+
+        /// <summary>
+        /// 重启期间保持“ATC重启，进行维护”为唯一排在末尾的高优先级消息（闪烁），
+        /// 其它信息保留在列表中；时间戳沿用本次重启首次加入的时间。
+        /// </summary>
+        private static void EnsureAtcRestartHighPriorityMessage(int stateTime)
+        {
+            var timestamp = stateTime;
+            for (var i = 0; i < Messages.Count; i++)
+            {
+                if (Messages[i].Item2 == 15 && Messages[i].Item3 == 2)
+                {
+                    timestamp = Messages[i].Item1;
+                    break;
+                }
+            }
+            Messages.RemoveAll(m => m != null && m.Item2 == 15 && m.Item3 == 2);
+            Messages.Add(new Tuple<int, int, int>(timestamp, 15, 2));
+            msgpos = Messages.Count - 1;
+            MsglastShowTime = stateTime;
+            UrbalisState.MessageIndex0 = 0;
+            UrbalisState.MessageIndex1 = 0;
+            UrbalisState.MessageIndex2 = 0;
+            UrbalisState.AckBlink = true;
+            UrbalisState.NewMessageFlag = 0;
+        }
+
+        /// <summary>重启完成：把高优先级闪烁的“ATC重启，进行维护”降为普通日志，保留信息栏其它消息。</summary>
+        private static void FinishAtcRestartMessage(int stateTime)
+        {
+            for (var i = 0; i < Messages.Count; i++)
+            {
+                var m = Messages[i];
+                if (m.Item2 == 15 && m.Item3 == 2)
+                    Messages[i] = new Tuple<int, int, int>(m.Item1, 15, 0);
+            }
+            if (Messages.Count > 0) msgpos = Messages.Count - 1;
+            MsglastShowTime = stateTime;
+            UrbalisState.AckBlink = false;
+            UrbalisState.NewMessageFlag = 0;
+        }
+
+        /// <summary>
+        /// ATC 重启/旁路离线分支：
+        /// - 旁路：ATC 完全不输出干预，手动手柄原样透传（不经过 ATO/ATP/联锁/钥匙强制），
+        ///   EUM 显示、EB 干预速度固定 0、移动时仅显示红针/红方块（静默）、M8 红手不显示。
+        /// - 重启中：输出中性惰行（P0/B0/N），DMI 特殊页；重启完成待激活：N+EB 安全保持并显示屏保。
+        /// - 两种状态均把轨旁 AtsMode 置为非正常（非 CBTC 车），忽略 968xx 与信号授权。
+        /// </summary>
+        private static void RunAtcOfflineTick(VehicleState state, int stateTime,
+            IList<int> panel, AtsPlugin atsPlugin)
+        {
+            var atcState = UrbalisState.AtcState;
+            var bypassed = atcState == AtcOperatingState.Bypassed;
+            var restarting = atcState == AtcOperatingState.Restarting;
+            var standby = atcState == AtcOperatingState.RestartStandby;
+
+            location = state.Location;
+            time = stateTime;
+            nowSpeed = state.Speed;
+
+            if (mapPlugin != null && mapPlugin.WaysideDeviceCapability >= 0)
+                deviceCapability = (DeviceCapability)mapPlugin.WaysideDeviceCapability;
+
+            // 轨旁输入强制按非 CBTC 车上报，并保持 Map 侧 AtsMode（重启中/旁路）。
+            var radioNow = deviceCapability == DeviceCapability.Full;
+            if (mapPlugin != null)
+            {
+                mapPlugin.OBCULevel = 0;
+                mapPlugin.SelfTrainLocation = state.Location;
+                mapPlugin.SelfTrainSpeed = state.Speed;
+                mapPlugin.SelfTrainLength = GetTrainLength();
+                mapPlugin.CurrentTime = TimeSpan.FromMilliseconds(stateTime);
+                mapPlugin.RadioEquipped = deviceCapability == DeviceCapability.Full;
+                mapPlugin.Localised = false;
+                var waysideStop = mapPlugin.WaysideStationStopPosition;
+                mapPlugin.AtStation = Math.Abs(waysideStop - state.Location) < Config.StationStartDistance;
+                mapPlugin.StopAtPos = Math.Abs(waysideStop - state.Location) < Config.DoorEnableWindow;
+                mapPlugin.DoorOpen = doorOpen;
+                radioNow = mapPlugin.RadioAvailable;
+                mapPlugin.SetAtsMode(bypassed ? MapAtsMode.Bypass : MapAtsMode.Restarting);
+            }
+
+            // 公共显示模型：定位/识别/站台计划全部清空（占位符 ---/--），轨旁/无线电保持真实状态。
+            UrbalisState.Location = state.Location;
+            UrbalisState.SpeedKmh = state.Speed;
+            UrbalisState.Door = doorMode;
+            UrbalisState.DeviceCapability = deviceCapability;
+            UrbalisState.RadioAvailable = radioNow;
+            UrbalisState.RadioFailure = bypassed && !radioNow;
+            UrbalisState.Level = OperationLevel.IXL;
+            UrbalisState.Driving = bypassed ? DrivingMode.EUM : DrivingMode.CM;
+            UrbalisState.Localised = false;
+            UrbalisState.TrainIdentified = false;
+            UrbalisState.IdentityAvailable = false;
+            UrbalisState.CmAmAvailable = false;
+            UrbalisState.LocalisedMovementAuthorityValid = false;
+            UrbalisState.CommunicationBm = false;
+            UrbalisState.MemoryLocalization = MemoryLocalizationState.None;
+            UrbalisState.MemoryLocalizationVisible = false;
+            UrbalisState.AutoTurnbackAvailable = false;
+            UrbalisState.AtbActive = false;
+            UrbalisState.AtbEndChange = false;
+            UrbalisState.RMRMode = false;
+            UrbalisState.OffMode = false;
+            UrbalisState.PlatformDoorOpen = false;
+            UrbalisState.StopWindow = StopWindowState.None;
+            UrbalisState.DepartureIndication = DepartureIndicationState.None;
+            UrbalisState.SpecialState = SpecialStateKind.Normal;
+            UrbalisState.ShowTargetInfo = false;
+            UrbalisState.TargetDistanceBar = 0;
+            UrbalisState.TargetDistanceM = 0;
+            UrbalisState.TargetSpeedKmh = 0;
+            UrbalisState.TargetDistanceColor = UrbalisState.DistanceGreen;
+            UrbalisState.HmiPage = 0;
+            UrbalisState.EbState = 4;
+            UrbalisState.CabActive = bypassed && VehicleInterface.KeySwitchOn;
+            UrbalisState.ATOActive = false;
+            VehicleInterface.ATOValid = false;
+
+            HandleSet handles = null;
+            if (atsPlugin != null)
+            {
+                var notchInfo = new NotchInfo
+                {
+                    PowerNotchCount = vehicleSpec.PowerNotches,
+                    BrakeNotchCount = vehicleSpec.BrakeNotches,
+                    AtsCancelNotch = vehicleSpec.AtsNotch,
+                    B67Notch = vehicleSpec.B67Notch,
+                };
+                if (bypassed)
+                {
+                    // ATC 旁路：不经过 ATO/ATP/EB/牵引联锁/钥匙强制，原样透传司机手动输入。
+                    var manual = atsPlugin.Handles;
+                    handles = new HandleSet(notchInfo)
+                    {
+                        PowerNotch = manual?.PowerNotch ?? 0,
+                        BrakeNotch = manual?.BrakeNotch ?? 0,
+                        ReverserPosition = manual?.ReverserPosition ?? ReverserPosition.N,
+                        ConstantSpeedMode = ConstantSpeedMode.Continue,
+                    };
+                }
+                else
+                {
+                    handles = new HandleSet(notchInfo)
+                    {
+                        PowerNotch = 0,
+                        // 重启中惰行；重启完成待激活时 N+EB 安全保持
+                        BrakeNotch = standby ? vehicleSpec.BrakeNotches + 1 : 0,
+                        ReverserPosition = ReverserPosition.N,
+                        ConstantSpeedMode = ConstantSpeedMode.Continue,
+                    };
+                }
+            }
+
+            if (bypassed)
+            {
+                UrbalisState.ATOState = ATOControlState.Coast;
+                if (handles != null)
+                {
+                    // C1 正常显示手动牵引/制动/惰行（换向 N 时牵引无效）
+                    if (handles.PowerNotch > 0 && (int)handles.ReverserPosition != 0)
+                        UrbalisState.ATOState = ATOControlState.Power;
+                    else if (handles.BrakeNotch > 0)
+                        UrbalisState.ATOState = ATOControlState.Brake;
+                }
+
+                UrbalisState.DoorRelease = doorOpen
+                    ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                UrbalisState.EnforceBMDisplay = EnforceBMMode.AM_CBTC;
+                UrbalisState.EnforceBMRed = false;
+                UrbalisState.EbPatternSpeedKmh = 0;       // 紧急制动干预速度固定 0
+                UrbalisState.RecommendSpeedKmh = -1;      // 不显示推荐速度
+                UrbalisState.EbLevel = Math.Abs(state.Speed) > 0.1
+                    ? EbLevelState.Intervention : EbLevelState.None;
+                UpdateMessageDisplay(stateTime);          // 信息提示栏正常
+            }
+            else
+            {
+                UrbalisState.ATOState = ATOControlState.Coast;
+                UrbalisState.DoorRelease = doorOpen
+                    ? DoorReleaseState.Released : DoorReleaseState.Closed;
+                UrbalisState.EnforceBMDisplay = EnforceBMMode.None;
+                UrbalisState.EnforceBMRed = false;
+                UrbalisState.EbPatternSpeedKmh = -1;
+                UrbalisState.RecommendSpeedKmh = -1;
+                UrbalisState.EbLevel = EbLevelState.None;
+                if (restarting)
+                {
+                    // 重启期间信息栏保持高优先级闪烁“ATC重启，进行维护”，其它消息保留不清空。
+                    EnsureAtcRestartHighPriorityMessage(stateTime);
+                }
+                else
+                {
+                    UrbalisState.MessageIndex0 = 0;
+                    UrbalisState.MessageIndex1 = 0;
+                    UrbalisState.MessageIndex2 = 0;
+                    UrbalisState.AckBlink = false;
+                    UrbalisState.NewMessageFlag = 0;
+                }
+                upbuttonClickable = false;
+                downbuttonClickable = false;
+            }
+
+            // 刷新 DMI（重启中离开屏保显示特殊页；重启完成待激活由 IsCabScreenStandby 回屏保）
+            if (lastDrawTime == 0
+                || TimeOfDay.ElapsedMs(lastDrawTime, stateTime) >= Config.RenderInterval)
+            {
+                lastDrawTime = stateTime;
+                UrbalisState.Heartbeat += 1;
+                UrbalisState.Heartbeat %= 6;
+                ScreenHost?.DrawContent(state);
+            }
+
+            // 面板输出：RM/ATO/CBTC/ATB 全部熄灭；门模式开关保持正常显示
+            PanelRMOutput = 0;
+            PanelATOOutput = 0;
+            PanelCBTCOutput = 0;
+            PanelATBOutput = 0;
+            PanelAtcRestartOutput = restarting ? 1 : 0;
+            PanelAtcBypassOutput = bypassed ? 1 : 0;
+            WritePanel(panel, Config.PanelRM, 0);
+            WritePanel(panel, Config.PanelATO, 0);
+            WritePanel(panel, Config.PanelCBTC, 0);
+            WritePanel(panel, Config.PanelATB, 0);
+            WritePanel(panel, Config.PanelDoorMode, doorMode == DoorMode.MM ? 0 : 1);
+            WritePanel(panel, Config.PanelAtcRestart, PanelAtcRestartOutput);
+            WritePanel(panel, Config.PanelAtcBypass, PanelAtcBypassOutput);
+            SetEnabled(ButtonIds.Up, upbuttonClickable);
+            SetEnabled(ButtonIds.Down, downbuttonClickable);
+            SetEnabled(ButtonIds.Menu, true);
+            SetEnabled(ButtonIds.Crew, true);
+            Touch = false;
+
+            // 主动覆盖旧 AtsHandles：旁路透传手动输入，重启中惰行，重启完成待激活 N+EB。
+            // ApplyHandles 仍尊重 VehicleInterface.AtsOutputSuppressed。
+            if (handles != null) ApplyHandles(atsPlugin, handles);
+        }
+
         /// <summary>
         /// 添加上一次紧急制动原因消息。若同一条消息仍在显示，则不重复添加，
         /// 避免 EB 反复释放/触发时信息框循环刷新。

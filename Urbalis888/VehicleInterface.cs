@@ -19,6 +19,12 @@ namespace Urbalis888
         public static bool EmergencyBrakeRequest { get; set; }
 
         /// <summary>
+        /// 车辆制动力减小反馈（车辆侧 → Urbalis）。true 时 DMI C4 区显示“制动力减小”图标；
+        /// false 或没有车辆侧插件反馈时不显示（按制动力正常处理）。
+        /// </summary>
+        public static bool BrakeForceReduced { get; set; }
+
+        /// <summary>
         /// 是否屏蔽 Urbalis 对 BVE <c>AtsHandles</c> 的写入，用于新旧信号系统转换时让出最终手柄输出权。
         /// 置 true 后 Urbalis 仍继续计算内部状态，DMI、面板输出和本接口的输出也照常更新，
         /// 但不会写 <c>AtsHandles</c>（牵引、制动、换向、定速）；不会重置面板或内部状态。
