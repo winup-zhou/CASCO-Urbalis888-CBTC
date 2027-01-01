@@ -1104,8 +1104,8 @@ namespace Urbalis888
                 return;
             }
 
-            // 重启完成后的待激活状态：点屏只唤醒/延长页面显示（caboffwakeseconds），
-            // 到期自动回屏保；唤醒期间仍不响应任何功能按钮。
+            // RestartStandby 兜底待激活状态：点屏只唤醒/延长页面显示（caboffwakeseconds），
+            // 到期自动回屏保；唤醒期间仍不响应任何功能按钮。正常重启完成已直接回 Normal。
             if (UrbalisState.AtcState == AtcOperatingState.RestartStandby)
             {
                 WakeCabOffScreen();

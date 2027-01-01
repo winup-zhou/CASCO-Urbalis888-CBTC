@@ -2185,7 +2185,8 @@ static bool manualEbLatched;
         /// <summary>
         /// 每帧开头处理 ATC 重启/旁路请求与计时；返回 true 表示本帧由离线分支处理（ATC 不输出干预）。
         /// 时序：长按重启系统键（或 DMI 菜单确认）→ RestartPending 延时（默认 5s，松手取消）
-        /// → Restarting（配置时长）→ RestartStandby（自动屏保，钥匙关闭后恢复普通未定位待激活）。
+        /// → Restarting（配置时长，施加紧急制动）→ 完成后直接回 Normal：
+        /// 驾驶室仍激活则立即重新执行正常初始化/定位；钥匙关闭时由正常未激活屏保接管。
         /// </summary>
         private static bool HandleAtcSpecialTick(VehicleState state, int stateTime,
             IList<int> panel, AtsPlugin atsPlugin)
@@ -2231,8 +2232,8 @@ static bool manualEbLatched;
             {
                 if (!VehicleInterface.KeySwitchOn)
                 {
-                    // 重启完成后 DMI 已自动回屏保；钥匙关闭视为退出待激活状态，
-                    // 下一次钥匙打开重新执行 ATC 初始化与定位初始化。
+                    // 兜底待激活分支：正常流程重启完成时已直接回 Normal（驾驶室激活立即初始化，
+                    // 钥匙关闭由普通未激活屏保接管）；此处仅兼容历史状态。
                     UrbalisState.AtcState = AtcOperatingState.Normal;
                     atcRestartStartTime = -1;
                     atcRestartFromHold = false;
@@ -2342,16 +2343,23 @@ static bool manualEbLatched;
             SoundManager.SilenceForOffline();
             ClearAtsKeyLatches();
             mapPlugin?.SetAtsMode(MapAtsMode.Restarting);
-            Log($"ATC重启: 开始重启，轨旁识别重置为非CBTC车，DMI 特殊显示，持续 {Config.AtcRestartDurationSeconds:F1}s");
+            Log($"ATC重启: 开始重启，轨旁识别重置为非CBTC车，施加紧急制动，DMI 特殊显示，持续 {Config.AtcRestartDurationSeconds:F1}s");
             PluginLog.Write($"ATC重启: 开始 duration={Config.AtcRestartDurationSeconds:F1}s, "
-                + "轨旁识别重置为Non-CBTC, ATC输出已停止");
+                + $"轨旁识别重置为Non-CBTC, 施加紧急制动(输出屏蔽={VehicleInterface.AtsOutputSuppressed})");
         }
 
         private static void CompleteAtcRestart(int stateTime)
         {
-            UrbalisState.AtcState = AtcOperatingState.RestartStandby;
+            // 重启完成直接回到正常流程（默认 CM-CBTC、未定位），不再强制停留在待激活屏保等钥匙循环：
+            // - 驾驶室仍激活（钥匙仍开）：本帧起正常逻辑继续执行 ATC 初始化测试与定位初始化；
+            // - 驾驶室未激活（钥匙已关）：正常未激活屏保，重新激活后同样直接进入初始化。
+            UrbalisState.AtcState = AtcOperatingState.Normal;
+            UrbalisState.Level = OperationLevel.CBTC;
+            UrbalisState.Driving = DrivingMode.CM;
             atcRestartStartTime = -1;
             atcRestartFromHold = false;
+            // 轨旁恢复普通模式，后续正常帧重新识别/定位。
+            mapPlugin?.SetAtsMode(MapAtsMode.Normal);
             // 重启完成：高优先级闪烁结束，消息转为普通日志保留（信息栏不清空）。
             FinishAtcRestartMessage(stateTime);
             UrbalisState.MessageIndex0 = 0;
@@ -2360,8 +2368,12 @@ static bool manualEbLatched;
             UrbalisState.AckBlink = false;
             UrbalisState.NewMessageFlag = 0;
             cabOffScreenWakeStart = -1;
-            Log("ATC重启: 完成，DMI 自动恢复屏保，等待重新激活并重新做定位初始化");
-            PluginLog.Write("ATC重启: 完成（DMI自动恢复屏保，需重新激活/定位/ATC初始化）");
+            var cabActive = VehicleInterface.KeySwitchOn;
+            var summary = cabActive
+                ? "驾驶室仍激活，直接进入正常流程并重新做 ATC 初始化/定位初始化"
+                : "驾驶室未激活，DMI 屏保；重新激活后直接进入正常流程并重新做 ATC 初始化/定位初始化";
+            Log("ATC重启: 完成，" + summary);
+            PluginLog.Write("ATC重启: 完成（" + summary + "）");
         }
 
         /// <summary>
@@ -2409,7 +2421,10 @@ static bool manualEbLatched;
         /// ATC 重启/旁路离线分支：
         /// - 旁路：ATC 完全不输出干预，手动手柄原样透传（不经过 ATO/ATP/联锁/钥匙强制），
         ///   EUM 显示、EB 干预速度固定 0、移动时仅显示红针/红方块（静默）、M8 红手不显示。
-        /// - 重启中：输出中性惰行（P0/B0/N），DMI 特殊页；重启完成待激活：N+EB 安全保持并显示屏保。
+        /// - 重启中：施加紧急制动（牵引 0、换向 N、制动最大档；旁路透传手动手柄；
+        ///   AtsOutputSuppressed 时 ApplyHandles 跳过写入），DMI 特殊页。
+        /// - 重启完成：直接回 Normal（默认 CM-CBTC 未定位）；驾驶室仍激活则由正常逻辑立即初始化/定位，
+        ///   钥匙关闭时由正常未激活屏保接管。RestartStandby 仅作为历史兜底状态保留。
         /// - 两种状态均把轨旁 AtsMode 置为非正常（非 CBTC 车），忽略 968xx 与信号授权。
         /// </summary>
         private static void RunAtcOfflineTick(VehicleState state, int stateTime,
@@ -2453,7 +2468,9 @@ static bool manualEbLatched;
             UrbalisState.DeviceCapability = deviceCapability;
             UrbalisState.RadioAvailable = radioNow;
             UrbalisState.RadioFailure = bypassed && !radioNow;
-            UrbalisState.Level = OperationLevel.IXL;
+            // 重启完成待激活默认回到 CM-CBTC（不存在 CM IXL）；重启中/旁路按离线显示，
+            // 级别图标分别由 DMI 重启页/旁路页隐藏。
+            UrbalisState.Level = standby ? OperationLevel.CBTC : OperationLevel.IXL;
             UrbalisState.Driving = bypassed ? DrivingMode.EUM : DrivingMode.CM;
             UrbalisState.Localised = false;
             UrbalisState.TrainIdentified = false;
@@ -2510,8 +2527,9 @@ static bool manualEbLatched;
                     handles = new HandleSet(notchInfo)
                     {
                         PowerNotch = 0,
-                        // 重启中惰行；重启完成待激活时 N+EB 安全保持
-                        BrakeNotch = standby ? vehicleSpec.BrakeNotches + 1 : 0,
+                        // 重启过程中施加紧急制动（非旁路；AtsOutputSuppressed 时 ApplyHandles 不写
+                        // AtsHandles）；保留待激活兜底分支的 N+EB 安全保持。
+                        BrakeNotch = (standby || restarting) ? vehicleSpec.BrakeNotches + 1 : 0,
                         ReverserPosition = ReverserPosition.N,
                         ConstantSpeedMode = ConstantSpeedMode.Continue,
                     };
@@ -2545,7 +2563,9 @@ static bool manualEbLatched;
                 UrbalisState.ATOState = ATOControlState.Coast;
                 UrbalisState.DoorRelease = doorOpen
                     ? DoorReleaseState.Released : DoorReleaseState.Closed;
-                UrbalisState.EnforceBMDisplay = EnforceBMMode.None;
+                // 待激活默认 CM-CBTC，预选图标与上电默认页面一致（AM-CBTC）；重启中 DMI 强制隐藏。
+                UrbalisState.EnforceBMDisplay = standby
+                    ? EnforceBMMode.AM_CBTC : EnforceBMMode.None;
                 UrbalisState.EnforceBMRed = false;
                 UrbalisState.EbPatternSpeedKmh = -1;
                 UrbalisState.RecommendSpeedKmh = -1;
@@ -2567,7 +2587,7 @@ static bool manualEbLatched;
                 downbuttonClickable = false;
             }
 
-            // 刷新 DMI（重启中离开屏保显示特殊页；重启完成待激活由 IsCabScreenStandby 回屏保）
+            // 刷新 DMI（重启中离开屏保显示特殊页；重启完成由正常流程或未激活屏保接管）
             if (lastDrawTime == 0
                 || TimeOfDay.ElapsedMs(lastDrawTime, stateTime) >= Config.RenderInterval)
             {
@@ -2597,7 +2617,7 @@ static bool manualEbLatched;
             SetEnabled(ButtonIds.Crew, true);
             Touch = false;
 
-            // 主动覆盖旧 AtsHandles：旁路透传手动输入，重启中惰行，重启完成待激活 N+EB。
+            // 主动覆盖旧 AtsHandles：旁路透传手动输入，重启中施加紧急制动（待激活兜底为 N+EB）。
             // ApplyHandles 仍尊重 VehicleInterface.AtsOutputSuppressed。
             if (handles != null) ApplyHandles(atsPlugin, handles);
         }
