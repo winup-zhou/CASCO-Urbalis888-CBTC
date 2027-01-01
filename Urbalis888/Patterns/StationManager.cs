@@ -39,6 +39,9 @@ namespace Urbalis888 {
 
         public static bool Arrived;
 
+        /// <summary>虚拟站台已在停车点停稳（虚拟站没有车门/Arrived，用作到站等效，供 DMI 更新下一站/发车时间与 DEP 显示）。</summary>
+        public static bool VirtualStoppedAtStation;
+
         /// <summary>停站完成、车门关闭后车辆已开始移动；直到更换车站或再次开门。</summary>
         public static bool Departed;
 
@@ -62,6 +65,7 @@ namespace Urbalis888 {
             NextStation = new Station();
             Stopped = false;
             Arrived = false;
+            VirtualStoppedAtStation = false;
             Departed = false;
             DoorOpenedAtStation = false;
             LastStopPosition = Config.LessInf;
@@ -83,6 +87,7 @@ namespace Urbalis888 {
                 NextStation = new Station();
                 Stopped = false;
                 Arrived = false;
+                VirtualStoppedAtStation = false;
                 Departed = false;
                 DoorOpenedAtStation = false;
             }
@@ -148,10 +153,19 @@ namespace Urbalis888 {
         public static void Update(VehicleState state, bool doorState) {
             if (!NextStation.Pass)
             {
-                if (state.Speed == 0 && state.Location > NextStation.StopPosition - Config.StationStartDistance)
+                if (Math.Abs(state.Speed) <= 0.1 && state.Location > NextStation.StopPosition - Config.StationStartDistance)
                 {
                     if (!Stopped) Urbalis888Ats.Log("已在站内停稳");
                     Stopped = true;
+                }
+                if (NextStation.Virtual && Stopped
+                    && Math.Abs(state.Speed) <= 0.1
+                    && Math.Abs(NextStation.StopPosition - state.Location) < Config.DoorEnableWindow)
+                {
+                    // 虚拟站没有开门/Arrived 事件：在停车点真正停稳后才视为“到站”，
+                    // 供 DMI 在停稳时更新下一站/发车时间并显示 DEP 倒计时（起步前不会提前显示）。
+                    if (!VirtualStoppedAtStation) Urbalis888Ats.Log("虚拟站台已停稳");
+                    VirtualStoppedAtStation = true;
                 }
                 if (doorState)
                 {
@@ -177,6 +191,7 @@ namespace Urbalis888 {
                     NextStation = new Station();
                     Stopped = false;
                     Arrived = false;
+                    VirtualStoppedAtStation = false;
                     Departed = false;
                     DoorOpenedAtStation = false;
                     Urbalis888Ats.Log("已出站");
@@ -190,6 +205,7 @@ namespace Urbalis888 {
                     NextStation = new Station();
                     Stopped = false;
                     Arrived = false;
+                    VirtualStoppedAtStation = false;
                     Departed = false;
                     DoorOpenedAtStation = false;
                     Urbalis888Ats.Log("已出站");

@@ -885,6 +885,8 @@ static bool manualEbLatched;
                                             && UrbalisState.IdentityAvailable;
             var atStopPosition = Math.Abs(StationManager.NextStation.StopPosition - location) < Config.DoorEnableWindow
                                  && !StationManager.NextStation.Pass;
+            // 停稳判定使用小阈值，避免 BVE 在停车点速度微小抖动导致发车指示/M6 在 Waiting 与 None 间闪烁。
+            var stoppedForDisplay = Math.Abs(state.Speed) <= 0.1;
             // 开门后至少等待配置时长（默认且最小 5 秒），才允许发出关门请求/显示请求关门图标。
             var closeRequestActive = doorOpen
                 && StationManager.NextStation.CloseRequestTime > 0
@@ -927,7 +929,7 @@ static bool manualEbLatched;
             if (!StationManager.Departed && signalMode > OperationLevel.IXL && commHealthy
                 && !UrbalisState.CommunicationBm
                 && !UrbalisState.OffMode && !UrbalisState.RMRMode) {
-                if (state.Speed == 0 && atStopPosition) {
+                if (stoppedForDisplay && atStopPosition) {
                     // M6 优先级（从上到下）：请求关门 > 允许发车 > 扣车/等待 > 其它
                     if (doorOpen && closeRequestActive && StationManager.Arrived) {
                         // CBTC 的 AA 模式不显示请求关门图标，直接向车辆侧请求关门。
@@ -947,7 +949,7 @@ static bool manualEbLatched;
                     } else {
                         UrbalisState.DepartureIndication = DepartureIndicationState.None;
                     }
-                } else if (state.Speed == 0 && holdIndication
+                } else if (stoppedForDisplay && holdIndication
                            && Math.Abs(StationManager.NextStation.StopPosition - location)
                               < Config.StationStartDistance) {
                     UrbalisState.DepartureIndication = DepartureIndicationState.Waiting;
@@ -1580,8 +1582,8 @@ static bool manualEbLatched;
                 forceHideTargetInfo = true;
             }
 
-            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时等车辆停稳（≤0.01km/h）后才归零。
-            var holdStopped = Math.Abs(state.Speed) <= 0.01;
+            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时等车辆停稳（≤0.1km/h）后才归零。
+            var holdStopped = Math.Abs(state.Speed) <= 0.1;
             var stationStopDisplay = localised && signalMode > OperationLevel.IXL
                 && StationManager.NextStation != null
                 && !StationManager.NextStation.Pass
@@ -1638,7 +1640,7 @@ static bool manualEbLatched;
             var externalEmergencyBrake = driverEmergencyBrake
                 || vehicleEmergencyBrakeRequest || otherPluginEmergencyBrake;
             var holdAtStopMoving = holdIndication && StationManager.NextStation != null
-                && state.Speed > 0.01
+                && state.Speed > 0.1
                 // 只有已经在本站停稳/到达后重新起步时才由扣车触发 EB；
                 // 正常进站接近停车点（尚未停稳）不能因扣车提前施加 EB。
                 && (StationManager.Stopped || StationManager.Arrived)
@@ -1797,7 +1799,11 @@ static bool manualEbLatched;
             if (mapPlugin != null && mapPlugin.HasWaysideStation && mapPlugin.WaysideStationId > 0)
             {
                 // “下一站”显示下一停靠站：车站更新时跳过有效跳停车站，避免显示已通过或跳停站。
-                bool includeCurrent = !(StationManager.Stopped || StationManager.Arrived);
+                // 已驶过当前站停车点+stationEndDistance 后，即使旧车站 ID 尚未切换或 Stopped 已被
+                // 出站复位，也不要把旧站重新包含进来（否则出站瞬间“下一站”会短暂回撤到上一站）。
+                bool includeCurrent = ShouldIncludeCurrentStation(
+                    StationManager.Stopped || StationManager.Arrived,
+                    mapPlugin.WaysideStationStopPosition, location);
                 nowNextStationNumber = mapPlugin.GetNextStopStationId(
                     mapPlugin.WaysideStationId, includeCurrent);
             }
@@ -2253,6 +2259,20 @@ static bool manualEbLatched;
                 BaliseCount = 0;
                 FixIncompatibleModes();
             }
+        }
+
+        /// <summary>
+        /// 计算“下一站”是否应包含轨旁当前车站：未停稳/未到站且尚未驶过 stationEndDistance 时为 true；
+        /// 停稳/到站或已越过当前站停车点+stationEndDistance 时为 false（取下一停靠站）。
+        /// 出站瞬间轨旁车站 ID 可能仍为旧站，使用该判断可避免“下一站”回撤到刚驶出的车站。
+        /// </summary>
+        private static bool ShouldIncludeCurrentStation(bool stoppedOrArrived, double waysideStopPosition, double location)
+        {
+            if (stoppedOrArrived) return false;
+            if (waysideStopPosition > -Config.LessInf && waysideStopPosition < Config.LessInf
+                && location > waysideStopPosition + Config.StationEndDistance)
+                return false;
+            return true;
         }
 
         /// <summary>

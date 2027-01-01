@@ -329,7 +329,8 @@ namespace Urbalis888
                        && Math.Abs(station.StopPosition - Location) < Config.DoorEnableWindow
                        && Math.Abs(SpeedKmh) < 0.5
                        && !StationManager.Departed
-                       && (Urbalis888Ats.doorOpen || StationManager.Arrived)
+                       && (Urbalis888Ats.doorOpen || StationManager.Arrived
+                           || (station.Virtual && StationManager.VirtualStoppedAtStation))
                        && Urbalis888Ats.mapPlugin?.TrainHold != true
                        && !AtbEndChange;
             }

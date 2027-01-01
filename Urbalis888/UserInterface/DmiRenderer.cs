@@ -665,11 +665,21 @@ namespace Urbalis888.Display
                                        && !UrbalisState.RMRMode;
             // 车次号/目的地也必须完成定位、识别且通信有效后才显示。
             var vehicleInfoAvailable = identityAvailable;
-            // 虚拟站台在 CBTC 下以 TDT 点亮作为解除占位符的时机。
+            // 虚拟站台在 CBTC 下以“停车点停稳 + TDT 点亮”作为解除占位符/更新下一站与发车时间的时机。
+            // 仅 TDT 点亮（车头车尾刚压入站台闭塞、尚未停稳）时保持原“当前站”显示与空发车时间。
             var virtualTdtRevealed = stationInfoAvailable
                                      && UrbalisState.Level == OperationLevel.CBTC
                                      && StationManager.NextStation.Virtual
-                                     && Urbalis888Ats.mapPlugin?.TdtVisible == true;
+                                     && Urbalis888Ats.mapPlugin?.TdtVisible == true
+                                     && (StationManager.VirtualStoppedAtStation || StationManager.Arrived);
+            // 虚拟站台停稳在停车点（用于顶部发车时间：扣车期间停稳也显示，起步后隐藏）。
+            var virtualAtStop = stationInfoAvailable
+                                && UrbalisState.Level == OperationLevel.CBTC
+                                && StationManager.NextStation.Virtual
+                                && Math.Abs(StationManager.NextStation.StopPosition - Urbalis888Ats.location)
+                                   < Config.DoorEnableWindow
+                                && Math.Abs(UrbalisState.SpeedKmh) < 0.5
+                                && !StationManager.Departed;
             // 现实逻辑：CBTC 刚停稳、开门前显示占位，开门后出现倒计时时才更新。
             var cbtcStopPlaceholder = stationInfoAvailable
                                       && UrbalisState.Level == OperationLevel.CBTC
@@ -685,7 +695,8 @@ namespace Urbalis888.Display
                 topCol2, 39, 20, White);
             if (!RightDialogOpen
                 && (UrbalisState.ShowDepartureCountdown
-                    || (virtualTdtRevealed && StationManager.NextStation.DepartureTime > 0)))
+                    || (virtualTdtRevealed && virtualAtStop
+                        && StationManager.NextStation.DepartureTime > 0)))
             {
                 var depTop = TimeSpan.FromMilliseconds(StationManager.NextStation.DepartureTime);
                 DrawTextCenter(dc,
