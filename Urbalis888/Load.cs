@@ -46,6 +46,21 @@ namespace Urbalis888
 
         // 定位策略：连续 2 个应答器才算定位成功（照 TGMT-CBTC-EX）
         public static int BaliseCount = 0;
+        // ── 记忆定位 / 快速初始化（库内虚拟站台列位） ──────────────────
+        /// <summary>本场景已启动记忆定位会话（车站 JSON memoryLocalization=true）。</summary>
+        public static bool memoryLocalizationActive;
+        /// <summary>已读取过轨旁 StartMemoryLocalization，会话启动判定仅执行一次。</summary>
+        public static bool memoryLocalizationInitialized;
+        /// <summary>本次 Started 为 BVE 跳站；跳站后按目的位置决定是否重新开始记忆定位会话。</summary>
+        private static bool memoryLocalizationJumpPending;
+        /// <summary>96805 快速初始化信标已成功升级 CBTC。</summary>
+        private static bool memoryLocalizationQuickInitialized;
+        /// <summary>会话期间曾进入进路闭塞区（离开后隐藏 L 图标）。</summary>
+        private static bool memoryLocalizationEnteredRouteBlockZone;
+        /// <summary>记忆定位会话保持 IXL 时忽略 96801/96802 的 BM 升级日志只记录一次。</summary>
+        private static bool memoryLocalizationBmHoldLogged;
+        /// <summary>已记录过隐藏 L 图标日志。</summary>
+        private static bool memoryLocalizationHiddenLogged;
         /// <summary>BM 停车点（推荐速度使用）与防护点（紧急制动干预使用）。</summary>
         public static double BMStopPoint = -1;
         public static double BMProtectionPoint = -1;
@@ -334,6 +349,7 @@ namespace Urbalis888
             bool isJump = scenarioReadyForJumpDetection;
             // 对应旧 ATS 插件的 Initialize(int brake)
             ResetState();
+            memoryLocalizationJumpPending = isJump;
             atoInitScenarioIsJump = isJump;
             if (isJump)
             {
@@ -403,6 +419,7 @@ namespace Urbalis888
         private static void OnScenarioCreated(ScenarioCreatedEventArgs e)
         {
             Scenario = e.Scenario;
+            ResetMemoryLocalizationSession();
             localised = false;
             modeAvailableMessageShown = false;
             scenarioDate = DateTime.MinValue;
@@ -469,6 +486,7 @@ namespace Urbalis888
 
         private static void ResetState()
         {
+            ResetMemoryLocalizationSession();
             a1Down = b1Down = atbKeyDown = false;
             time = 0;
             doorOpenTime = 0;
@@ -602,6 +620,24 @@ namespace Urbalis888
             SoundManager.ResetScenarioState();
             ATO.ResetCache();
             FixIncompatibleModes();
+        }
+
+        /// <summary>
+        /// 复位记忆定位会话锁存。场景创建与 BVE 跳站（Started）都会调用，
+        /// 确保跳站到普通站不会沿用库内会话，跳站到记忆定位站则重新等待确认。
+        /// </summary>
+        private static void ResetMemoryLocalizationSession()
+        {
+            memoryLocalizationActive = false;
+            memoryLocalizationInitialized = false;
+            memoryLocalizationJumpPending = false;
+            memoryLocalizationQuickInitialized = false;
+            memoryLocalizationEnteredRouteBlockZone = false;
+            memoryLocalizationBmHoldLogged = false;
+            memoryLocalizationHiddenLogged = false;
+            // 跳站/复位时同步清除显示状态，避免旧会话的 L 图标残留。
+            UrbalisState.MemoryLocalization = MemoryLocalizationState.None;
+            UrbalisState.MemoryLocalizationVisible = false;
         }
 
         // ───────────────────────────── 触控 ─────────────────────────────

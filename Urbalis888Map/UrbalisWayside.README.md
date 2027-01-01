@@ -18,6 +18,9 @@
     { "start": 0, "end": 3000 },
     { "start": 5000, "end": 9000 }
   ],
+  "routeBlockZones": [
+    { "start": 0, "end": 1000 }
+  ],
   "signalCancelIndex": 255,
   "signalLightingScheme": "Dark",
   "signalSpecialIndex": 3,
@@ -49,6 +52,7 @@
       "location": 0,
       "stopPosition": 0,
       "pass": false,
+      "memoryLocalization": false,
       "nextStationId": 2,
       "doorSide": 1,
       "routeOpenTime": "09:54:00",
@@ -101,6 +105,16 @@
 - `territories`：可选的 CBTC 区域数组，用于不连续的 CBTC 区域；配置后覆盖 `territory`。
   相邻/重叠区段会合并。列车车尾完全出清一个 CBTC 区域后失去定位并清零应答器计数，
   下一次进入 CBTC 区域必须重新计数两个应答器，再完成头部识别后才可升级。
+- `routeBlockZones`：可选的**库内进路闭塞**区段数组，每项 `{ "start": ..., "end": ... }`。
+  每个区段必须完整位于某个 CBTC 区域内，否则记录日志并忽略该区段。区段内即使列车处于
+  CBTC，也按固定闭塞防护：两个信号机之间只允许一辆车，前方闭塞被其他列车占用时授权终点
+  停在该闭塞入口信号机前；区段内信号机始终点亮（按闭塞占用显示红/开放），不因
+  `signalLightingScheme` 灭灯或使用特殊灯位。区段内（`[start, end)`）的计轴区段不参与
+  正常头部识别，`end` 处的区段可作为转换轨/正线的正常识别入口。CBTC 防护始终要求
+  无线电可用；无正常识别时只有在进路闭塞内、已定位且无线电正常才授予 CBTC 授权，
+  且授权不越过该区段末端。**进路闭塞区内默认不启用 ATO**（车头进入该区即自动退出 AM
+  转 CM，区内无法重新接通；离开区域后恢复），且**区内不布置 BM 信标（96801/96802）**：
+  信号机常亮由本轨旁逻辑控制，不依赖点式 BM 授权；96803 定位 FB 与 96804/96805 仍可布置。
 - `radioZones`：无线覆盖区段数组，支持多个区段；为空表示全线覆盖（原 INI `[radiozone]`）
 - `alwaysLitZones`：常点灯区段数组，支持多个区段；为空表示没有常点灯区（原 INI `[alwayslit]`）
 - `permanentSpeedLimits`：永久限速，始终有效（原 96810/旧格式限速）
@@ -111,7 +125,9 @@
   - `openTime`：开放时间；列车到达该时间后此防护点不再限制移动授权
 - `stations`：每个车站一个对象
   - `id`：当前站 ID
-  - `nextStationId`：下一站 ID（不是站名，DMI 下一站使用）
+  - `nextStationId`：下一站 ID（不是站名，DMI 下一站使用）；显式 `-1` 表示**没有下一站信息**
+    （DMI 下一站显示 `---`，ATO 不可用）；省略该字段时仍按排序后的下一站自动补齐；
+    `0` 也按无下一站处理（兼容旧配置）
   - `location` / `stopPosition`：车站位置 / 停车点
   - `pass`：是否跳停
   - `doorSide`：1 左 / 2 右 / 3 两侧（原 96821）
@@ -130,8 +146,13 @@ BM（无论是否有通信）和 IXL 下 ATO 不知道本站要跳停，仍按�
   - `atbValidDistance`：本站 ATB 有效显示范围 [m]；未配置时使用顶层值
   - `passDisplayDistance`：本站跳停图标显示范围 [m]；未配置时使用顶层值
   - `hasPlatformDoors`：是否有站台门
+  - `memoryLocalization`：可选，默认 `false`。仅对 `virtual = true` 的车站有效；为 `true` 时
+    该虚拟站作为记忆定位站（库内列位）：列车从该站出发时显示闪烁的 `L`，通过 96804 确认
+    成功后显示固定 `L` 并建立记忆定位，失败则显示打叉 `L` 并清除定位；确认成功且无线电正常
+    时通过 96805 可直接升级 CBTC，否则保持 IXL，直到转换轨完成正常识别。当前实现读取
+    排序后的第一站（库内起始站）是否启用记忆定位。
   - `virtual`：站台类型；`false` 为实体站台，`true` 为虚拟站台。虚拟站台不提供车门使能、
-    不输出 PSD 状态，仅作为 ATB 目标停车点
+    不输出 PSD 状态；可作为 ATB 目标停车点，也可作为记忆定位站/转换轨虚拟站台
     ATB 场景下将当前车站的 `nextStationId` 指向下一座 `virtual=true` 的虚拟车站；虚拟车站的
     `nextStationId` 通常为 `0`，表示没有后续车站。
 - `psdOpenDelay`：检测到车门打开后延迟多少毫秒打开 PSD（站台门）
@@ -162,6 +183,9 @@ BM（无论是否有通信）和 IXL 下 ATO 不知道本站要跳停，仍按�
 PSD 模拟由轨旁插件根据 BVE 车门状态统一控制：关门延迟从车门开始关闭时起算，
 不会等到车门完全关好后才启动；若 BVE 车门状态不可用，则回退到原有的
 `DoorOpen` 实际反馈逻辑。
+**只有车辆停准在站台停车点（`StopAtPos` 且速度约为 0）时才进行站台门联动**：
+车辆未停准/通过站台时，即使车门状态变化也不会触发 PSD 开或关；停车过程会同步门状态
+边沿，避免停准瞬间误触发。
 
 ## 时间输入校验与兜底
 
@@ -238,6 +262,7 @@ Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protec
   车辆定位计数。测试线路使用 `Eurobalise_Blank/Eurobalise.x`，模型放在对应
   `Beacon.Put` 逻辑位置前 5m。
 - 96828 / 96829 已删除；前车防护由轨旁直接读取 BVE 前车（`Scenario.Trains`）计算。
+- 96804 / 96805 为记忆定位确认/快速初始化信标，详见 [BEACON_STANDARD.md](../BEACON_STANDARD.md)。
 
 ## CBTC 区域信号机表示与扣车站
 
@@ -273,6 +298,11 @@ Map 日志输出 `BmSignal: nextSignal=..., displayedStop=true, stop=..., protec
   位于前行列车车长范围内并被占用的信号机按红灯处理。
 - 特殊常点灯位置（如 CBTC 区域边界的首架信号机、终端阻挡信号机）可通过
   `alwaysLitZones` 指定。
+- 配置了 `routeBlockZones` 时，区段内信号机强制始终点亮，并按固定闭塞占用显示：红/开放
+  由前方闭塞是否被其他列车占用决定；该规则优先于点灯方案，扣车/站台门强制红灯仍适用。
+  信号机归属按闭区间 `[start, end]` 判断（位于区域末端 `end` 的信号机如 1000m 也按进路
+  闭塞始终点亮并保护其前方固定闭塞）；车头位置与识别区段排除使用半开区间 `[start, end)`，
+  `end` 处的区段可作为正常识别入口。进路闭塞区内不布置 BM 信标（96801/96802）。
 
 ## TDT（车站倒计时器）
 

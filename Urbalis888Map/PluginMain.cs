@@ -343,6 +343,12 @@ namespace Urbalis888.Map
         public IReadOnlyList<WaysideSpeedLimit> WaysideSpeedLimits => WaysideSettings.SpeedLimits;
         /// <summary>JSON 中配置的场景日期；未配置时为 MinValue。</summary>
         public DateTime ScenarioDate => WaysideSettings.ScenarioDate;
+        /// <summary>起始车站（按停车点排序后的第一站）是否启用记忆定位；静态轨旁配置。</summary>
+        public bool StartMemoryLocalization => WaysideSettings.StartMemoryLocalization;
+        /// <summary>是否配置了进路闭塞区域（仅计入校验通过的区间）。</summary>
+        public bool HasRouteBlockZones => WaysideSettings.RouteBlockZones.Count > 0;
+        /// <summary>当前车头是否位于某个进路闭塞区域的半开区间 [start, end) 内；每个 Tick 更新。</summary>
+        public bool InRouteBlockZone { get; private set; }
         public bool HasWaysideStation { get; private set; }
         public int WaysideStationId { get; private set; }
         public int WaysideStationNextId { get; private set; }
@@ -403,6 +409,7 @@ namespace Urbalis888.Map
         private bool lastUpgradeBlocked;
         private double lastBmBlockedSignal = -1;
         private double lastBmOccupiedBlockSection = double.NaN;
+        private double lastRouteBlockLimitSignal = double.NaN;
 
         public UrbalisMapPlugin(PluginBuilder builder) : base(builder)
         {
@@ -466,6 +473,7 @@ namespace Urbalis888.Map
                 HeadIdentified = false;
                 RouteOpen = true;
                 UpgradeBlockedBySignal = false;
+                InRouteBlockZone = false;
                 HasBmMainAuthority = false;
                 HasBmSignalStop = false;
                 HasBmTrainBlockStop = false;
@@ -477,6 +485,7 @@ namespace Urbalis888.Map
                 lastBmMainBeacon = double.NaN;
                 lastBmBlockedSignal = -1;
                 lastBmOccupiedBlockSection = double.NaN;
+                lastRouteBlockLimitSignal = double.NaN;
                 TrainHold = false;
                 NextStaPass = false;
                 StationLocation = 0;
@@ -545,6 +554,7 @@ namespace Urbalis888.Map
         private void OnScenarioClosed(EventArgs e)
         {
             DisposeScenarioObjects();
+            InRouteBlockZone = false;
             tdtTextures?.Dispose();
             tdtTextures = null;
             TdtVisible = false;
@@ -585,6 +595,7 @@ namespace Urbalis888.Map
 
             try
             {
+                UpdateRouteBlockState();
                 UpdatePlatformDoorSimulation(CurrentTime.TotalMilliseconds);
                 SyncPsdInterface();
                 UpdateTdt();
@@ -747,6 +758,9 @@ namespace Urbalis888.Map
         {
             if (sections == null || sectionIndex < 0 || sectionIndex >= sections.Count) return false;
             var start = sections[sectionIndex].Location;
+            // 进路闭塞区域（半开区间 [start, end)）内的计轴区段不参与正常列车识别；
+            // 位于区域末端 end 的区段仍可作为正常识别入口。
+            if (TryGetRouteBlockZone(start, false, out _)) return false;
             if (IsInCBTCTerritory(start)) return true;
             var end = SectionEnd(sectionIndex, sections);
             return end - start >= WaysideSettings.MinTrainLength;
@@ -852,6 +866,135 @@ namespace Urbalis888.Map
             return false;
         }
 
+        // ───────────────────────────── 进路闭塞（固定闭塞） ─────────────────────────────
+
+        /// <summary>
+        /// 查找包含指定位置的进路闭塞区域。includeEnd=false 时使用半开区间 [start, end)，
+        /// 用于车头位置与计轴区段起点；includeEnd=true 时包含末端 end，
+        /// 用于位于区域末端的信号机（末端信号机属于进路闭塞，始终点亮）。
+        /// </summary>
+        private static bool TryGetRouteBlockZone(double location, bool includeEnd,
+            out MapConfig.Range zone)
+        {
+            foreach (var range in WaysideSettings.RouteBlockZones)
+            {
+                if (location < range.Start) continue;
+                if (includeEnd ? location <= range.End : location < range.End)
+                {
+                    zone = range;
+                    return true;
+                }
+            }
+            zone = default;
+            return false;
+        }
+
+        private static bool IsRouteBlockSignalLocation(double location)
+            => TryGetRouteBlockZone(location, true, out _);
+
+        /// <summary>
+        /// 更新“车头是否处于进路闭塞”状态并记录进入/离开日志（仅状态变化时输出一行）。
+        /// </summary>
+        private void UpdateRouteBlockState()
+        {
+            var inZone = TryGetRouteBlockZone(SelfTrainLocation, false, out var zone);
+            if (inZone == InRouteBlockZone) return;
+            InRouteBlockZone = inZone;
+            MapLog.Write(inZone
+                ? $"RouteBlock: 进入进路闭塞 [{zone.Start:F1}, {zone.End:F1})，位置={SelfTrainLocation:F1}m"
+                : $"RouteBlock: 离开进路闭塞，位置={SelfTrainLocation:F1}m");
+        }
+
+        /// <summary>
+        /// 信号机控制的固定闭塞：从信号机位置到下一个信号机位置；没有下一个信号机时
+        /// 到所在进路闭塞区域末端（区域末端非法时退回 SectionEnd）。
+        /// </summary>
+        private bool TryGetRouteBlockFixedBlock(Section signalSection,
+            out double blockStart, out double blockEnd)
+        {
+            blockStart = 0;
+            blockEnd = 0;
+            if (signalSection == null) return false;
+            blockStart = signalSection.Location;
+            var nextSignal = FindFirstSignalSectionAfter(blockStart);
+            var nextSignalLocation = nextSignal != null ? nextSignal.Location : double.NaN;
+            var zoneEnd = double.NaN;
+            if (TryGetRouteBlockZone(blockStart, true, out var zone)) zoneEnd = zone.End;
+            var sectionEnd = double.NaN;
+            var sections = sectionManager?.Sections;
+            if (nextSignal == null && sections != null)
+            {
+                var index = GetSectionIndex(blockStart, sections);
+                if (index >= 0 && index < sections.Count)
+                {
+                    sectionEnd = SectionEnd(index, sections);
+                }
+            }
+            blockEnd = ResolveRouteBlockEnd(blockStart, nextSignalLocation, zoneEnd, sectionEnd);
+            return blockEnd > blockStart;
+        }
+
+        /// <summary>
+        /// 进路闭塞固定闭塞终点：优先下一个信号机位置；没有下一个信号机时取所在
+        /// 进路闭塞区域末端；区域末端不可用时退回 SectionEnd。
+        /// </summary>
+        private static double ResolveRouteBlockEnd(double blockStart, double nextSignalLocation,
+            double zoneEnd, double sectionEnd)
+        {
+            if (!double.IsNaN(nextSignalLocation) && nextSignalLocation > blockStart)
+            {
+                return nextSignalLocation;
+            }
+            if (!double.IsNaN(zoneEnd) && zoneEnd > blockStart) return zoneEnd;
+            if (!double.IsNaN(sectionEnd) && sectionEnd > blockStart) return sectionEnd;
+            return blockStart;
+        }
+
+        /// <summary>固定闭塞 [blockStart, blockEnd) 与列车 [trainTail, trainHead] 是否重叠。</summary>
+        private static bool IsBlockRangeOccupied(double blockStart, double blockEnd,
+            double trainHead, double trainTail)
+        {
+            return blockEnd > blockStart && trainTail < blockEnd && trainHead > blockStart;
+        }
+
+        /// <summary>固定闭塞区间被他列车（车尾到车头）占用时返回 true。</summary>
+        private bool IsFixedBlockOccupied(double blockStart, double blockEnd)
+        {
+            if (blockEnd <= blockStart) return false;
+            var trains = scenario?.Trains;
+            if (trains == null) return false;
+            foreach (var pair in trains)
+            {
+                var train = pair.Value;
+                if (train == null || !train.IsEnabled) continue;
+                if (!string.IsNullOrEmpty(MapConfig.PreTrainTrackKey)
+                    && train.TrainInfo?.TrackKey != MapConfig.PreTrainTrackKey) continue;
+                var trainHead = train.Location;
+                var trainTail = trainHead - MapConfig.PreTrainLength;
+                if (IsBlockRangeOccupied(blockStart, blockEnd, trainHead, trainTail)) return true;
+            }
+            return false;
+        }
+
+        private static int DecideRouteBlockSignal(bool behindSelf, bool blockOccupied, int original)
+        {
+            if (behindSelf || blockOccupied) return 0;
+            return original == 1 ? 1 : 2;
+        }
+
+        /// <summary>
+        /// 进路闭塞内的信号机显示：始终点亮（绝不灭灯），按列车后方/闭塞占用显示红灯，
+        /// 否则显示开放（侧股保留 1，其余 2），覆盖所有点灯方案及特殊灯位、常点灯区域。
+        /// </summary>
+        private int GetRouteBlockSignal(Section section, int original)
+        {
+            var behindSelf = section.Location < SelfTrainLocation;
+            var blockOccupied = !behindSelf
+                && TryGetRouteBlockFixedBlock(section, out var blockStart, out var blockEnd)
+                && IsFixedBlockOccupied(blockStart, blockEnd);
+            return DecideRouteBlockSignal(behindSelf, blockOccupied, original);
+        }
+
         /// <summary>统一信号机表示：0 禁止越过 / 1 开放侧股 / 2 开放直股；灭灯使用配置索引。</summary>
         private int TransformSignal(Section section, int source)
         {
@@ -891,6 +1034,14 @@ namespace Urbalis888.Map
 
         private int GetSchemeSignal(Section section, int original)
         {
+            // 进路闭塞内的信号机覆盖所有点灯方案（含 alwaysLitZones 与 LitSpecial）：
+            // 始终点亮，列车后方或固定闭塞被占用时红灯，否则按占用开放。
+            // IsHoldStationSignal / IsPlatformDoorOpenStationSignal 的强制红灯在调用方继续应用。
+            if (IsRouteBlockSignalLocation(section.Location))
+            {
+                return GetRouteBlockSignal(section, original);
+            }
+
             var alwaysLit = IsInAlwaysLitZone(section.Location);
             // 只有已定位、已识别且无线可用才进入 CBTC 点灯方案；
             // 未定位或未识别时即使车载等级显示 CBTC，信号机仍按非 CBTC 方式点灯。
@@ -1227,34 +1378,45 @@ namespace Urbalis888.Map
                 psdDoorClosingStarted = false;
             }
 
-            var doorClosing = IsAnyCarDoorClosing();
-            if (doorClosing)
-            {
-                if (!psdDoorClosingStarted && psdTargetOpen)
-                {
-                    SchedulePsdAction(false, now, station);
-                }
-                psdDoorClosingStarted = true;
-            }
-            else if (DoorOpen && psdDoorClosingStarted && !psdTargetOpen)
-            {
-                // 关门过程中车门重新打开：恢复站台门打开目标。
-                psdDoorClosingStarted = false;
-                SchedulePsdAction(true, now, station);
-            }
-
-            if (DoorOpen != lastDoorOpen)
+            // 站台门联动只在车辆停准（停准标识 + 在站 + 速度约为 0）时由车门状态变化触发；
+            // 未停准时同步车门状态并清除关门起始标记，避免恢复停准瞬间把旧状态当成边沿。
+            var stoppedAtPlatform = StopAtPos && AtStation && Math.Abs(SelfTrainSpeed) <= 0.01;
+            if (!stoppedAtPlatform)
             {
                 lastDoorOpen = DoorOpen;
-                if (DoorOpen)
+                psdDoorClosingStarted = false;
+            }
+            else
+            {
+                var doorClosing = IsAnyCarDoorClosing();
+                if (doorClosing)
                 {
+                    if (!psdDoorClosingStarted && psdTargetOpen)
+                    {
+                        SchedulePsdAction(false, now, station);
+                    }
+                    psdDoorClosingStarted = true;
+                }
+                else if (DoorOpen && psdDoorClosingStarted && !psdTargetOpen)
+                {
+                    // 关门过程中车门重新打开：恢复站台门打开目标。
                     psdDoorClosingStarted = false;
                     SchedulePsdAction(true, now, station);
                 }
-                else if (!psdDoorClosingStarted)
+
+                if (DoorOpen != lastDoorOpen)
                 {
-                    // BVE 车门状态不可用或已瞬时关闭时，保留原有 DoorOpen 反馈兜底。
-                    SchedulePsdAction(false, now, station);
+                    lastDoorOpen = DoorOpen;
+                    if (DoorOpen)
+                    {
+                        psdDoorClosingStarted = false;
+                        SchedulePsdAction(true, now, station);
+                    }
+                    else if (!psdDoorClosingStarted)
+                    {
+                        // BVE 车门状态不可用或已瞬时关闭时，保留原有 DoorOpen 反馈兜底。
+                        SchedulePsdAction(false, now, station);
+                    }
                 }
             }
 
@@ -1512,15 +1674,79 @@ namespace Urbalis888.Map
                 }
             }
 
+            // 进路闭塞（固定闭塞）限制：列车位于进路闭塞内时，扫描前方（当前区域内）信号机，
+            // 检查其控制的固定闭塞是否被其它 enabled 列车占用；首个被占用闭塞将其信号机前
+            // 安全距离作为 MA 上限。该限制对已识别 CBTC 与快速初始化 CBTC（未完成正常识别）均生效。
+            var inRouteBlock = TryGetRouteBlockZone(SelfTrainLocation, false, out var routeBlockZone);
+            if (inRouteBlock && sections != null)
+            {
+                Section routeBlockLimitSignal = null;
+                var routeBlockLimitBlockStart = 0.0;
+                var routeBlockLimitBlockEnd = 0.0;
+                for (var i = 0; i < sections.Count; i++)
+                {
+                    if (!(sections[i] is Section signalSection)) continue;
+                    if (signalSection.Location <= SelfTrainLocation) continue;
+                    // 只检查当前进路闭塞区域内的信号机（末端信号机位于区域末端，参与固定闭塞保护）。
+                    if (signalSection.Location < routeBlockZone.Start
+                        || signalSection.Location > routeBlockZone.End) continue;
+                    if (!SectionHasSignal(signalSection)) continue;
+                    if (!TryGetRouteBlockFixedBlock(signalSection, out var blockStart, out var blockEnd))
+                    {
+                        continue;
+                    }
+                    if (!IsFixedBlockOccupied(blockStart, blockEnd)) continue;
+                    routeBlockLimitSignal = signalSection;
+                    routeBlockLimitBlockStart = blockStart;
+                    routeBlockLimitBlockEnd = blockEnd;
+                    break;
+                }
+
+                if (routeBlockLimitSignal != null)
+                {
+                    var routeBlockLimit = routeBlockLimitSignal.Location - MapConfig.SafetyDistance;
+                    ma = Math.Min(ma, routeBlockLimit);
+                    signalLimitedMa = Math.Min(signalLimitedMa, routeBlockLimit);
+                    if (double.IsNaN(lastRouteBlockLimitSignal)
+                        || Math.Abs(lastRouteBlockLimitSignal - routeBlockLimitSignal.Location) > 0.01)
+                    {
+                        MapLog.Write($"RouteBlock: MA 被占用闭塞限制，signal={routeBlockLimitSignal.Location:F1}, "
+                                     + $"block={routeBlockLimitBlockStart:F1}-{routeBlockLimitBlockEnd:F1}, "
+                                     + $"limit={routeBlockLimit:F1}, MA={ma:F1}");
+                        lastRouteBlockLimitSignal = routeBlockLimitSignal.Location;
+                    }
+                }
+                else if (!double.IsNaN(lastRouteBlockLimitSignal))
+                {
+                    lastRouteBlockLimitSignal = double.NaN;
+                    MapLog.Write($"RouteBlock: 前方固定闭塞空闲，MA 限制解除，MA={ma:F1}");
+                }
+            }
+            else if (!double.IsNaN(lastRouteBlockLimitSignal))
+            {
+                lastRouteBlockLimitSignal = double.NaN;
+                MapLog.Write($"RouteBlock: 已离开进路闭塞，MA 限制解除，MA={ma:F1}");
+            }
+
             // 识别未完成前不给予 CBTC 移动授权（“列车识别完成后授予 CBTC_MA”）
             var maTrainLength = Math.Max(SelfTrainLength, WaysideSettings.MinTrainLength);
             var trainInCbtcTerritory = IsTrainInCBTCTerritory(
                 SelfTrainLocation, SelfTrainLocation - maTrainLength);
             if (!TrainIdentified || !trainInCbtcTerritory)
             {
-                // CBTC 移动授权的有效性前提：列车仍在 CBTC 区域内且已完成识别。
-                ma = Math.Min(ma, SelfTrainLocation);
-                signalLimitedMa = Math.Min(signalLimitedMa, SelfTrainLocation);
+                // 进路闭塞内（快速初始化 CBTC）允许未完成正常识别的列车保留 CBTC 移动授权，
+                // 但必须已定位且无线可用，且授权终点限制在当前进路闭塞区域的末端。
+                if (!TrainIdentified && inRouteBlock && Localised && RadioAvailable)
+                {
+                    ma = Math.Min(ma, routeBlockZone.End);
+                    signalLimitedMa = Math.Min(signalLimitedMa, routeBlockZone.End);
+                }
+                else
+                {
+                    // CBTC 移动授权的有效性前提：列车仍在 CBTC 区域内且已完成识别。
+                    ma = Math.Min(ma, SelfTrainLocation);
+                    signalLimitedMa = Math.Min(signalLimitedMa, SelfTrainLocation);
+                }
             }
 
             // 授权终点限制在 CBTC 区域末端之后；额外留出一列车长度，
@@ -1680,6 +1906,17 @@ namespace Urbalis888.Map
         {
             if (section == null) return false;
             var original = GetOriginalSignalIndex(section);
+            // 进路闭塞内信号机始终点亮，按固定闭塞占用显示；不能再用 BVE 原始红灯提前判关闭。
+            if (IsRouteBlockSignalLocation(section.Location))
+            {
+                var routeBlockDisplay = GetRouteBlockSignal(section, original);
+                if (routeBlockDisplay != WaysideSettings.SignalCancelIndex
+                    && IsHoldStationSignal(section))
+                {
+                    routeBlockDisplay = 0;
+                }
+                return routeBlockDisplay != 0;
+            }
             if (original == 0) return false;
             if (!IsInCBTCTerritory(section.Location)) return true;
 

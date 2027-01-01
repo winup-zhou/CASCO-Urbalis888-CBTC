@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using BveEx.Extensions.Native;
 using BveEx.Extensions.Native.Input;
@@ -225,11 +226,26 @@ namespace Urbalis888
                 case 96802:
                     // Urbalis 主 / Urbalis 填充
                     if (!localised) BaliseCount += 1;
-                    if (signalMode < OperationLevel.BM
-                        && (mapPlugin == null || !mapPlugin.UpgradeBlockedBySignal))
+                    if (signalMode < OperationLevel.BM)
                     {
-                        signalMode = OperationLevel.BM;
-                        RMstatus = false;
+                        var holdIxl = ShouldHoldIxlForMemoryLocalization();
+                        if (!holdIxl && (mapPlugin == null || !mapPlugin.UpgradeBlockedBySignal))
+                        {
+                            signalMode = OperationLevel.BM;
+                            RMstatus = false;
+                        }
+                        else if (holdIxl)
+                        {
+                            // 记忆定位会话未完成（确认前/确认失败/未快速初始化）期间，
+                            // 库内 96801/96802 不按普通点式 BM 流程提前升级，保持 IXL。
+                            if (!memoryLocalizationBmHoldLogged)
+                            {
+                                memoryLocalizationBmHoldLogged = true;
+                                Log($"记忆定位: 会话未完成，保持 IXL 并忽略 {data.Type} 的 BM 升级 (状态={UrbalisState.MemoryLocalization})");
+                                PluginLog.Write($"记忆定位: 保持 IXL，忽略 {data.Type} 触发的 BM 升级 "
+                                    + $"(位置={location:F1}, 状态={UrbalisState.MemoryLocalization})");
+                            }
+                        }
                     }
                     if (!UrbalisState.RadioFailure) FixIncompatibleModes();
                     if (signalMode == OperationLevel.BM)
@@ -304,10 +320,125 @@ namespace Urbalis888
                     break;
                 case 96803:
                     // Urbalis 定位
+                    if (memoryLocalizationActive
+                        && UrbalisState.MemoryLocalization == MemoryLocalizationState.Pending)
+                    {
+                        // 记忆定位确认前，库内早期 FB 不参与定位，避免未确认就建立定位；
+                        // 确认失败后（Failed）恢复计数，正常 96803 重新累计定位。
+                        Log("记忆定位: 确认前忽略 96803 定位应答器（不累计定位）");
+                        break;
+                    }
                     if (!localised) BaliseCount += 1;
                     FixIncompatibleModes();
                     break;
+                case 96804:
+                    // 记忆定位确认信标：Optional=1 成功，0 或其它值失败
+                    if (!memoryLocalizationActive)
+                    {
+                        Log($"记忆定位: 未处于记忆定位会话，忽略 96804 确认信标 (Optional={data.Optional})");
+                        break;
+                    }
+                    if (data.Optional == 1)
+                    {
+                        // 确认成功即由记忆位置建立定位，但保持当前级别（IXL）等待 96805 快速初始化。
+                        UrbalisState.MemoryLocalization = MemoryLocalizationState.Confirmed;
+                        localised = true;
+                        BaliseCount = 0;
+                        FixIncompatibleModes();
+                        Log($"记忆定位: 确认成功（Optional={data.Optional}），已由记忆位置建立定位");
+                        PluginLog.Write($"记忆定位: 确认成功 (Optional={data.Optional}, 位置={location:F1}, "
+                            + $"定位={localised}, 级别={signalMode})");
+                    }
+                    else
+                    {
+                        // 确认失败：清除定位并允许后续 96803 正常重新累计定位。
+                        UrbalisState.MemoryLocalization = MemoryLocalizationState.Failed;
+                        localised = false;
+                        BaliseCount = 0;
+                        FixIncompatibleModes();
+                        Log($"记忆定位: 确认失败（Optional={data.Optional}），已清除定位，等待 96803 重新定位");
+                        PluginLog.Write($"记忆定位: 确认失败（Optional={data.Optional}） 已清除定位，"
+                            + $"等待正常 96803 重新定位 (位置={location:F1}, 级别={signalMode})");
+                    }
+                    // 无论成功/失败，L 图标保持显示（直到离开进路闭塞区或正常识别完成）。
+                    break;
+                case 96805:
+                    // 快速初始化信标：仅记忆定位已确认、无线正常且设备能力完整时直接升级 CBTC
+                    if (!memoryLocalizationActive)
+                    {
+                        Log($"记忆定位: 未处于记忆定位会话，忽略 96805 快速初始化信标 (Optional={data.Optional})");
+                        break;
+                    }
+                    {
+                        var blockReason = GetQuickInitializationBlockReason();
+                        if (blockReason == null)
+                        {
+                            signalMode = OperationLevel.CBTC;
+                            RMstatus = false;
+                            BMPreselectedInRm = false;
+                            FixIncompatibleModes();
+                            memoryLocalizationQuickInitialized = true;
+                            var radioInZone = mapPlugin?.IsInRadioZone(location) ?? false;
+                            Log($"记忆定位: 快速初始化成功，升级CBTC (位置={location:F1}, 确认={UrbalisState.MemoryLocalization}, "
+                                + $"定位={localised}, 无线电={radioInZone})");
+                            PluginLog.Write($"记忆定位: 快速初始化成功，升级CBTC (Optional={data.Optional}, "
+                                + $"位置={location:F1}, 确认={UrbalisState.MemoryLocalization}, 定位={localised}, "
+                                + $"设备={deviceCapability}, 无线区内={radioInZone}, "
+                                + $"RadioFailure={UrbalisState.RadioFailure}, 级别={signalMode})");
+                        }
+                        else
+                        {
+                            var radioInZone = mapPlugin?.IsInRadioZone(location);
+                            Log($"记忆定位: 快速初始化未执行: {blockReason}");
+                            PluginLog.Write($"记忆定位: 快速初始化未执行: {blockReason} (位置={location:F1}, "
+                                + $"确认={UrbalisState.MemoryLocalization}, 定位={localised}, "
+                                + $"设备={deviceCapability}, 无线区内={radioInZone}, "
+                                + $"RadioFailure={UrbalisState.RadioFailure}, 级别={signalMode})");
+                        }
+                    }
+                    break;
             }
+        }
+
+        /// <summary>
+        /// 快速初始化信标（96805）升级 CBTC 前的条件检查。
+        /// 返回 null 表示满足全部条件；否则返回具体未满足原因（用于日志）。
+        /// 无线电判断直接使用当前位置 mapPlugin.IsInRadioZone(location)、
+        /// 设备能力与 RadioFailure，不依赖可能滞后一帧的 mapPlugin.RadioAvailable。
+        /// </summary>
+        private static string GetQuickInitializationBlockReason()
+        {
+            var reasons = new List<string>();
+            if (UrbalisState.MemoryLocalization != MemoryLocalizationState.Confirmed)
+                reasons.Add($"记忆定位未确认(状态={UrbalisState.MemoryLocalization})");
+            if (!localised) reasons.Add("未定位");
+            if (deviceCapability != DeviceCapability.Full)
+                reasons.Add($"设备能力不足({deviceCapability}，需要Full)");
+            if (mapPlugin == null)
+                reasons.Add("无MAP插件");
+            else if (!mapPlugin.IsInRadioZone(location))
+                reasons.Add($"当前位置不在无线覆盖区(location={location:F1})");
+            if (UrbalisState.RadioFailure) reasons.Add("无线电故障(RadioFailure)");
+            if (signalMode == OperationLevel.CBTC)
+                reasons.Add("已处于CBTC");
+            else if (signalMode > OperationLevel.CBTC)
+                reasons.Add($"级别异常({signalMode})");
+            return reasons.Count == 0 ? null : string.Join("; ", reasons);
+        }
+
+        /// <summary>
+        /// 记忆定位会话未完成（确认前/确认失败/未完成快速初始化）期间是否应保持 IXL：
+        /// 配置了进路闭塞区时，在库内进路闭塞区（InRouteBlockZone）内保持 IXL；
+        /// 无进路闭塞区配置时，在 L 图标显示期间（正常识别完成前）保持 IXL。
+        /// 离开进路闭塞区/正常识别完成/快速初始化成功后恢复正常 96801/96802 逻辑。
+        /// </summary>
+        private static bool ShouldHoldIxlForMemoryLocalization()
+        {
+            if (!memoryLocalizationActive || memoryLocalizationQuickInitialized) return false;
+            if (UrbalisState.MemoryLocalization == MemoryLocalizationState.None) return false;
+            if (mapPlugin != null && mapPlugin.HasRouteBlockZones)
+                return mapPlugin.InRouteBlockZone;
+            return UrbalisState.MemoryLocalizationVisible;
         }
 
         internal static void SetSignal(int signal)

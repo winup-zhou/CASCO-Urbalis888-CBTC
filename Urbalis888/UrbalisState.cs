@@ -97,6 +97,22 @@ namespace Urbalis888
         Automatic = 2,
     }
 
+    /// <summary>记忆定位确认状态（库内虚拟站台列位，由 96804 确认信标推进）。</summary>
+    public enum MemoryLocalizationState
+    {
+        /// <summary>未启用记忆定位。</summary>
+        None = 0,
+
+        /// <summary>已进入记忆定位会话，等待 96804 确认信标。</summary>
+        Pending = 1,
+
+        /// <summary>96804 确认成功，已由记忆位置建立定位。</summary>
+        Confirmed = 2,
+
+        /// <summary>96804 确认失败，已清除定位并等待正常应答器重新定位。</summary>
+        Failed = 3,
+    }
+
     /// <summary>超速 / 干预等级（A1 色块）。</summary>
     public enum EbLevelState
     {
@@ -189,6 +205,10 @@ namespace Urbalis888
 
         /// <summary>轨旁是否已完成头部识别（CBTC 升级前置条件）。</summary>
         public static bool TrainIdentified { get; set; }
+        /// <summary>记忆定位确认状态。</summary>
+        public static MemoryLocalizationState MemoryLocalization { get; set; } = MemoryLocalizationState.None;
+        /// <summary>DMI 是否显示记忆定位 L 图标（离开进路闭塞区或正常识别完成后隐藏）。</summary>
+        public static bool MemoryLocalizationVisible { get; set; }
         /// <summary>列车已完成识别（定位、头部识别、无线通信均有效）。</summary>
         public static bool IdentityAvailable { get; set; }
         /// <summary>当前 CM/AM 可用（已定位、有有效移动授权）。</summary>
@@ -348,6 +368,8 @@ namespace Urbalis888
             Localised = false;
             RadioAvailable = false;
             TrainIdentified = false;
+            MemoryLocalization = MemoryLocalizationState.None;
+            MemoryLocalizationVisible = false;
             IdentityAvailable = false;
             CmAmAvailable = false;
             LocalisedMovementAuthorityValid = false;

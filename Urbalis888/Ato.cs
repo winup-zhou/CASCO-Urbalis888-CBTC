@@ -27,15 +27,20 @@ namespace Urbalis888 {
         private const double RecommendationFeedforwardSeconds = 2.0;
         private const double SpeedResponseSeconds = 1.6;
         private const double NotchUpdateIntervalMs = 120;
-        private const double AccelerationDeadband = 0.08;
-        private const double DirectionSwitchThreshold = 0.20;
+        private const double AccelerationDeadband = 0.12;
+        private const double DirectionSwitchThreshold = 0.40;
+        // 控制目标平滑（见 UpdateAccel）：小幅下降保持、上升一阶低通、大幅下降立即跟随。
+        private const double ControlTargetRiseTauSeconds = 1.2;
+        private const double ControlTargetDropBand = 0.4;
         private const double StopLookaheadSeconds = 0.10;
         private const double StopMarginMeters = 0.05;
         private static int lastDriveDirection;
+        private static double controlTargetSpeed;
 
         public static void ResetCache() {
             lastRecSpeed = recAccel = 0;
             lastRecTime = outputNotch = lastOutputTime = 0;
+            controlTargetSpeed = 0;
             brakeNotchConfigLogged = false;
             powerNotchConfigLogged = false;
             powerFallbackLogged = false;
@@ -49,13 +54,14 @@ namespace Urbalis888 {
             var now = Urbalis888Ats.time;
             if (now <= 0)
             {
-                lastRecSpeed = recSpeed;
                 return;
             }
 
+            var rawTarget = Math.Max(0, recSpeed);
             if (lastRecTime <= 0)
             {
-                lastRecSpeed = recSpeed;
+                controlTargetSpeed = rawTarget;
+                lastRecSpeed = controlTargetSpeed;
                 lastRecTime = now;
                 return;
             }
@@ -63,23 +69,37 @@ namespace Urbalis888 {
             var elapsedMs = TimeOfDay.ElapsedMs(lastRecTime, now);
             if (elapsedMs <= 0)
             {
-                lastRecSpeed = recSpeed;
                 return;
             }
 
             if (elapsedMs > 1000)
             {
                 recAccel = 0;
-                lastRecSpeed = recSpeed;
+                controlTargetSpeed = rawTarget;
+                lastRecSpeed = controlTargetSpeed;
                 lastRecTime = now;
                 return;
             }
 
-            var rawAccel = (recSpeed - lastRecSpeed) * 1000.0 / elapsedMs;
+            // 推荐速度受 600ms 地图通信/MA 刷新影响会出现约 1km/h 的锯齿。
+            // 直接作为 ATO 目标会让比例项逐帧在牵引/制动之间来回切换。
+            // 控制目标做不对称平滑：下降超过死区立即跟随（进站/EB 急降不滞后），
+            // 上升用一阶低通，小幅下降保持，避免 600ms 小台阶进入控制回路。
+            if (rawTarget < controlTargetSpeed - ControlTargetDropBand)
+            {
+                controlTargetSpeed = rawTarget;
+            }
+            else if (rawTarget > controlTargetSpeed)
+            {
+                var targetAlpha = 1.0 - Math.Exp(-elapsedMs / (ControlTargetRiseTauSeconds * 1000.0));
+                controlTargetSpeed += (rawTarget - controlTargetSpeed) * targetAlpha;
+            }
+
+            var rawAccel = (controlTargetSpeed - lastRecSpeed) * 1000.0 / elapsedMs;
             rawAccel = Math.Max(-20, Math.Min(20, rawAccel));
             var alpha = 1.0 - Math.Exp(-elapsedMs / (RecommendationFeedforwardSeconds * 1000.0));
             recAccel += (rawAccel - recAccel) * alpha;
-            lastRecSpeed = recSpeed;
+            lastRecSpeed = controlTargetSpeed;
             lastRecTime = now;
         }
 
@@ -92,7 +112,9 @@ namespace Urbalis888 {
         }
 
         private static double ComputeTargetAcceleration(double speed, double recSpeed, double ebSpeed) {
-            var targetSpeed = Math.Max(0, recSpeed);
+            // 使用平滑后的控制目标，避免推荐速度锯齿直接进入比例项；
+            // 若尚未经过 UpdateAccel，则退回原始推荐速度。
+            var targetSpeed = lastRecTime > 0 ? controlTargetSpeed : Math.Max(0, recSpeed);
             if (ebSpeed >= 0)
             {
                 // 留出少量 ATP 干预余量，避免控制器把速度推到 EB 限速附近。
@@ -253,6 +275,7 @@ namespace Urbalis888 {
             if (outputNotch != previousOutputNotch)
             {
                 PluginLog.Write($"ATO档位变化: speed={speed:F1}, rec={recSpeed:F1}, "
+                    + $"target={controlTargetSpeed:F1}, "
                     + $"accel={acceleration:F2}, desired={desiredNotch}, output={outputNotch}");
             }
             return outputNotch;
@@ -524,6 +547,10 @@ namespace Urbalis888 {
 
         /// <summary>返回无法接通 AM 的具体原因，便于日志排查。</summary>
         public static string GetUnavailableReason() {
+            // 库内进路闭塞区默认不启用 ATO（人工 CM 驾驶）：车头位于该区域时按钮熄灭、
+            // 无法接通；已接通时在 Tick 中自动退出 AM 转 CM，离开区域后恢复可用。
+            if (Urbalis888Ats.mapPlugin != null && Urbalis888Ats.mapPlugin.InRouteBlockZone)
+                return "进路闭塞区域内不可启用 ATO";
             var handles = Urbalis888Ats.AtsPlugin?.Handles;
             if (!UrbalisState.AtbActive)
             {

@@ -372,6 +372,8 @@ static bool manualEbLatched;
             double recommendSpeed_on_dmi = 0;
             if (mapPlugin != null)
             {
+                // 轨旁 MAP 可用后首次读取记忆定位站标志，启动会话（确认前强制保持 IXL）。
+                UpdateMemoryLocalizationSession();
                 if (mapPlugin.WaysideSpeedLimits != null)
                     trackLimit.SyncWayside(mapPlugin.WaysideSpeedLimits, stateTime);
 
@@ -400,9 +402,25 @@ static bool manualEbLatched;
                     trainNumber = mapPlugin.WaysideTrainNumber;
                 if (!waysideInitialLevelApplied && mapPlugin.WaysideInitialLevel >= 0)
                 {
-                    signalMode = (OperationLevel)mapPlugin.WaysideInitialLevel;
-                    driveMode = DrivingMode.CM;
-                    FixIncompatibleModes();
+                    var initialLevel = (OperationLevel)mapPlugin.WaysideInitialLevel;
+                    if (memoryLocalizationActive && memoryLocalizationQuickInitialized)
+                    {
+                        // 快速初始化已建立 CBTC，延迟到达的轨旁初始级别不得覆盖。
+                        Log($"记忆定位: 快速初始化已完成，忽略轨旁初始级别 {initialLevel}");
+                        PluginLog.Write($"记忆定位: 快速初始化已完成，忽略轨旁初始级别={initialLevel}（保持 {signalMode}）");
+                    }
+                    else
+                    {
+                        if (memoryLocalizationActive && initialLevel > OperationLevel.IXL)
+                        {
+                            // 记忆定位站即使配置了高于 IXL 的初始级别，确认/快速初始化前也只能保持 IXL。
+                            Log($"记忆定位: 轨旁初始级别 {(int)initialLevel}({initialLevel}) 不适用于记忆定位，保持 IXL");
+                            initialLevel = OperationLevel.IXL;
+                        }
+                        signalMode = initialLevel;
+                        driveMode = DrivingMode.CM;
+                        FixIncompatibleModes();
+                    }
                     waysideInitialLevelApplied = true;
                 }
 
@@ -488,6 +506,9 @@ static bool manualEbLatched;
                     Log("通信 BM：已定位，原地升级到 BM");
                 }
             }
+
+            // 记忆定位 L 图标显示/隐藏：离开进路闭塞区，或无进路闭塞区配置时正常识别完成。
+            UpdateMemoryLocalizationVisibility();
 
             if (UrbalisState.RadioAvailable && !radioNow
                 && signalMode == OperationLevel.CBTC && !UrbalisState.RadioFailure)
@@ -670,12 +691,16 @@ static bool manualEbLatched;
                         dmiRecommendEndpoint ?? movementEndpoint, trackLimit);
             if (maximumCurve != null) {
                 // BM / CBTC 有速度曲线
-                ebSpeed = Math.Min(Config.MaxSpeed, Math.Max(0, maximumCurve.CurrentTarget));
+                var ebBaseSpeed = Math.Min(Config.MaxSpeed, Math.Max(0, maximumCurve.CurrentTarget));
+                ebSpeed = ebBaseSpeed;
                 if (tractionEbOffset > 0)
                 {
                     ebSpeed = Math.Max(0, ebSpeed - tractionEbOffset);
                 }
-                recommendSpeed = Math.Min(ebSpeed + Config.RecommendSpeedOffset,
+                // ATO 控制目标不使用牵引切除提前量：实测加速度→tractionEbOffset→推荐速度
+                // 的反馈会形成牵引/制动闭环振荡；EB 触发与指针（ebSpeed）仍保留提前量，
+                // ATO 目标仍至少比 EBI 低 RecommendSpeedOffset（默认 5km/h）。
+                recommendSpeed = Math.Min(ebBaseSpeed + Config.RecommendSpeedOffset,
                     Math.Max(0, recommendCurve.CurrentTarget));
                 recommendSpeed_on_dmi = Math.Min(ebSpeed + Config.RecommendSpeedOffset,
                     Math.Max(0, dmiRecommendCurve.CurrentTarget));
@@ -733,6 +758,12 @@ static bool manualEbLatched;
             UrbalisState.Sync(signalMode, driveMode, doorMode, localised);
             UrbalisState.DeviceCapability = deviceCapability;
             UrbalisState.RadioAvailable = radioNow;
+            // 快速初始化 CBTC 在进路闭塞区内尚未完成正常头部识别时，轨旁仍按固定闭塞
+            // 授予受限 CBTC MA（已定位、无线电正常、授权终点在车前）；该状态按有效 CBTC
+            // 授权运行，不套用“未识别 = EB 3km/h / 隐藏站名”的普通未识别逻辑。
+            // 离开进路闭塞区、失去无线或授权终点不在车前时本判定立即失效。
+            var quickInitRouteBlockAuthority = HasQuickInitializationRouteBlockAuthority();
+            if (quickInitRouteBlockAuthority) UrbalisState.TrainIdentified = true;
             UrbalisState.IdentityAvailable = localised && UrbalisState.TrainIdentified
                                              && UrbalisState.CommunicationHealthy;
             UrbalisState.CommunicationBm = signalMode == OperationLevel.BM
@@ -745,7 +776,7 @@ static bool manualEbLatched;
                 && movementEndpoint != null
                 && movementEndpoint.Location > location + 0.01
                 && (signalMode == OperationLevel.CBTC
-                    ? (mapPlugin == null || mapPlugin.TrainIdentified)
+                    ? (mapPlugin == null || mapPlugin.TrainIdentified || quickInitRouteBlockAuthority)
                     : (signalMode == OperationLevel.BM
                         && (communicationBmAuthority
                             || (stoppingEndpoint != null
@@ -975,6 +1006,17 @@ static bool manualEbLatched;
                     atoWasMoving = false;
                 }
                 if (driveMode == DrivingMode.AM) {
+                    // 进路闭塞区域内默认不启用 ATO：进入该区域时自动退出 AM 转人工 CM；
+                    // 离开区域后满足条件时再按 ATO 启动按钮接通。ATB 不受此限制。
+                    if (!UrbalisState.AtbActive
+                        && mapPlugin != null && mapPlugin.InRouteBlockZone)
+                    {
+                        atoEngaged = false;
+                        atoWasMoving = false;
+                        driveMode = DrivingMode.CM;
+                        Log("记忆定位/进路闭塞: 进入进路闭塞区，ATO 自动退出并转为 CM");
+                        PluginLog.Write("ATO: 进入进路闭塞区，自动退出 AM → CM");
+                    }
                     // AM 在停稳或开门后不自动退出模式，但 ATO 控制脱开，需要再次按压 ATO 启动
                     if (atoEngaged && doorOpen)
                     {
@@ -1600,6 +1642,9 @@ static bool manualEbLatched;
                 || vehicleEmergencyBrakeRequest || otherPluginEmergencyBrake;
             var holdAtStopMoving = holdIndication && StationManager.NextStation != null
                 && state.Speed > 0
+                // 只有已经在本站停稳/到达后重新起步时才由扣车触发 EB；
+                // 正常进站接近停车点（尚未停稳）不能因扣车提前施加 EB。
+                && (StationManager.Stopped || StationManager.Arrived)
                 && Math.Abs(StationManager.NextStation.StopPosition - location)
                    < Config.DoorEnableWindow;
             var movementAuthorityOverrun = movementEndpoint.Location > -Config.LessInf + 1
@@ -2211,6 +2256,137 @@ static bool manualEbLatched;
                 BaliseCount = 0;
                 FixIncompatibleModes();
             }
+        }
+
+        /// <summary>
+        /// 记忆定位快速初始化后，在进路闭塞区内尚未完成正常头部识别，但轨旁已按进路闭塞
+        /// 固定闭塞授予受限 CBTC 移动授权（已定位、无线电正常、授权终点在车前）。
+        /// 该状态下车辆应按 CBTC 曲线人工驾驶（进路闭塞区内不启用 ATO），不能套用普通
+        /// “未识别/无授权”的 EB 3km/h 逻辑。离开进路闭塞区、失去无线、未定位或授权无效时返回 false。
+        /// </summary>
+        private static bool HasQuickInitializationRouteBlockAuthority()
+        {
+            return memoryLocalizationActive
+                && memoryLocalizationQuickInitialized
+                && signalMode == OperationLevel.CBTC
+                && localised
+                && mapPlugin != null
+                && mapPlugin.InRouteBlockZone
+                && UrbalisState.RadioAvailable
+                && !UrbalisState.RadioFailure
+                && movementEndpoint != null
+                && movementEndpoint.Location > location + 0.01;
+        }
+
+        /// <summary>
+        /// 轨旁 MAP 可用后首次读取 <c>StartMemoryLocalization</c>，启动记忆定位会话：
+        /// 置 Pending 并显示 L 图标；确认前清除定位并强制 IXL，避免初始级别直接升到 CBTC。
+        /// 会话启动判定每个场景只执行一次（mapPlugin 首次非空时）。
+        /// </summary>
+        private static void UpdateMemoryLocalizationSession()
+        {
+            if (mapPlugin == null || memoryLocalizationInitialized) return;
+            if (!mapPlugin.StartMemoryLocalization)
+            {
+                memoryLocalizationInitialized = true;
+                memoryLocalizationJumpPending = false;
+                return;
+            }
+            if (memoryLocalizationJumpPending)
+            {
+                // BVE 跳站：StartMemoryLocalization 是场景级标志（第一站），不能跳站到正线后
+                // 又无端重现 L 图标。等 MAP 消费跳站后的位置再判定：
+                // 只有跳入库内进路闭塞区才重新开始会话，跳到正线/无区段配置时不再重放。
+                if (Math.Abs(mapPlugin.SelfTrainLocation - location) > 1.0)
+                {
+                    // 本 Tick 尚未把跳站后的位置写给 MAP，下一 Tick 再判断（避免沿用旧 InRouteBlockZone）
+                    return;
+                }
+                if (!mapPlugin.HasRouteBlockZones || !mapPlugin.InRouteBlockZone)
+                {
+                    memoryLocalizationInitialized = true;
+                    memoryLocalizationJumpPending = false;
+                    Log($"记忆定位: BVE 跳站不在记忆定位区，不启动会话 (位置={location:F1})");
+                    PluginLog.Write($"记忆定位: BVE 跳站未进入进路闭塞区，不启动记忆定位会话 (位置={location:F1})");
+                    return;
+                }
+                memoryLocalizationJumpPending = false;
+            }
+
+            memoryLocalizationInitialized = true;
+
+            memoryLocalizationActive = true;
+            memoryLocalizationQuickInitialized = false;
+            memoryLocalizationEnteredRouteBlockZone = false;
+            memoryLocalizationHiddenLogged = false;
+            UrbalisState.MemoryLocalization = MemoryLocalizationState.Pending;
+            UrbalisState.MemoryLocalizationVisible = true;
+            localised = false;
+            BaliseCount = 0;
+
+            var previousLevel = signalMode;
+            if (signalMode > OperationLevel.IXL)
+            {
+                signalMode = OperationLevel.IXL;
+                FixIncompatibleModes();
+            }
+
+            Log("记忆定位: 已进入记忆定位状态，等待确认信标");
+            PluginLog.Write($"记忆定位: 进入(等待确认) 已进入记忆定位状态，等待确认信标 "
+                + $"(位置={location:F1}, 当前级别={signalMode})");
+
+            if (previousLevel > OperationLevel.IXL)
+            {
+                // 初始级别来自 JSON 时按初始级别记录；尚未下发时才按当前默认级别记录。
+                var configuredLevel = !waysideInitialLevelApplied && mapPlugin.WaysideInitialLevel >= 0
+                    ? (OperationLevel)mapPlugin.WaysideInitialLevel
+                    : previousLevel;
+                if (configuredLevel > OperationLevel.IXL)
+                {
+                    Log($"记忆定位: 初始级别 {(int)configuredLevel}({configuredLevel}) 不适用于记忆定位，已强制保持 IXL 等待确认");
+                    PluginLog.Write($"记忆定位: 初始级别={(int)configuredLevel}({configuredLevel}) -> 强制 IXL（确认前不得进入 CBTC/BM）");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 记忆定位 L 图标的退场条件：
+        /// 配置了进路闭塞区时，曾进入后离开即隐藏；无进路闭塞区配置时，以正常识别完成并进入 CBTC 兜底，
+        /// 避免图标永久停留。状态枚举保留供日志/调试查看。
+        /// </summary>
+        private static void UpdateMemoryLocalizationVisibility()
+        {
+            if (!memoryLocalizationActive || mapPlugin == null) return;
+            if (!UrbalisState.MemoryLocalizationVisible) return;
+
+            if (mapPlugin.HasRouteBlockZones)
+            {
+                if (mapPlugin.InRouteBlockZone)
+                {
+                    memoryLocalizationEnteredRouteBlockZone = true;
+                    return;
+                }
+                if (memoryLocalizationEnteredRouteBlockZone)
+                {
+                    HideMemoryLocalizationIcon("已离开进路闭塞区");
+                    return;
+                }
+            }
+            if (signalMode == OperationLevel.CBTC && mapPlugin.TrainIdentified)
+            {
+                HideMemoryLocalizationIcon("正常识别完成");
+            }
+        }
+
+        private static void HideMemoryLocalizationIcon(string reason)
+        {
+            if (!UrbalisState.MemoryLocalizationVisible) return;
+            UrbalisState.MemoryLocalizationVisible = false;
+            if (memoryLocalizationHiddenLogged) return;
+            memoryLocalizationHiddenLogged = true;
+            Log($"记忆定位: 隐藏L图标（{reason}）");
+            PluginLog.Write($"记忆定位: 隐藏L图标（{reason}） 状态={UrbalisState.MemoryLocalization} "
+                + $"位置={location:F1} 级别={signalMode} 已识别={mapPlugin?.TrainIdentified}");
         }
 
         private static void ApplyHandles(AtsPlugin atsPlugin, HandleSet handles) {

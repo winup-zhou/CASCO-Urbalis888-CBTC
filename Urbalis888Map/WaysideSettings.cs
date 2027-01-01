@@ -16,6 +16,11 @@ namespace Urbalis888.Map
         public bool Pass;
         /// <summary>下一站 ID（DMI“下一站”使用；不是站名）。</summary>
         public int NextStationId;
+        /// <summary>
+        /// JSON 中是否显式指定了 nextStationId；用于区分“省略”（自动指向排序后的下一站）
+        /// 与显式 -1（没有下一站信息，保留 -1 不自动补齐）。
+        /// </summary>
+        public bool NextStationIdSpecified;
         public int DoorSide;
         public int RouteOpenTime;
         public int DepartureTime;
@@ -30,6 +35,8 @@ namespace Urbalis888.Map
         public bool HasPlatformDoors;
         /// <summary>虚拟车站：仅作为 ATB 停车点，不提供车门使能和 PSD 状态。</summary>
         public bool Virtual;
+        /// <summary>虚拟车站是否启用记忆定位；仅 virtual=true 的车站允许启用。</summary>
+        public bool MemoryLocalization;
         /// <summary>检测到车门打开后，延迟多少毫秒开始打开站台门。</summary>
         public double PsdOpenDelay;
         /// <summary>检测到车门开始关闭后，延迟多少毫秒开始关闭站台门。</summary>
@@ -131,6 +138,13 @@ namespace Urbalis888.Map
         public static double TerritoryEnd = MapConfig.LessInf;
         /// <summary>CBTC 区域列表；支持不连续区段。</summary>
         public static readonly List<MapConfig.Range> Territories = new List<MapConfig.Range>();
+        /// <summary>
+        /// 进路闭塞区域（固定闭塞）：区域内信号机始终点亮，且两个信号机之间只允许一辆车运行。
+        /// 每个区间必须完整落在某一个 CBTC 区域（Territories 已合并）内。
+        /// </summary>
+        public static readonly List<MapConfig.Range> RouteBlockZones = new List<MapConfig.Range>();
+        /// <summary>起始车站（按停车点排序后的第一站）是否启用记忆定位。</summary>
+        public static bool StartMemoryLocalization;
         /// <summary>无线覆盖区段，空表示全线覆盖（原 INI [radiozone]）。</summary>
         public static readonly List<MapConfig.Range> RadioZones = new List<MapConfig.Range>();
         /// <summary>常点灯区段（原 INI [alwayslit]）。</summary>
@@ -157,6 +171,8 @@ namespace Urbalis888.Map
             TerritoryStart = -MapConfig.LessInf;
             TerritoryEnd = MapConfig.LessInf;
             Territories.Clear();
+            RouteBlockZones.Clear();
+            StartMemoryLocalization = false;
             Vehicle = new WaysideVehicleSettings();
 
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
@@ -271,6 +287,48 @@ namespace Urbalis888.Map
                 MergeRanges(Territories);
                 TerritoryStart = Territories[0].Start;
                 TerritoryEnd = Territories[Territories.Count - 1].End;
+
+                // 进路闭塞区域：start<end，且每个区间必须完整位于某一个合并后的 CBTC 区域内；
+                // 非法配置记录日志后忽略（不裁剪）。
+                if (document.RouteBlockZones != null)
+                {
+                    foreach (var item in document.RouteBlockZones)
+                    {
+                        if (item == null) continue;
+                        if (!item.Start.HasValue || !item.End.HasValue)
+                        {
+                            MapLog.Write($"Wayside: routeBlockZones 区间非法（start={item.Start?.ToString() ?? "null"}, "
+                                         + $"end={item.End?.ToString() ?? "null"}），已忽略");
+                            continue;
+                        }
+                        var start = item.Start.Value;
+                        var end = item.End.Value;
+                        if (double.IsNaN(start) || double.IsInfinity(start)
+                            || double.IsNaN(end) || double.IsInfinity(end)
+                            || start >= end)
+                        {
+                            MapLog.Write($"Wayside: routeBlockZones 区间非法（start={start}, end={end}），已忽略");
+                            continue;
+                        }
+                        var contained = false;
+                        foreach (var territory in Territories)
+                        {
+                            if (start >= territory.Start && end <= territory.End)
+                            {
+                                contained = true;
+                                break;
+                            }
+                        }
+                        if (!contained)
+                        {
+                            MapLog.Write($"Wayside: routeBlockZones 区间 [{start}, {end}) 未完整位于任一 CBTC 区域内，已忽略");
+                            continue;
+                        }
+                        RouteBlockZones.Add(new MapConfig.Range(start, end));
+                    }
+                    RouteBlockZones.Sort((a, b) => a.Start.CompareTo(b.Start));
+                }
+
                 AddRanges(document.RadioZones, RadioZones);
                 AddRanges(document.AlwaysLitZones, AlwaysLitZones);
                 // 保留区间之间的空隙；连续/重叠区间合并，支持不连续无线覆盖区。
@@ -354,6 +412,7 @@ namespace Urbalis888.Map
                             StopPosition = item.StopPosition ?? item.Location ?? 0,
                             Pass = item.Pass ?? false,
                             NextStationId = item.NextStationId ?? -1,
+                            NextStationIdSpecified = item.NextStationId.HasValue,
                             DoorSide = item.DoorSide ?? 0,
                             RouteOpenTime = routeOpen,
                             DepartureTime = departure,
@@ -364,12 +423,19 @@ namespace Urbalis888.Map
                             PassDisplayDistance = stationPassDisplayDistance,
                             HasPlatformDoors = item.HasPlatformDoors ?? false,
                             Virtual = item.Virtual ?? false,
+                            MemoryLocalization = item.MemoryLocalization ?? false,
                             PsdOpenDelay = item.PsdOpenDelay ?? 0,
                             PsdCloseDelay = item.PsdCloseDelay ?? 0,
                             PsdOpenDuration = item.PsdOpenDuration ?? 0,
                             PsdCloseDuration = item.PsdCloseDuration ?? 0,
                             PsdRandomRange = item.PsdRandomRange ?? 0,
                         };
+                        // 记忆定位仅虚拟车站允许启用。
+                        if (station.MemoryLocalization && !station.Virtual)
+                        {
+                            MapLog.Write($"Wayside: 车站 {station.Id} memoryLocalization 仅在 virtual=true 时允许，已置为 false");
+                            station.MemoryLocalization = false;
+                        }
                         // 进路开放时间不得晚于发车时间；允许 time-of-day 跨 0 点的顺序。
                         if (station.RouteOpenTime > 0 && station.DepartureTime > 0
                             && TimeOfDay.ForwardDelta(station.RouteOpenTime, station.DepartureTime)
@@ -425,14 +491,20 @@ namespace Urbalis888.Map
                     Stations.Sort((a, b) => a.StopPosition.CompareTo(b.StopPosition));
                     for (var i = 0; i < Stations.Count; i++)
                     {
-                        if (Stations[i].NextStationId >= 0) continue;
+                        // 仅“省略 nextStationId”的车站自动指向排序后的下一站；
+                        // 显式 -1 保留为 -1（没有下一站信息），显式 0/其它值原样保留。
+                        if (Stations[i].NextStationIdSpecified) continue;
                         Stations[i].NextStationId = i + 1 < Stations.Count ? Stations[i + 1].Id : 0;
+                        Stations[i].NextStationIdSpecified = true;
                     }
                 }
+                StartMemoryLocalization = Stations.Count > 0 && Stations[0].MemoryLocalization;
 
                 MapLog.Write($"Wayside: stations={Stations.Count}, speedLimits={SpeedLimits.Count}, "
                              + $"protectionPoints={ProtectionPoints.Count}, "
-                             + $"radioZones={RadioZones.Count}, alwaysLitZones={AlwaysLitZones.Count}");
+                             + $"radioZones={RadioZones.Count}, alwaysLitZones={AlwaysLitZones.Count}, "
+                             + $"routeBlockZones={RouteBlockZones.Count}, "
+                             + $"startMemoryLocalization={StartMemoryLocalization}");
             }
             catch (Exception ex)
             {
@@ -577,6 +649,7 @@ namespace Urbalis888.Map
             public List<RangeJson> Territories { get; set; }
             public List<RangeJson> RadioZones { get; set; }
             public List<RangeJson> AlwaysLitZones { get; set; }
+            public List<RangeJson> RouteBlockZones { get; set; }
         }
 
         private sealed class RangeJson
@@ -628,9 +701,10 @@ namespace Urbalis888.Map
             public double? PlatformLength { get; set; }
             public double? AtbValidDistance { get; set; }
             public double? PassDisplayDistance { get; set; }
-        public bool? AutoTurnback { get; set; }
-        public bool? HasPlatformDoors { get; set; }
-        public bool? Virtual { get; set; }
+            public bool? AutoTurnback { get; set; }
+            public bool? HasPlatformDoors { get; set; }
+            public bool? Virtual { get; set; }
+            public bool? MemoryLocalization { get; set; }
             public double? PsdOpenDelay { get; set; }
             public double? PsdCloseDelay { get; set; }
             public double? PsdOpenDuration { get; set; }

@@ -27,6 +27,7 @@
   - [3.4 BM 与 CBTC 要点](#34-bm-与-cbtc-要点)
   - [3.5 紧急制动](#35-紧急制动)
   - [3.6 ATB（自动折返）](#36-atb自动折返)
+  - [3.7 记忆定位、快速初始化与库内进路闭塞](#37-记忆定位快速初始化与库内进路闭塞)
 - [4. 车站、TDT 与发车](#4-车站tdt-与发车)
   - [4.1 车站显示与扣车](#41-车站显示与扣车)
   - [4.2 TDT（站台倒计时器）](#42-tdt站台倒计时器)
@@ -213,6 +214,34 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 - 按 ATO 启动按钮后，列车驶向下一座 `virtual=true` 的虚拟车站；停稳后 DMI 恢复屏保并施加 EB，激活车辆并离开紧急制动位后解除。虚拟车站只作 ATB 停车点，不提供车门使能和 PSD 状态；没有下一站时 ATO 不可用。
 - 停稳后激活车辆即可退出 ATB；换向手柄在零位进入 OFF（DMI 不熄屏），离开零位进入 CM。ATB 激活/退出不会重跑 ATC 初始化。
 
+### 3.7 记忆定位、快速初始化与库内进路闭塞
+
+- **记忆定位**：库内列位在 JSON 中设为虚拟站台并启用 `memoryLocalization`。列车从该站开始时，
+  DMI 显示**闪烁的 `L`**，表示尚未确认；通过 96804 记忆定位确认信标后，`Optional = 1`
+  显示**固定 `L`**并建立记忆定位，`Optional = 0` 显示**打叉 `L`**并清除记忆定位。
+- 确认成功后，若无线电正常，通过 96805 快速初始化信标会直接升级到 **CBTC**；无线电中断时
+  不升级。未确认成功、未读到快速初始化信标或无线电不正常时保持 **IXL**，直到在转换轨/正线
+  边界完成正常头部识别后再升级 CBTC。失败时也可用后续 2 个 FB（96803）重新定位后再正常识别。
+- 快速初始化后的 CBTC 在正常识别完成前，轨旁按进路闭塞固定闭塞把授权限制到区段末端；车辆按
+  CBTC 曲线监督并可人工 CM 驾驶，不套用普通“未识别 = EB 3 km/h”限制；车头接近转换轨/正线
+  识别入口（约 `minTrainLength` 距离内）完成正常头部识别后授权延伸出区段。
+- 快速初始化只建立 CBTC 模式；**库内进路闭塞**区域（JSON `routeBlockZones`，必须位于 CBTC
+  区域内）仍然按固定闭塞防护：两个信号机之间只允许一辆车，前方闭塞被占用时授权停在该
+  闭塞入口信号前；区域内信号机始终点亮。区段内不做正常识别，区段末端的转换轨/正线入口
+  才作为正常识别入口。CBTC 防护始终要求无线电正常。
+- **进路闭塞区不启用 ATO**：车头位于 `routeBlockZones` 内时 ATO 启动按钮熄灭，按 ATO 启动无效
+  （日志提示“进路闭塞区域内不可启用 ATO”）；已接通的 AM 会自动退出为 CM。库内需人工 CM 驾驶，
+  离开该区域并满足其它接通条件后可重新接通 ATO。
+- **进路闭塞区不布置 BM 信标**：区域内不布置 96801 主应答器 / 96802 填充应答器。区域内的
+  信号机始终点亮由轨旁固定闭塞逻辑控制，不依赖点式 BM 授权；96803 定位 FB、96804/96805
+  记忆定位信标仍按需保留/布置。
+- `L` 图标会在一段时间后隐藏：配置了进路闭塞区时，离开该区后隐藏；否则在正常识别完成并
+  升级后隐藏。
+- 测试线路/场景：`UrbalisTest_DepotMemorySuccess.txt`（96804 = 1）与
+  `UrbalisTest_DepotMemoryFail.txt`（96804 = 0）。库内列位为 0m 虚拟站，转换轨为 975m
+  虚拟站（进站信号 500m、出站信号 1000m，TDT 在 975m），正线第一站为 1500m；
+  进路闭塞区 `0..1000m`（区内无 BM 信标、无 ATO）。
+
 ## 4. 车站、TDT 与发车
 
 ### 4.1 车站显示与扣车
@@ -222,6 +251,8 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。
 - CBTC `Lit` 方案下站台门开启时出站信号机也强制红灯，站台门关闭后恢复按 CBTC 移动授权显示；所有 CBTC 点灯方案下，车门/站台门开启或扣车时 MA 回撤到当前站出站信号机前。
 - M6 优先级（高到低）：请求关门 > 允许发车 > 扣车/等待 > 不显示。
 - 门使能旁路打开时可开门，M5 显示“无 ATC 授权开门”；此时自动模式不执行，由司机手动开关门。PSD 由 MAP 插件统一模拟。
+- 站台门只在车辆**停准**（停在站台停车点且速度约为 0）后随车门开/关联动；通过站台或未停准时
+  不会因车门状态变化而联动。
 
 ### 4.2 TDT（站台倒计时器）
 
@@ -257,6 +288,8 @@ departureallowleadseconds = 5
 - 时间格式为 `HH:mm:ss`，允许跨 0 点（如 `routeOpenTime=23:58:00`、`departureTime=00:05:00`）。MAP 插件只校验和记录 JSON 中的时间，非法时按规则兜底，不读取 BVE `Stations.csv` 作为回退。
 - DMI 日期来自 JSON 的 `date` 字段（不读本地系统时间），随 BVE 时刻跨 0 点递增；未配置或非法时显示 `--/--/----`。
 - 未配置 `departureTime` 时不显示允许发车指示；`departureallowleadseconds` 只在已配置 `departureTime` 时生效，且仍需满足“要求开门站已开过门”等条件。
+- 车站的 `nextStationId = -1` 表示没有下一站信息，DMI“下一站”显示 `---`；省略该字段时仍自动
+  指向排序后的下一站，`0` 也按无下一站处理。
 
 ## 5. ATO 扩展制动与牵引
 
@@ -340,7 +373,8 @@ powernotchtranslation =
 ### 6.3 应答器布置要点
 
 - 无源 FB：校准每轮 2 个、图例间距约 21m；定位约每 500m 一个，保证丢失一个后 1000m 内仍能遇到两个；信号接近前/后天线各 1 个（67m 车长示例约 30m）、折返区按信号接近规则、车站精确停车点前约 30m 和约 3m 布置（双向通过站需覆盖两个方向）。
-- 有源应答器：每个信号机必须设主应答器（96801）并布置在信号机前 1m；填充应答器（96802）可选，按列车制动性能布置；填充应答器可放在前前个信号机，中间闭塞未开放时不得用其 MA 覆盖已有 MA。
+- 有源应答器：进路闭塞区域外的信号机设主应答器（96801，信号机前 1m）；填充应答器（96802）可选，按列车制动性能布置；填充应答器可放在前前个信号机，中间闭塞未开放时不得用其 MA 覆盖已有 MA。
+- **进路闭塞区域内不布置 BM 信标（96801/96802）**：该区域为 CBTC 固定闭塞区且不启用 ATO，信号机始终点亮由轨旁逻辑保证。区域内的 96803 定位 FB（供记忆定位失败后重新定位）与 96804/96805 仍按需布置。
 - 完整图文与测试线路实现见 [BEACON_STANDARD.md](BEACON_STANDARD.md)。
 
 ### 6.4 Wayside JSON 要点
@@ -351,6 +385,11 @@ powernotchtranslation =
 - `vehicle.deviceCapability`：`0` 无设备、`1` 仅点式 BM、`2` 完整 CBTC；`vehicle.initialLevel` 可选 `0` IXL / `1` BM / `2` CBTC，省略为 `2`（CM-CBTC），只在场景开始应用一次，默认 CM-CBTC 不代表已完成定位、识别或通信；`vehicle.destination` / `trainNumber` 为目的地和车次号，`stations[].name` 为 DMI 站名来源。
 - `minTrainLength`：头部识别和 CBTC 升级使用的轨旁最小车长 [m]（未配置/非法兜底 160m）；`stationMotionEndpoint` 默认 5m；`signalLightingScheme` 可选 `Dark`/`LitApproachDark`/`Lit`/`LitSpecial`。
 - 车站字段：`pass`、`nextStationId`、`doorSide`、`routeOpenTime`、`departureTime`、`closeRequestTime`、`platformLength`、`autoTurnback`、`atbValidDistance`（默认 40m，0 沿用平台占用范围）、`passDisplayDistance`（默认 300m，可在顶层或站级设置）、`hasPlatformDoors`、PSD 延迟/时长参数、`virtual`。
+- 进路闭塞与记忆定位：顶层 `routeBlockZones`（`{start,end}` 数组，必须完全位于 CBTC 区域内，
+  区内固定闭塞、信号机始终点亮、不做正常识别、不启用 ATO、不布置 BM 信标 96801/96802）；
+  虚拟站可加 `memoryLocalization: true` 启用记忆定位。`nextStationId: -1` 表示无下一站信息
+  （DMI 显示 `---`）。详见
+  [UrbalisWayside.README.md](Urbalis888Map/UrbalisWayside.README.md)。
 - 使用 ATB 时，把出发站的 `nextStationId` 指向下一座 `virtual=true` 的虚拟车站；虚拟车站通常设 `nextStationId: 0`。
 - 所有时间使用 `HH:mm:ss`，留空字符串表示未配置；JSON 只做自身校验，不回退读取 BVE `Stations.csv`。
 
@@ -378,13 +417,13 @@ BmBlock: currentBlock=... occupied by preceding train, ...
 ```text
 ATO制动档位: 常规=8, 压力率=41项(BVE车辆), 配置扩展=31, 实际扩展=31
 ATO牵引档位: 手动=5, 车辆牵引曲线=31, 配置扩展=31, 实际使用=31, 模式=扩展, ATO牵引档位范围=6..31, 手动映射=[]
-ATO档位变化: speed=..., rec=..., accel=..., desired=..., output=...
+ATO档位变化: speed=..., rec=..., target=..., accel=..., desired=..., output=...
 ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, speed=...
 发车指示: state=Allowed, remaining=4.2s, doorOpenedAtStation=True, arrived=True, requiresDoorOpen=True, hold=False, atbTransient=False
 ```
 
 - `ATO制动档位` / `ATO牵引档位` 在首次进入相应控制时输出一次，用于确认车辆压力表/功率曲线数量与扩展配置匹配；
-- `ATO档位变化` 在输出档位变化时记录速度、推荐速度、目标加速度（km/h/s）和期望/实际档位；
+- `ATO档位变化` 在输出档位变化时记录速度、推荐速度、平滑后的控制目标 `target`、目标加速度（km/h/s）和期望/实际档位；
 - `ATO控制状态` 在 ATO 是否真正控制的状态变化时记录；若输出突然归零，先看 `ebState` 或 `atoEngaged`。
 - `发车指示` 在 M6 状态变化时记录剩余秒数、本次是否已开门、是否到站/要求开门/扣车/ATB 瞬态，用于确认提前显示和开门条件。
 
@@ -400,10 +439,25 @@ ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, 
 
 **TDT 不显示**：确认线路已加载 `TDT` 结构模型且 MAP 插件已正常加载；TDT 不是文字标签，需要在地图中实际放置 `TDT` 结构。
 
+**记忆定位 `L` 状态不对**：确认 96804 的 `Optional`（1 成功/0 失败）、列车是否从
+`memoryLocalization: true` 的虚拟站出发；确认前闪烁、成功后固定、失败后打叉。失败后需在
+转换轨前重新经过 2 个 FB（96803）定位并完成正常识别。
+
+**快速初始化不升级 CBTC**：检查 96804 是否成功、96805 是否读到、无线电是否覆盖当前位置、
+是否已定位；无线电中断时保持 IXL 属正常。确认失败或未升级时在转换轨完成正常识别后升级。
+
+**库内不牵引/信号全红**：检查 `routeBlockZones` 是否完整落在 CBTC 区域内、前方固定闭塞是否
+被他列车占用、无线电是否正常；进路闭塞区信号始终点亮但会按闭塞占用显示红灯。
+
+**进路闭塞区无法启用 ATO**：属正常设计——该区域默认不启用 ATO，启动按钮熄灭、已接通的
+AM 会自动退出为 CM；请人工 CM 驾驶至车头离开 `routeBlockZones` 后再按 ATO 启动按钮。
+若在区外仍无法接通，再按“无法进入 AM”的日志原因逐项检查（定位、控制级别、下一站、MA 距离等）。
+
 **ATO 不牵引、牵引/制动频繁切换**：
 - 确认使用扩展测试场景 `UrbalisTest_Extended*.txt`，日志中 `车辆牵引曲线=31`、`实际使用=31`；
 - 兼容布局下 `powernotchtranslation` 必须留空，手动/LCF100 使用 P1..P5，ATO 只使用 P6..P31；
-- 查看 `ATO档位变化` / `ATO控制状态`，区分目标加速度在 0 附近变化还是 `ebState`/`atoEngaged` 中断控制；
+- 查看 `ATO档位变化` / `ATO控制状态`，区分目标加速度在 0 附近变化还是 `ebState`/`atoEngaged` 中断控制；`rec` 为原始推荐速度，`target` 为平滑后的控制目标；
+- 控制目标已对约 600ms 周期的推荐速度锯齿做不对称平滑（急降立即跟随、上升一阶低通），并加大牵引/制动方向滞回；EB 触发与红针仍使用含牵引切除提前量的速度；
 - 检查 `maxservicedeceleration`、`acceleration` 是否与车辆实际加减速能力匹配。
 
 ## 8. 运行要求
