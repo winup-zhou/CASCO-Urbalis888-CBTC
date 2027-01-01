@@ -1580,7 +1580,8 @@ static bool manualEbLatched;
                 forceHideTargetInfo = true;
             }
 
-            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时等车辆严格零速后才归零。
+            // 站内停准：未扣车时 EB 干预速度约 3km/h；扣车时等车辆停稳（≤0.01km/h）后才归零。
+            var holdStopped = Math.Abs(state.Speed) <= 0.01;
             var stationStopDisplay = localised && signalMode > OperationLevel.IXL
                 && StationManager.NextStation != null
                 && !StationManager.NextStation.Pass
@@ -1592,14 +1593,14 @@ static bool manualEbLatched;
             {
                 recommendSpeed_on_dmi = 0;
                 ebSpeed = holdIndication
-                    ? (state.Speed == 0 ? 0 : 3)
+                    ? (holdStopped ? 0 : 3)
                     : 3;
                 forceHideTargetInfo = true;
             }
             else if (stationStopDisplay && holdIndication)
             {
                 // 扣车时无论车门是否关闭，EB 干预速度都保留到车辆严格零速后才归零。
-                ebSpeed = state.Speed == 0 ? 0 : 3;
+                ebSpeed = holdStopped ? 0 : 3;
                 forceHideTargetInfo = true;
             }
             // 未定位或未识别时不具备 CBTC/BM 初始移动授权，扣车/车门状态不能把
@@ -1637,7 +1638,7 @@ static bool manualEbLatched;
             var externalEmergencyBrake = driverEmergencyBrake
                 || vehicleEmergencyBrakeRequest || otherPluginEmergencyBrake;
             var holdAtStopMoving = holdIndication && StationManager.NextStation != null
-                && state.Speed > 0
+                && state.Speed > 0.01
                 // 只有已经在本站停稳/到达后重新起步时才由扣车触发 EB；
                 // 正常进站接近停车点（尚未停稳）不能因扣车提前施加 EB。
                 && (StationManager.Stopped || StationManager.Arrived)

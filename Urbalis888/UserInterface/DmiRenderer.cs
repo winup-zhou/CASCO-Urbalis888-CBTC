@@ -839,16 +839,19 @@ namespace Urbalis888.Display
         }
 
         /// <summary>
-        /// 记忆定位图标直接复用 DMI 既有素材 M10_RM.png（不新增图片，沿用 M10 定位图标位置）：
-        /// 帧 1 为白色 L（确认前闪烁 / 确认成功常亮），帧 0 为打叉 L（确认失败）。
-        /// 返回 true 表示本次已按记忆定位状态处理（包括闪烁熄灭半周期不绘制），
-        /// 调用方不再按 SpecialState 绘制 M10；返回 false 时仍按既有 M10 逻辑绘制。
+        /// 仅在“记忆定位待确认且尚未建立定位”时复用 DMI 既有 M10_RM.png 帧 1 显示闪烁 L
+        /// （亮 500ms / 灭 500ms），替代正常未定位帧 0 的稳态打叉 L。
+        /// 一旦已建立定位（96804 成功，或重新刷两个应答器完成定位）或进入 CBTC/CM 可用，
+        /// 不再覆盖，交由既有 M10 逻辑按实际定位状态显示：已定位的 RM/IXL 显示 L，
+        /// CBTC/CM 可用后隐藏；未定位时显示打叉 L。
+        /// 返回 true 表示本次已按记忆定位待确认状态处理（含熄灭半周期不绘制）。
         /// </summary>
         private bool TryDrawMemoryLocalizationIcon(ID2D1DeviceContext dc)
         {
             var state = UrbalisState.MemoryLocalization;
             if (!UrbalisState.MemoryLocalizationVisible
-                || state == MemoryLocalizationState.None
+                || state != MemoryLocalizationState.Pending
+                || UrbalisState.Localised
                 || UrbalisState.AtbEndChange
                 || RightDialogOpen
                 || BottomOverlayOpen
@@ -857,22 +860,10 @@ namespace Urbalis888.Display
                 return false;
             }
 
-            int frame;
-            if (state == MemoryLocalizationState.Failed)
-            {
-                frame = 0; // M10_RM 帧 0：既有打叉 L（灰 L + 灰叉）
-            }
-            else if (state == MemoryLocalizationState.Pending
-                     && Urbalis888Ats.time % 1000 >= 500)
-            {
+            if (Urbalis888Ats.time % 1000 >= 500)
                 return true; // 确认前 L 闪烁：亮 500ms / 灭 500ms，熄灭半周期不绘制
-            }
-            else
-            {
-                frame = 1; // M10_RM 帧 1：既有 L（确认前亮半周期 / 确认成功常亮）
-            }
 
-            DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64, frame);
+            DrawFrame(dc, "M10_RM.png", DmiLayout.RightColumn3Center - 69f, 400, 64, 64, 1);
             return true;
         }
 

@@ -1591,6 +1591,21 @@ namespace Urbalis888.Map
             return TimeOfDay.RemainingMs((int)currentMilliseconds, station.RouteOpenTime) > 0;
         }
 
+        /// <summary>
+        /// 开门/扣车时回撤后的 MA 终点：优先出站信号机前 SafetyDistance；若该位置落在停车点
+        /// 或其后方（出站信号机距停车点不足 SafetyDistance），则至少放到停车点后
+        /// stationMotionEndpoint（默认 5m），保证列车能正常停准而不是被 MA 卡在停车点前，
+        /// 同时仍位于出站信号机之前。
+        /// </summary>
+        private static double ResolveStationHoldLimit(double departureSignalLocation, double stopPosition)
+        {
+            var departureLimit = departureSignalLocation - MapConfig.SafetyDistance;
+            // 至少留出 1m 且默认取 stationMotionEndpoint（5m），并不得超过出站信号机。
+            var stopLimit = stopPosition + Math.Max(1.0, WaysideSettings.StationMotionEndpoint);
+            if (stopLimit > departureSignalLocation) stopLimit = departureSignalLocation;
+            return departureLimit < stopLimit ? stopLimit : departureLimit;
+        }
+
         private void UpdateMovementAuthority()
         {
             var ma = MapConfig.LessInf;
@@ -1605,12 +1620,17 @@ namespace Urbalis888.Map
             // 开门（含站台门）或扣车状态下，MA 回撤到当前站出站信号机前；
             // 与信号机点灯方案无关（Dark/LitApproachDark/Lit/LitSpecial 均适用）；
             // 初始未定位/未识别本身不触发该回撤。
+            // 若出站信号机距停车点不足 SafetyDistance（如转换轨 975m/出站信号 1000m、
+            // 各站 1500m/1525m），回撤终点不得落在停车点或其后方，否则列车按正常停车点
+            // 进站就会越过 MA 触发 EB、无法停准（扣车 EB 干预速度也无法归零）。
+            // 此时 MA 至少放到停车点后 stationMotionEndpoint（默认 5m），仍位于出站信号机前。
             if ((DoorOpen || PsdOpen || TrainHold)
                 && currentWaysideStation != null
                 && WaysideStationDepartureSignalLocation > SelfTrainLocation)
             {
-                ma = Math.Min(ma,
-                    WaysideStationDepartureSignalLocation - MapConfig.SafetyDistance);
+                ma = Math.Min(ma, ResolveStationHoldLimit(
+                    WaysideStationDepartureSignalLocation,
+                    currentWaysideStation.StopPosition));
             }
 
             // 前车 AP 尾部防护（最近的前方他列车）
