@@ -36,7 +36,8 @@
   - [4.3 发车与起步](#43-发车与起步)
   - [4.4 跳站](#44-跳站)
   - [4.5 车站时间](#45-车站时间)
-- [5. ATO 扩展制动与牵引](#5-ato-扩展制动与牵引)
+- [5. ATO 控制与扩展档位](#5-ato-控制与扩展档位)
+  - [ATO 节能惰行与制动平滑](#ato-节能惰行与制动平滑)
   - [ATO 扩展制动档位](#ato-扩展制动档位)
   - [ATO 扩展牵引档位](#ato-扩展牵引档位)
     - [兼容布局（推荐）](#兼容布局推荐)
@@ -205,7 +206,7 @@ A1/A2/B1/B2 等是 BVE 的 ATS 键位名称，不是键盘字母键。`F9` / `F1
 
 ### 3.1 驾驶模式
 
-- **AM**：ATO 自动驾驶；按车辆制动压力比例/牵引曲线选择档位，扩展档位见第 5 节。
+- **AM**：ATO 自动驾驶；默认启用节能惰行与制动平滑，按车辆制动压力比例/牵引曲线选择档位，扩展档位见第 5 节。
 - **CM**：受控人工驾驶。
 - **RM**：限制人工驾驶；限速 `rmspeed`（默认 25 km/h）。BM/CBTC 下 RM 按钮仅在速度低于 `rmspeed` 且距授权终点小于 `rmbuttondistance` 时点亮；IXL 只能与 RM 组合，级别落入 IXL 时自动归一到 RM，不会出现 CM IXL。
 - **RMR**：换向手柄置后退位时进入，DMI 显示 RM + IXL；后退超过 `reversestepdistance`（默认 5 m）触发并锁存 EB，只能通过驾驶室退激活（关钥匙）复位；速度超过 `rmrspeed`（默认 5 km/h）立即触发 EB 并显示“紧急制动: 超速”。
@@ -342,7 +343,15 @@ departureallowleadseconds = 5
 - “下一站”只向前更新：停稳/到站后切换到下一停靠站；出站瞬间即使轨旁仍短暂上报旧站或
   停稳状态已复位，也不会回撤到刚驶出的车站。
 
-## 5. ATO 扩展制动与牵引
+## 5. ATO 控制与扩展档位
+
+### ATO 节能惰行与制动平滑
+
+- **节能惰行（默认开启）**：巡航/平直运行时，ATO 到达目标速度附近、控制目标稳定后把档位回 0，让列车靠自然阻力滑行（DMI C1 显示惰行）；速度低于目标速度超过 `coastband`（默认 2 km/h）后才重新牵引，形成“牵引—惰行”循环，而不是持续小牵引把速度钉在目标值。实际巡航速度会在推荐速度下方约 `coastband` 内波动（默认目标 70 km/h 时约 68~70 km/h）。
+- **不惰行的场合**：推荐速度正在下降（进站停车曲线、区间限速曲线，`recAccel < -coastmaxreferencerate`）、目标速度仍在上升（尚未到速）、需要制动或速度超过目标时，ATO 不进入/立即退出惰行并正常跟踪/制动；到速稳定后即使前馈仍为小幅正值也会及时回 0 档。因此进站末段仍按推荐速度曲线控制，不会因为节能而冲过停车点。`coasting = false` 可完全关闭惰行。
+- **停车末段平滑**：进站推荐速度仍是 `v = √(2·a_recommend·s)`；ATO 对控制目标下降改为一阶低通（`controltargetfallseconds`），只对超过 `controltargetdropband` 的突降立即跟随；同时用 `accelslewrate` 限制目标加速度变化率。旧停车保护在名义曲线最后几厘米仍会要求接近满制动的问题已修正：默认 `stopmarginmeters = 0` 时，名义 2 km/h/s 曲线所需减速度远低于 `stopguardratio` 阈值，停车保护不会在最后几厘米误触发；一旦保护因真正过快/越过停车点介入，会绕过限斜率/惰行/逐级加档直接输出最大常用制动档，优先保证停车安全。
+- **制动档位防抖**：制动档位带滞回（`brakenotchhysteresis`，默认 5% 最大常用制动压力）和最短保持（`brakenotchminholdms`，默认 250 ms，仅抑制向更轻制动档的减档，降到 0 档不限制）；扩展制动档位从最轻档开始按 `brakenotchstepup/down`（默认 3/2 档）逐级施加和缓解，不再一次跳到高制动档。常规 8 档制动仍每次最多移动 1 档。
+- 所有时间常数与上述参数集中在 `UrbalisConfig.ini` 的 **`[ato]`** 段，默认值见 [CONFIG_REFERENCE.md 的 `[ato]` 段](CONFIG_REFERENCE.md#ato)。首次 ATO 控制会写日志 `ATO调参: ...`，惰行状态变化写 `ATO惰行: active=True/False, ...`，便于确认参数与行为。
 
 ### ATO 扩展制动档位
 
@@ -418,6 +427,7 @@ powernotchtranslation =
 - `[operation] departureallowleadseconds = 5`（范围 `0..300`）：在要求开门的实体站已开过至少一次门、车门关闭，或虚拟站已在停车点停稳且未扣车后，发车倒计时剩余不超过 N 秒时提前显示 M6“允许发车”并发出发车音；`0` 仅到点显示。DEP 倒计时和 TDT 不变，详见[发车与起步](#43-发车与起步)。
 - `[safety] trainlength`：列车长度 [m]，只由该键决定（不读取 BVE 车辆长度）；按实际编组填写，`<= 0` 时按 160m 兜底。
 - `[operation] acceleration`、`maxservicedeceleration`、`recommenddeceleration` 等：按车辆实际牵引/制动能力调整；扩展档位键见第 5 节。
+- `[ato]`：ATO 控制时间常数、节能惰行和制动档位平滑调参（默认即可用）；键表与调法见 [CONFIG_REFERENCE.md 的 `[ato]` 段](CONFIG_REFERENCE.md#ato)。常用如 `coasting`、`coastband`、`accelslewrate`、`brakenotchhysteresis`、`brakenotchminholdms`、`brakenotchstepup/down`。
 - `[display] dialspeedmax`：速度表量程可选 `100`、`120`、`140`、`160`、`180`，其他值归一到最近值；`[safety] targetspeedshowdistance` 控制目标速度/距离条最大显示距离（默认 1000m，仅 CM 显示）。
 - 主插件配置不含 `passDisplayDistance`（在 JSON 中）和 `panel.key`/`panel.bypass`（在车辆侧示例插件配置中）；DMI、面板和按键见 1.4、2.1、2.2 节。
 
@@ -466,9 +476,11 @@ BmBlock: currentBlock=... occupied by preceding train, ...
 在 `UrbalisConfig.ini` 中设 `[general] logfile = true`，日志位于 `Urbalis888 插件目录/urbalis888-plugin.log`，每个场景有分隔标题。与 ATO 扩展档位相关的关键行：
 
 ```text
+ATO调参: feedforward=2.00s, speedResponse=1.60s, notchInterval=120ms, accelDeadband=0.12, dirSwitch=0.40, targetRise=1.20s, targetFall=0.20s, targetDropBand=2.00, coast=True (enter=0.50, band=2.00, maxRefRate=0.20), stopLookahead=0.10s, stopMargin=0.00m, stopGuardRatio=0.90, accelSlew=2.00, brakeHyst=0.05, brakeHold=250ms, brakeStep=3/2
+ATO惰行: active=True, speed=69.9, rec=70.0, target=70.0, coastEnter=0.50, coastBand=2.00
 ATO制动档位: 常规=8, 压力率=41项(BVE车辆), 配置扩展=31, 实际扩展=31
 ATO牵引档位: 手动=5, 车辆牵引曲线=31, 配置扩展=31, 实际使用=31, 模式=扩展, ATO牵引档位范围=6..31, 手动映射=[]
-ATO档位变化: speed=..., rec=..., target=..., accel=..., desired=..., output=...
+ATO档位变化: speed=68.1, rec=70.0, target=70.0, accel=0.52, rawAccel=1.19, desired=2, output=1, coast=False
 ATO控制状态: controlling=true, driveMode=AM, atoEngaged=true, ebState=None, speed=...
 ATO保持制动: active=true, doorOpen=False, stoppedWaiting=True, driveMode=AM, notch=4
 自动紧急制动: speed=..., ebSpeed=..., ebZeroTrigger=..., holdDisplayZero=..., holdAtStopMoving=..., overrun=..., hold=..., stopped=..., arrived=..., location=..., stop=..., MA=..., level=..., driveMode=...
@@ -488,7 +500,9 @@ SoundFactory loaded: 8 sounds
 ```
 
 - `ATO制动档位` / `ATO牵引档位` 在首次进入相应控制时输出一次，用于确认车辆压力表/功率曲线数量与扩展配置匹配；
-- `ATO档位变化` 在输出档位变化时记录速度、推荐速度、平滑后的控制目标 `target`、目标加速度（km/h/s）和期望/实际档位；
+- `ATO调参` 在首次 ATO 档位计算时输出一次，打印 `[ato]` 段实际加载的所有参数，用于确认修改是否生效；
+- `ATO惰行` 在节能惰行进入/退出时输出，记录速度、推荐速度、控制目标、`coastenterband` 和 `coastband`；
+- `ATO档位变化` 在输出档位变化时记录速度、推荐速度、平滑后的控制目标 `target`、经 `accelslewrate` 限斜率后的 `accel`、原始目标加速度 `rawAccel`、期望档位 `desired`、实际输出 `output` 以及是否处于惰行 `coast`；
 - `ATO控制状态` 在 ATO 是否真正控制的状态变化时记录；若输出突然归零，先看 `ebState` 或 `atoEngaged`。
 - `ATO保持制动` 在开门施加制动/ATO 停稳保持制动状态变化时记录；AM 停稳等待下一次启动或接管时 `active=True, stoppedWaiting=True`，RM/CM 不输出该制动。示例车辆日志中 ATO 停稳等待时 `ATO 输出` 会显示 `P0 B4`，转入 CM/RM 后显示 `ATO 输出: 无效`。
 - `自动紧急制动` / `超速紧急制动` / `紧急制动缓解` 记录 EB 触发/缓解原因、实测速度、EB 干预速度、扣车与停稳状态、位置、停车点和移动授权；`holdDisplayZero=True` 表示扣车停稳显示归零（不会单独触发 EB），`holdAtStopMoving=True` 表示扣车站内真实移动，`overrun=True` 表示越过移动授权终点。
@@ -530,9 +544,20 @@ AM 会自动退出为 CM；请人工 CM 驾驶至车头离开 `routeBlockZones` 
 **ATO 不牵引、牵引/制动频繁切换**：
 - 确认使用扩展测试场景 `UrbalisTest_Extended*.txt`，日志中 `车辆牵引曲线=31`、`实际使用=31`；
 - 兼容布局下 `powernotchtranslation` 必须留空，手动/LCF100 使用 P1..P5，ATO 只使用 P6..P31；
-- 查看 `ATO档位变化` / `ATO控制状态`，区分目标加速度在 0 附近变化还是 `ebState`/`atoEngaged` 中断控制；`rec` 为原始推荐速度，`target` 为平滑后的控制目标；
-- 控制目标已对约 600ms 周期的推荐速度锯齿做不对称平滑（急降立即跟随、上升一阶低通），并加大牵引/制动方向滞回；EB 触发与红针仍使用含牵引切除提前量的速度；
+- 查看 `ATO档位变化` / `ATO控制状态`，区分目标加速度在 0 附近变化还是 `ebState`/`atoEngaged` 中断控制；`rec` 为原始推荐速度，`target` 为平滑后的控制目标，`coast` 表示是否处于节能惰行；
+- 到速后档位在 0 和牵引之间按约 `coastband` 的速度回落循环，属节能惰行正常现象；`ATO惰行` 会记录进入/退出，`ATO档位变化` 不再出现高频牵引/制动交替；
+- 控制目标对约 600ms 周期的推荐速度台阶采用一阶低通（`controltargetriseseconds` / `controltargetfallseconds`），仅单次下降超过 `controltargetdropband` 时立即跟随；另有 `accelslewrate`、`brakenotchhysteresis`、`brakenotchminholdms` 和扩展档位 `brakenotchstepup/down` 抑制档位抖动；
+- 若仍频繁切换：先适当增大 `[ato] coastband`（如 2.5~3.0）或 `directionswitchthreshold`，并检查 `ATO调参` 中参数是否生效；不要把 `speedresponseseconds` 调得过小；
 - 检查 `maxservicedeceleration`、`acceleration` 是否与车辆实际加减速能力匹配。
+
+**ATO 到速后速度掉到推荐速度以下（不是故障）**：默认开启节能惰行，巡航时 ATO 会回 0 档滑行，速度在推荐速度下方约 `coastband`（默认 2 km/h）内波动，直到低于该带宽才重新牵引；进站/限速曲线中不会惰行。想更贴近推荐速度可把 `[ato] coastband` 降到 1.0~1.5，想更省电可增大到 2.5~3.0；完全关闭设 `coasting = false`。查看日志 `ATO惰行: active=True/False` 确认。
+
+**ATO 停车末段制动偏猛 / 制动档位抖动**：
+- 确认 `[ato]` 段已被读取（日志 `ATO调参:`）；旧版症状主要来自目标速度“保持后突跳”和旧停车保护在最后几厘米误判满制动，现已改为连续下降低通、加速度限斜率及物理包络兜底；
+- 默认 `stopmarginmeters = 0` 时名义进站曲线不会触发停车保护；仍觉得制动施加偏猛：先把 `accelslewrate` 从默认 2.0 降到 1.0~1.5（更柔和）；
+- 若进站末段仍冲过停车点，可把 `stopguardratio` 降到 0.85~0.80 或把 `stopmarginmeters` 增到 0.02~0.05 让保护更早介入（注意保护介入会立即输出最大常用制动档，优先保证不越过停车点）；
+- 制动过程中档位仍抖动：把 `brakenotchhysteresis` 提高到 0.08~0.10、`brakenotchminholdms` 提高到 300~400 ms；扩展制动档位可把 `brakenotchstepup` 降到 2、`brakenotchstepdown` 降到 1；
+- `accelslewrate` 不宜过低（否则停车距离变长），`brakenotchminholdms` 仅抑制向更轻制动档的减档、不影响增档，降到 0 档不受保持时间限制；调整后查看 `ATO档位变化` 的 `accel`/`rawAccel`/`desired`/`output` 序列。
 
 **快停车前/停稳时异常触发紧急制动**：先查看 `urbalis888-plugin.log` 中的 `自动紧急制动` / `超速紧急制动` / `紧急制动缓解`。扣车停稳显示归零不再单独触发 EB，扣车站内真实移动阈值为 0.5 km/h；若仍触发，按日志中的 `holdAtStopMoving`、`overrun`、`ebZeroTrigger`、`location/stop/MA` 判断是真实移动、越过移动授权终点还是超速。`ATO控制状态` 行记录在自动 EB 判定之前，是否触发 EB 以 `自动紧急制动` 行为准。
 

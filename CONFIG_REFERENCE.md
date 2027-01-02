@@ -164,6 +164,77 @@ openETCS/ETCS 的固定速度裕量模型。在本插件里，这 8 个键**只�
   `recommenddeceleration`、`maxservicedeceleration` 所决定的推荐速度曲线和
   ATO 选档基准。
 
+### `[ato]`
+
+ATO 控制调参（时间常数、节能惰行、停车保护和制动档位平滑）。所有键均可省略；
+省略时使用下表默认值。修改后需要重启 BVE/场景。日志中的 `ATO调参:` 行会打印实际加载值，
+便于确认配置是否生效。
+
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `feedforwardseconds` | `2.0` | 推荐速度变化率前馈的一阶低通时间常数 [s]（0.05..10）；越大越平滑，但进站/限速响应稍慢 |
+| `speedresponseseconds` | `1.6` | 速度误差反馈时间常数 [s]（0.2..10）；越小跟踪越紧，过小可能振荡 |
+| `notchupdateintervalms` | `120` | ATO 档位重算最小间隔 [ms]（16..1000） |
+| `accelerationdeadband` | `0.12` | 牵引/制动方向判定死区 [km/h/s]（0..2） |
+| `directionswitchthreshold` | `0.40` | 由牵引转制动、由制动转牵引的反向阈值 [km/h/s]（0..2，且不小于 `accelerationdeadband`） |
+| `controltargetriseseconds` | `1.2` | 控制目标上升时的一阶低通时间常数 [s]（0.05..10） |
+| `controltargetfallseconds` | `0.2` | 控制目标下降时的一阶低通时间常数 [s]（0.05..10）；连续平滑下降，消除“保持后突跳”造成的制动档位锯齿 |
+| `controltargetdropband` | `2.0` | 单次更新内目标下降超过该值 [km/h] 时立即跟随（0.1..20）；用于进站/限速突降，避免滞后 |
+| `coasting` | `true` | 是否启用节能惰行（到速/目标稳定后回 0 档滑行，掉速超过 `coastband` 后再牵引） |
+| `coastenterband` | `0.5` | 进入惰行时允许低于目标速度的带宽 [km/h]（0..5） |
+| `coastband` | `2.0` | 惰行中速度低于目标超过该带宽 [km/h] 时退出惰行并重新牵引（0.1..20；实际值会自动大于 `coastenterband`） |
+| `coastmaxreferencerate` | `0.2` | 推荐速度下降速率超过该值 [km/h/s] 时禁止进入/立即退出惰行（0..5）；上升或平稳不限制；`0` 表示仅在不下降时允许惰行。进站停车/限速曲线中 `recAccel` 为较大负值，会保持正常制动跟踪而不惰行 |
+| `stoplookaheadseconds` | `0.10` | 车站停车保护的前视反应时间 [s]（0..1）；仅当距停车点大于 2m 时计入 |
+| `stopmarginmeters` | `0.0` | 车站停车保护保留的物理余量 [m]（0..1）；默认 0 时名义 2 km/h/s 进站曲线不会触发保护，增大后保护会更早介入 |
+| `stopguardratio` | `0.90` | 所需减速度超过最大常用制动该比例 [0.3..1.0] 时停车保护才介入；越小介入越早。一旦介入，会绕过限斜率/惰行/逐级加档/档位保持直接输出最大常用制动档 |
+| `accelslewrate` | `2.0` | ATO 目标加速度变化率限制 [km/h/s²]（0..50；0 表示关闭，建议 1~3）；越大制动施加越快，越小越柔和 |
+| `brakenotchhysteresis` | `0.05` | 制动档位滞回，占最大常用制动压力比例 [0..0.5]；当前档位压力与目标压力之差在此范围内时保持当前档位 |
+| `brakenotchminholdms` | `250` | 制动档位最短保持时间 [ms]（0..2000）；仅抑制制动档位向更轻制动档的减档（降到 0 档不限制），增制动不受限，避免停车保护被延迟 |
+| `brakenotchstepup` | `3` | 扩展制动档位每次最多增档数（1..62）；从惰行/牵引进入扩展制动时先到最轻扩展档，再逐级加档 |
+| `brakenotchstepdown` | `2` | 扩展制动档位每次最多减档数（1..62） |
+
+#### 节能惰行（`coasting`）
+
+- 平直/巡航运行时，ATO 在速度进入目标速度下方 `coastenterband`（默认 0.5 km/h）以内、
+  控制目标已稳定（已追上原始推荐目标）且不需要制动时，把档位回 0（惰行），让列车靠自然阻力缓慢掉速；
+- 速度低于目标超过 `coastband`（默认 2.0 km/h）后才重新牵引，形成“牵引—惰行”循环，
+  不再用持续小牵引把速度钉在目标值上；
+- 当推荐速度正在下降（`recAccel < -coastmaxreferencerate`，如进站停车曲线、区间限速）时
+  不进入惰行，仍按正常制动曲线跟踪；需要制动（速度超过目标或停车保护/EB 介入）时立即退出惰行；
+- 推荐速度仍在上升、控制目标尚未追上原始目标时（即加速尚未到速）不进入惰行；到速/目标稳定后
+  即使前馈仍为小幅正值，ATO 也会及时回 0 档，避免“到速后仍维持牵引”；
+- 因此巡航时速度允许在“推荐速度 − `coastband`”到推荐速度附近波动。想更省电可适当加大
+  `coastband`（例如 2.5~3.0），想更贴近推荐速度可减小到 1.0~1.5，或设 `coasting = false` 关闭。
+  DMI 推荐速度曲线本身不因惰行而改变。
+
+#### 停车末段与制动档位平滑
+
+- 进站推荐速度曲线仍是 `v = √(2·a_recommend·s)`（默认 `recommenddeceleration = -2 km/h/s`），
+  该曲线的减速度本身不随距离增大；此前“末段很陡/停车冲动”的主要来源是旧停车保护：
+  它在最后几厘米仍按“0.1s 反应距离 + 5cm 余量”要求接近满制动，并把目标直接打到最大常用制动。
+  现在停车保护只在所需减速度超过 `stopguardratio`×最大常用制动（默认 0.9）时兜底介入，
+  距停车点 2m 内不再计入反应距离；默认 `stopmarginmeters = 0` 时，名义 2 km/h/s 曲线所需
+  减速度约为 2 km/h/s，远低于保护阈值，因此不会在最后几厘米误触发。正常进站末段由推荐曲线、
+  控制目标下降低通和 `accelslewrate` 共同平滑。
+- **兜底优先于舒适性**：一旦停车保护介入（所需减速度超阈值、越过停车点未停稳，或停站未开门
+  的保持制动分支），ATO 会在该次档位计算中绕过惰行、`accelslewrate`、扩展制动逐级加档和
+  档位最短保持，直接输出最大常用制动档/保持制动档，避免安全兜底被舒适性滤波拖慢。默认参数下
+  这只在真正过快或越过停车点时发生；若主动增大 `stopmarginmeters` 或降低 `stopguardratio`，
+  保护会更早介入，且介入时同样立即输出最大常用制动档。
+- 制动档位平滑有三层：
+  1. `controltargetfallseconds` / `controltargetdropband` 与控制目标一阶低通消除推荐速度台阶锯齿；
+  2. `accelslewrate` 限制目标加速度变化率，避免一次跳到高制动档；
+  3. `brakenotchhysteresis` 保持边界附近的当前档位，`brakenotchminholdms` 抑制制动档位向更轻制动档的过快减档（完全缓解到 0 档不在此限），
+     扩展制动档位通过 `brakenotchstepup` / `brakenotchstepdown` 逐级施加/缓解。
+- 推荐调法：若仍觉得停车制动偏猛，先把 `accelslewrate` 降到 1.0~1.5；若制动过程中档位仍抖动，
+  把 `brakenotchhysteresis` 提到 0.08~0.10、`brakenotchminholdms` 提到 300~400，
+  扩展制动档位可把 `brakenotchstepup` 降到 2。若进站末段仍冲过停车点，可适当**降低**
+  `stopguardratio`（如 0.85）或增大 `stopmarginmeters`（如 0.02~0.05），让保护更早介入
+  （注意介入时会立即输出最大常用制动，优先保证不越过停车点），同时保持 `accelslewrate` 不过低；
+  `stoplookaheadseconds` 只影响距停车点 2m 以外的预判。
+- 常规 8 档制动与扩展 31 档制动共用上述参数；扩展档位只改变可用的细分数，`brakenotchstepup/down`
+  仅对扩展档位生效，常规档位仍按每次最多 1 档移动。
+
 ### `[safety]`
 
 | 键 | 默认值 | 说明 |
@@ -338,6 +409,11 @@ BVE ATS 原版声音数组索引（车辆 `Sound.cfg` 的 `[Ats]`）；`-1` 不�
 - **只改 ATO 运行参数**：调整 `[operation]` 的 `recommenddeceleration`、
   `maxservicedeceleration`、`ebpatterndeceleration`、`acceleration` 等，并确认车辆
   实际加减速能力；修改后重启场景。
+- **ATO 节能惰行/制动平顺性调参**：`[operation]` 决定推荐速度曲线和最大加减速能力；
+  `[ato]` 决定 ATO 控制时间常数、惰行带宽、停车兜底和制动档位平滑。常用入口：
+  想更省电调大 `coastband`，觉得停车制动偏猛先降 `accelslewrate`，档位抖动调大
+  `brakenotchhysteresis` / `brakenotchminholdms`，进站冲过停车点则降低 `stopguardratio`。
+  完整键表与调法见本文件 `[ato]` 段；日志 `ATO调参:` 会打印实际加载值。
 - **允许发车提前显示**：调整 `[operation] departureallowleadseconds`（默认 5 秒）。
   倒计时剩余不超过该值时即显示 M6“允许发车”并播放发车音；设为 0 则只在计划发车
   时刻到达后显示。实体站还必须满足“该站要求开门且本次停站已实际开过至少一次门

@@ -20,22 +20,21 @@ namespace Urbalis888 {
         private static bool powerNotchConfigLogged;
         private static bool powerFallbackLogged;
 
-        // 控制器时间常数和档位变化限制。
-        // 推荐速度由轨旁/曲线计算，约每 0.6s 刷新一次时会台阶式跳变；若用很短的
-        // 微分时间常数，前馈会把这种锯齿放大成牵引/制动来回切换。用较长的低通
-        // 提取平均坡度，速度误差由反馈项负责。
-        private const double RecommendationFeedforwardSeconds = 2.0;
-        private const double SpeedResponseSeconds = 1.6;
-        private const double NotchUpdateIntervalMs = 120;
-        private const double AccelerationDeadband = 0.12;
-        private const double DirectionSwitchThreshold = 0.40;
-        // 控制目标平滑（见 UpdateAccel）：小幅下降保持、上升一阶低通、大幅下降立即跟随。
-        private const double ControlTargetRiseTauSeconds = 1.2;
-        private const double ControlTargetDropBand = 0.4;
-        private const double StopLookaheadSeconds = 0.10;
-        private const double StopMarginMeters = 0.05;
+        // 时间常数与调参统一在 [ato] 段（Config.cs），这里只保留与停车保护有关的常量。
+        // 距离停车点 2m 内不再计入反应距离，避免数值上剩余距离很小时把名义停车曲线
+        // 误判成“需要满制动”，从而在最后几厘米产生制动冲动。
+        private const double StopGuardReactionMinDistance = 2.0;
+        private const double CoastTargetSettledBand = 0.05;
         private static int lastDriveDirection;
         private static double controlTargetSpeed;
+        private static double lastRawRecSpeed;
+        private static bool coastingActive;
+        private static bool lastCoastState;
+        private static bool hasSmoothedAccel;
+        private static double smoothedAccel;
+        private static int lastBrakeNotchChangeTime;
+        private static bool configLogged;
+        private static bool stopGuardActive;
 
         public static void ResetCache() {
             lastRecSpeed = recAccel = 0;
@@ -44,7 +43,15 @@ namespace Urbalis888 {
             brakeNotchConfigLogged = false;
             powerNotchConfigLogged = false;
             powerFallbackLogged = false;
+            configLogged = false;
             lastDriveDirection = 0;
+            lastRawRecSpeed = 0;
+            coastingActive = false;
+            lastCoastState = false;
+            hasSmoothedAccel = false;
+            smoothedAccel = 0;
+            lastBrakeNotchChangeTime = 0;
+            stopGuardActive = false;
         }
 
         /// <summary>
@@ -62,6 +69,7 @@ namespace Urbalis888 {
             {
                 controlTargetSpeed = rawTarget;
                 lastRecSpeed = controlTargetSpeed;
+                lastRawRecSpeed = rawTarget;
                 lastRecTime = now;
                 return;
             }
@@ -77,29 +85,43 @@ namespace Urbalis888 {
                 recAccel = 0;
                 controlTargetSpeed = rawTarget;
                 lastRecSpeed = controlTargetSpeed;
+                lastRawRecSpeed = rawTarget;
                 lastRecTime = now;
                 return;
             }
 
             // 推荐速度受 600ms 地图通信/MA 刷新影响会出现约 1km/h 的锯齿。
             // 直接作为 ATO 目标会让比例项逐帧在牵引/制动之间来回切换。
-            // 控制目标做不对称平滑：下降超过死区立即跟随（进站/EB 急降不滞后），
-            // 上升用一阶低通，小幅下降保持，避免 600ms 小台阶进入控制回路。
-            if (rawTarget < controlTargetSpeed - ControlTargetDropBand)
+            // 上升/下降都用一阶低通；下降不再“保持后突跳”，而是连续平滑跟随，
+            // 只有单次下降超过 controltargetdropband（默认 2km/h，进站/限速突降）
+            // 才立即跟随，避免大幅突降时滞后。
+            if (rawTarget < controlTargetSpeed)
             {
-                controlTargetSpeed = rawTarget;
+                var drop = controlTargetSpeed - rawTarget;
+                if (drop > Config.AtoControlTargetDropBand)
+                {
+                    controlTargetSpeed = rawTarget;
+                }
+                else
+                {
+                    var targetAlpha = 1.0 - Math.Exp(-elapsedMs
+                        / (Config.AtoControlTargetFallSeconds * 1000.0));
+                    controlTargetSpeed += (rawTarget - controlTargetSpeed) * targetAlpha;
+                }
             }
             else if (rawTarget > controlTargetSpeed)
             {
-                var targetAlpha = 1.0 - Math.Exp(-elapsedMs / (ControlTargetRiseTauSeconds * 1000.0));
+                var targetAlpha = 1.0 - Math.Exp(-elapsedMs
+                    / (Config.AtoControlTargetRiseSeconds * 1000.0));
                 controlTargetSpeed += (rawTarget - controlTargetSpeed) * targetAlpha;
             }
 
             var rawAccel = (controlTargetSpeed - lastRecSpeed) * 1000.0 / elapsedMs;
             rawAccel = Math.Max(-20, Math.Min(20, rawAccel));
-            var alpha = 1.0 - Math.Exp(-elapsedMs / (RecommendationFeedforwardSeconds * 1000.0));
+            var alpha = 1.0 - Math.Exp(-elapsedMs / (Config.AtoFeedforwardSeconds * 1000.0));
             recAccel += (rawAccel - recAccel) * alpha;
             lastRecSpeed = controlTargetSpeed;
+            lastRawRecSpeed = rawTarget;
             lastRecTime = now;
         }
 
@@ -112,6 +134,7 @@ namespace Urbalis888 {
         }
 
         private static double ComputeTargetAcceleration(double speed, double recSpeed, double ebSpeed) {
+            stopGuardActive = false;
             // 使用平滑后的控制目标，避免推荐速度锯齿直接进入比例项；
             // 若尚未经过 UpdateAccel，则退回原始推荐速度。
             var targetSpeed = lastRecTime > 0 ? controlTargetSpeed : Math.Max(0, recSpeed);
@@ -127,7 +150,7 @@ namespace Urbalis888 {
             // 推荐速度变化率前馈 + 速度误差反馈。前馈限幅到车辆加减速能力，
             // 避免推荐速度台阶跳变时产生远超车辆能力的瞬时指令。
             var feedforward = Math.Max(-maxBrake, Math.Min(maxTraction, recAccel));
-            var acceleration = feedforward + (targetSpeed - speed) / SpeedResponseSeconds;
+            var acceleration = feedforward + (targetSpeed - speed) / Config.AtoSpeedResponseSeconds;
 
             // 车站停车距离保护（仅作为安全兜底）：
             // 正常停车由推荐速度曲线负责。这里只在列车逼近“最大常用制动也停不住”
@@ -147,6 +170,7 @@ namespace Urbalis888 {
                     && station.RequiresDoorOpen
                     && Math.Abs(remaining) <= stopTolerance)
                 {
+                    stopGuardActive = true;
                     return -maxBrake;
                 }
                 // 已在本站停准或停稳后重新起步时，停车保护必须让位给发车；
@@ -155,15 +179,26 @@ namespace Urbalis888 {
                     && remaining <= stopTolerance;
                 if (!atStationStop)
                 {
-                    var reactionDistance = Math.Max(0, speed / 3.6 * StopLookaheadSeconds);
-                    var usableDistance = remaining - reactionDistance - StopMarginMeters;
-                    var requiredBrake = usableDistance > 0.05
+                    // 停车保护只作为“已超出最大常用制动包络”时的兜底，不参与名义停车曲线。
+                    // 旧逻辑在距停车点 0.1s 反应距离 + 5cm 余量后再判断 0.9×最大常用制动，
+                    // 即使严格跟随 2km/h/s 推荐曲线，最后十几厘米也会被判成需要满制动，
+                    // 造成停车前突然加档和冲动。这里：
+                    //  1) 只在距停车点 2m 以外计入反应距离，低速末段不再叠加；
+                    //  2) 可用距离只保留 stopmarginmeters（默认 2cm）的物理余量；
+                    //  3) 使用连续的一阶平滑加速度限幅（accelslewrate）吸收兜底修正。
+                    var reactionDistance = remaining > StopGuardReactionMinDistance
+                        ? Math.Max(0, speed / 3.6 * Config.AtoStopLookaheadSeconds)
+                        : 0;
+                    var usableDistance = remaining - reactionDistance - Config.AtoStopMarginMeters;
+                    var requiredBrake = usableDistance > 1e-4
                         ? speed * speed / (2 * usableDistance * 3.6)
                         : double.PositiveInfinity;
-                    if (requiredBrake > 0.9 * maxBrake)
+                    if (requiredBrake > Config.AtoStopGuardRatio * maxBrake)
                     {
-                        acceleration = Math.Min(acceleration,
-                            -Math.Min(maxBrake, requiredBrake));
+                        // 安全兜底优先于舒适性：标记后 GetCmdNotch 会绕过惰行、加速度限斜率、
+                        // 扩展制动逐级加档和档位最短保持，立即输出最大常用制动档。
+                        stopGuardActive = true;
+                        acceleration = -maxBrake;
                     }
                 }
             }
@@ -172,14 +207,64 @@ namespace Urbalis888 {
         }
 
         public static int GetCmdNotch(double speed, double recSpeed, double ebSpeed) {
-            var acceleration = ComputeTargetAcceleration(speed, recSpeed, ebSpeed);
+            var rawAcceleration = ComputeTargetAcceleration(speed, recSpeed, ebSpeed);
+            var guardActive = stopGuardActive;
             var now = Urbalis888Ats.time;
-            if (lastOutputTime != 0
-                && TimeOfDay.ElapsedMs(lastOutputTime, now) < NotchUpdateIntervalMs)
+            var elapsedMs = lastOutputTime != 0
+                ? TimeOfDay.ElapsedMs(lastOutputTime, now) : Config.AtoNotchUpdateIntervalMs;
+            if (lastOutputTime != 0 && elapsedMs < Config.AtoNotchUpdateIntervalMs)
             {
                 return outputNotch;
             }
+            if (elapsedMs <= 0) elapsedMs = Config.AtoNotchUpdateIntervalMs;
+            // 允许 notchupdateintervalms 配到 1000ms 甚至更高；只有明显超过一个重算周期
+            // 的掉帧/脱开才视为重新接通并重置控制器状态。
+            var resetGapMs = Math.Max(1000, Config.AtoNotchUpdateIntervalMs * 2);
+            var firstAfterReset = lastOutputTime == 0 || elapsedMs > resetGapMs;
+            if (firstAfterReset)
+            {
+                coastingActive = false;
+                hasSmoothedAccel = true;
+                smoothedAccel = rawAcceleration;
+                lastBrakeNotchChangeTime = 0;
+            }
             lastOutputTime = now;
+            if (!configLogged)
+            {
+                configLogged = true;
+                PluginLog.Write($"ATO调参: feedforward={Config.AtoFeedforwardSeconds:F2}s, "
+                    + $"speedResponse={Config.AtoSpeedResponseSeconds:F2}s, "
+                    + $"notchInterval={Config.AtoNotchUpdateIntervalMs}ms, "
+                    + $"accelDeadband={Config.AtoAccelerationDeadband:F2}, "
+                    + $"dirSwitch={Config.AtoDirectionSwitchThreshold:F2}, "
+                    + $"targetRise={Config.AtoControlTargetRiseSeconds:F2}s, "
+                    + $"targetFall={Config.AtoControlTargetFallSeconds:F2}s, "
+                    + $"targetDropBand={Config.AtoControlTargetDropBand:F2}, "
+                    + $"coast={Config.AtoCoasting} "
+                    + $"(enter={Config.AtoCoastEnterBand:F2}, band={Config.AtoCoastBand:F2}, "
+                    + $"maxRefRate={Config.AtoCoastMaxReferenceRate:F2}), "
+                    + $"stopLookahead={Config.AtoStopLookaheadSeconds:F2}s, "
+                    + $"stopMargin={Config.AtoStopMarginMeters:F2}m, "
+                    + $"stopGuardRatio={Config.AtoStopGuardRatio:F2}, "
+                    + $"accelSlew={Config.AtoAccelerationSlewRate:F2}, "
+                    + $"brakeHyst={Config.AtoBrakeNotchHysteresis:F2}, "
+                    + $"brakeHold={Config.AtoBrakeNotchMinHoldMs}ms, "
+                    + $"brakeStep={Config.AtoBrakeNotchStepUp}/{Config.AtoBrakeNotchStepDown}");
+            }
+
+            // 加速度限斜率：制动/牵引指令按 accelslewrate [km/h/s²] 平滑爬升或回落，
+            // 避免安全兜底或目标突降直接造成满制动和制动冲动。
+            var acceleration = rawAcceleration;
+            if (!guardActive && Config.AtoAccelerationSlewRate > 0 && hasSmoothedAccel)
+            {
+                var maxDelta = Config.AtoAccelerationSlewRate * elapsedMs / 1000.0;
+                if (acceleration < smoothedAccel)
+                    acceleration = Math.Max(acceleration, smoothedAccel - maxDelta);
+                else if (acceleration > smoothedAccel)
+                    acceleration = Math.Min(acceleration, smoothedAccel + maxDelta);
+            }
+            smoothedAccel = acceleration;
+            hasSmoothedAccel = true;
             var previousOutputNotch = outputNotch;
 
             var maxBrake = Math.Max(0.1, -Config.MaxServiceDeceleration);
@@ -209,18 +294,72 @@ namespace Urbalis888 {
                 }
             }
 
+            // 节能惰行：到达目标速度附近后回 0 档，让列车靠自然阻力慢慢掉速；
+            // 掉到目标速度以下 coastband 后才重新牵引，形成“牵引—惰行”循环，
+            // 而不是持续给牵引维持目标速度。以下情况立即退出惰行：
+            //  - 控制器需要制动（速度超过目标或前方需要减速）；
+            //  - 推荐速度正在下降/进站停车曲线（下降速率超过 coastmaxreferencerate）；
+            //    注意只限制下降：推荐速度上升或平稳时，只要速度已在目标附近就允许惰行，
+            //    避免加速到目标后的正前馈把 ATO 继续维持在牵引档；
+            //  - 速度低于目标超过 coastband。
+            var targetForAto = lastRecTime > 0 ? controlTargetSpeed : Math.Max(0, recSpeed);
+            if (ebSpeed >= 0)
+            {
+                targetForAto = Math.Min(targetForAto, Math.Max(0, ebSpeed - 1.0));
+            }
+            if (guardActive)
+            {
+                coastingActive = false;
+            }
+            else if (Config.AtoCoasting)
+            {
+                var brakingNeeded = acceleration < -Config.AtoAccelerationDeadband;
+                var referenceNotFalling = recAccel >= -Config.AtoCoastMaxReferenceRate;
+                // 推荐速度仍在上升、控制目标尚未追上原始目标时，不把正在加速的过程切回惰行；
+                // 到速/目标稳定后即使 recAccel 仍为小幅正值，也允许及时回 0 档滑行。
+                var targetSettled = lastRawRecSpeed - controlTargetSpeed <= CoastTargetSettledBand;
+                if (coastingActive)
+                {
+                    if (brakingNeeded || !referenceNotFalling || targetForAto <= 1.0
+                        || (targetForAto - speed) > Config.AtoCoastBand)
+                    {
+                        coastingActive = false;
+                    }
+                }
+                else if (!brakingNeeded && referenceNotFalling && targetSettled
+                    && targetForAto > 1.0
+                    && speed >= targetForAto - Config.AtoCoastEnterBand
+                    && speed <= targetForAto + Config.AtoAccelerationDeadband)
+                {
+                    coastingActive = true;
+                }
+            }
+            else
+            {
+                coastingActive = false;
+            }
+            if (coastingActive != lastCoastState)
+            {
+                lastCoastState = coastingActive;
+                PluginLog.Write($"ATO惰行: active={coastingActive}, speed={speed:F1}, "
+                    + $"rec={recSpeed:F1}, target={targetForAto:F1}, "
+                    + $"coastEnter={Config.AtoCoastEnterBand:F2}, coastBand={Config.AtoCoastBand:F2}");
+            }
+
             // 牵引/制动方向切换滞回：从牵引切到制动需要更强的负加速度需求，
             // 从制动切回牵引也需要更强的正加速度需求，避免在目标附近 120ms 级来回切换。
-            var brakeThreshold = -AccelerationDeadband;
-            var tractionThreshold = AccelerationDeadband;
-            if (lastDriveDirection > 0) brakeThreshold = -DirectionSwitchThreshold;
-            else if (lastDriveDirection < 0) tractionThreshold = DirectionSwitchThreshold;
+            var brakeThreshold = -Config.AtoAccelerationDeadband;
+            var tractionThreshold = Config.AtoAccelerationDeadband;
+            if (lastDriveDirection > 0) brakeThreshold = -Config.AtoDirectionSwitchThreshold;
+            else if (lastDriveDirection < 0) tractionThreshold = Config.AtoDirectionSwitchThreshold;
 
             var desiredNotch = 0;
-            if (acceleration < brakeThreshold)
+            if (!coastingActive && acceleration < brakeThreshold)
             {
                 var brakeFraction = Math.Min(1.0, -acceleration / maxBrake);
-                if (!TryResolveBrakeNotch(brakeFraction, brakeNotches, out var brakeNotch))
+                var currentBrakeNotch = outputNotch < 0 ? -outputNotch : 0;
+                if (!TryResolveBrakeNotch(brakeFraction, brakeNotches, currentBrakeNotch,
+                    out var brakeNotch))
                 {
                     brakeNotch = Math.Max(1,
                         (int)Math.Round(brakeFraction * brakeNotches));
@@ -229,7 +368,7 @@ namespace Urbalis888 {
                 desiredNotch = -brakeNotch;
                 lastDriveDirection = -1;
             }
-            else if (acceleration > tractionThreshold)
+            else if (!coastingActive && acceleration > tractionThreshold)
             {
                 var powerFraction = Math.Min(1.0, acceleration / maxTraction);
                 if (!extendedTractionActive
@@ -251,32 +390,108 @@ namespace Urbalis888 {
                 desiredNotch = powerNotch;
                 lastDriveDirection = 1;
             }
+            var requestedNotch = desiredNotch;
 
-            // 常规档位之间每次移动一个档位，避免在推荐速度附近反复横跳。
-            // 扩展制动档位位于非常制动之后，不能按档位序号逐级跨越非常制动位，
-            // 因此涉及扩展档位时直接采用按压力比选出的目标档位。
-            // 扩展牵引档位数远多于手动档位，逐档爬升会过于迟缓，也直接采用目标档位；
-            // 车辆自身已有牵引电流/断流器响应，ATO 目标加速度也经过滤波。
-            var currentNeedsDirect = outputNotch <= -(brakeNotches + 1);
-            var desiredNeedsDirect = desiredNotch <= -(brakeNotches + 1);
-            if (outputNotch > manualPowerNotches) currentNeedsDirect = true;
-            if (desiredNotch > manualPowerNotches) desiredNeedsDirect = true;
-            if (currentNeedsDirect || desiredNeedsDirect)
+            // 档位变化限制：
+            //  - 常规制动档位仍每次最多移动 1 档；
+            //  - 扩展制动档位是位于非常制动之后的细压力档位，进入时先落到最轻的扩展档，
+            //    再按 brakenotchstepup / brakenotchstepdown 逐级增减，避免一次跳到很高
+            //    的制动档和制动冲动；
+            //  - 扩展牵引档位数量远多于手动档位，仍直接采用按牵引曲线选出的目标档位。
+            var firstExtendedBrake = brakeNotches + 2;
+            var currentBrake = outputNotch < 0 ? -outputNotch : 0;
+            var desiredBrake = desiredNotch < 0 ? -desiredNotch : 0;
+            var currentExtendedBrake = currentBrake >= firstExtendedBrake;
+            var desiredExtendedBrake = desiredBrake >= firstExtendedBrake;
+            if (guardActive)
             {
+                // 停车保护兜底：安全优先，直接采用最大常用制动/保持制动目标档，
+                // 不经过惰行、限斜率、扩展档位逐级加档或最短保持。
                 outputNotch = desiredNotch;
+            }
+            else if (currentBrake > 0 || desiredBrake > 0)
+            {
+                if (currentExtendedBrake || desiredExtendedBrake)
+                {
+                    if (currentBrake < firstExtendedBrake)
+                    {
+                        // 从惰行/牵引进入扩展制动：先给最轻扩展档。
+                        outputNotch = -firstExtendedBrake;
+                    }
+                    else if (desiredExtendedBrake)
+                    {
+                        if (desiredBrake > currentBrake)
+                        {
+                            outputNotch = -Math.Min(desiredBrake,
+                                currentBrake + Config.AtoBrakeNotchStepUp);
+                        }
+                        else if (desiredBrake < currentBrake)
+                        {
+                            outputNotch = -Math.Max(firstExtendedBrake,
+                                currentBrake - Config.AtoBrakeNotchStepDown);
+                        }
+                        else
+                        {
+                            outputNotch = -currentBrake;
+                        }
+                    }
+                    else
+                    {
+                        // 目标回到惰行/牵引或普通档位：先逐级减到最轻扩展档，再退回 0。
+                        var next = currentBrake - Config.AtoBrakeNotchStepDown;
+                        outputNotch = next >= firstExtendedBrake ? -next : 0;
+                    }
+                }
+                else
+                {
+                    // 常规制动：每次最多移动 1 档。
+                    if (desiredNotch < outputNotch)
+                        desiredNotch = Math.Max(desiredNotch, outputNotch - 1);
+                    else if (desiredNotch > outputNotch)
+                        desiredNotch = Math.Min(desiredNotch, outputNotch + 1);
+                    outputNotch = desiredNotch;
+                }
             }
             else
             {
-                if (desiredNotch < outputNotch) desiredNotch = Math.Max(desiredNotch, outputNotch - 1);
-                else if (desiredNotch > outputNotch) desiredNotch = Math.Min(desiredNotch, outputNotch + 1);
-                outputNotch = desiredNotch;
+                // 牵引/惰行：扩展牵引档位直接跟随，常规牵引每次移动 1 档。
+                var currentNeedsDirect = outputNotch > manualPowerNotches;
+                var desiredNeedsDirect = desiredNotch > manualPowerNotches;
+                if (currentNeedsDirect || desiredNeedsDirect)
+                {
+                    outputNotch = desiredNotch;
+                }
+                else
+                {
+                    if (desiredNotch < outputNotch)
+                        desiredNotch = Math.Max(desiredNotch, outputNotch - 1);
+                    else if (desiredNotch > outputNotch)
+                        desiredNotch = Math.Min(desiredNotch, outputNotch + 1);
+                    outputNotch = desiredNotch;
+                }
+            }
+
+            // 制动档位最短保持：只抑制“减制动”方向，增制动随时允许，避免停车保护被延迟。
+            if (!guardActive
+                && outputNotch < 0 && previousOutputNotch < 0 && outputNotch != previousOutputNotch
+                && -outputNotch < -previousOutputNotch
+                && Config.AtoBrakeNotchMinHoldMs > 0
+                && lastBrakeNotchChangeTime != 0
+                && TimeOfDay.ElapsedMs(lastBrakeNotchChangeTime, now)
+                    < Config.AtoBrakeNotchMinHoldMs)
+            {
+                outputNotch = previousOutputNotch;
             }
 
             if (outputNotch != previousOutputNotch)
             {
+                if (outputNotch < 0 || previousOutputNotch < 0)
+                    lastBrakeNotchChangeTime = now;
                 PluginLog.Write($"ATO档位变化: speed={speed:F1}, rec={recSpeed:F1}, "
                     + $"target={controlTargetSpeed:F1}, "
-                    + $"accel={acceleration:F2}, desired={desiredNotch}, output={outputNotch}");
+                    + $"accel={acceleration:F2}, rawAccel={rawAcceleration:F2}, "
+                    + $"desired={requestedNotch}, output={outputNotch}, "
+                    + $"coast={coastingActive}");
             }
             return outputNotch;
         }
@@ -286,9 +501,11 @@ namespace Urbalis888 {
         /// 常规档位为 1..BrakeNotches；配置了扩展档位数量时，只使用非常制动档
         /// （BrakeNotches + 1）之后紧邻的前 ExtendedBrakeNotches 个条目。
         /// 未配置或车辆未提供有效扩展档位时只使用常规档位。
+        /// currentBrakeNotch 为当前输出的制动档位序号；若其压力率与目标压力率之差
+        /// 不超过 brakenotchhysteresis（占最大常用制动压力），优先保持当前档位，避免边界抖动。
         /// </summary>
         private static bool TryResolveBrakeNotch(double brakeFraction, int brakeNotches,
-            out int brakeNotch)
+            int currentBrakeNotch, out int brakeNotch)
         {
             brakeNotch = 0;
             brakeFraction = Math.Max(0, Math.Min(1, brakeFraction));
@@ -367,6 +584,19 @@ namespace Urbalis888 {
             }
 
             if (bestIndex < 0) return false;
+            if (Config.AtoBrakeNotchHysteresis > 0
+                && currentBrakeNotch >= firstIndex && currentBrakeNotch <= lastIndex
+                && currentBrakeNotch < rates.Length)
+            {
+                var currentRate = rates[currentBrakeNotch];
+                if (!double.IsNaN(currentRate) && !double.IsInfinity(currentRate)
+                    && Math.Abs(currentRate - targetPressure)
+                        <= Config.AtoBrakeNotchHysteresis * serviceMaximum)
+                {
+                    brakeNotch = currentBrakeNotch;
+                    return true;
+                }
+            }
             brakeNotch = bestIndex;
             return true;
         }

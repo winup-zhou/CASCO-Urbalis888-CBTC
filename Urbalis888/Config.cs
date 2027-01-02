@@ -60,6 +60,48 @@ namespace Urbalis888 {
         public static int[] PowerNotchTranslation = new int[0];
         public static List<KeyValuePair<int, double>> Acceleration = new List<KeyValuePair<int, double>>();
 
+        // ───────────────────────────── ATO 控制调参（[ato]） ─────────────────────────────
+        /// <summary>推荐速度变化率前馈的一阶低通时间常数 [s]。</summary>
+        public static double AtoFeedforwardSeconds = 2.0;
+        /// <summary>速度误差反馈时间常数 [s]；越小跟随越紧，过大/过小都可能引起振荡。</summary>
+        public static double AtoSpeedResponseSeconds = 1.6;
+        /// <summary>ATO 档位重算最小间隔 [ms]。</summary>
+        public static int AtoNotchUpdateIntervalMs = 120;
+        /// <summary>牵引/制动方向判定死区 [km/h/s]。</summary>
+        public static double AtoAccelerationDeadband = 0.12;
+        /// <summary>从牵引转制动、从制动转牵引时的反向阈值 [km/h/s]。</summary>
+        public static double AtoDirectionSwitchThreshold = 0.40;
+        /// <summary>控制目标上升时的一阶低通时间常数 [s]。</summary>
+        public static double AtoControlTargetRiseSeconds = 1.2;
+        /// <summary>控制目标下降时的一阶低通时间常数 [s]；用于消除约 0.6s 刷新造成的台阶锯齿。</summary>
+        public static double AtoControlTargetFallSeconds = 0.2;
+        /// <summary>推荐目标在单次更新中下降超过该值 [km/h] 时立即跟随，避免进站/限速突降滞后。</summary>
+        public static double AtoControlTargetDropBand = 2.0;
+        /// <summary>是否启用节能惰行：到速/目标稳定后尽量回 0 档，速度低于目标一定带宽后再牵引。</summary>
+        public static bool AtoCoasting = true;
+        /// <summary>进入惰行时允许低于目标速度的带宽 [km/h]。</summary>
+        public static double AtoCoastEnterBand = 0.5;
+        /// <summary>惰行中速度低于目标超过该带宽 [km/h] 时重新牵引。</summary>
+        public static double AtoCoastBand = 2.0;
+        /// <summary>推荐速度下降速率超过该值 [km/h/s] 时禁止进入/立即退出惰行（进站/限速曲线中保持正常跟踪）；上升或平稳不限制；0 表示仅在不下降时允许。</summary>
+        public static double AtoCoastMaxReferenceRate = 0.2;
+        /// <summary>车站停车保护的前视反应时间 [s]；仅在距停车点大于 2m 时计入。</summary>
+        public static double AtoStopLookaheadSeconds = 0.10;
+        /// <summary>车站停车保护保留的停车余量 [m]；默认 0，名义曲线不会触发；增大后保护更早介入。</summary>
+        public static double AtoStopMarginMeters = 0.0;
+        /// <summary>需要施加停车保护时，所需减速度超过最大常用制动该比例 [0..1] 才介入；介入时绕过舒适性滤波器直接输出最大常用制动。</summary>
+        public static double AtoStopGuardRatio = 0.90;
+        /// <summary>ATO 目标加速度变化率限制 [km/h/s²]；0 表示关闭，建议 1~3。</summary>
+        public static double AtoAccelerationSlewRate = 2.0;
+        /// <summary>制动档位滞回：当前档位压力率与目标压力率之差不超过该比例（占最大常用制动压力）时保持当前档位。</summary>
+        public static double AtoBrakeNotchHysteresis = 0.05;
+        /// <summary>制动档位最短保持时间 [ms]；仅抑制制动档位向更轻制动档的减档（降到 0 档不限制），增档不受限制。</summary>
+        public static int AtoBrakeNotchMinHoldMs = 250;
+        /// <summary>扩展制动档位每次最多增档数（配合扩展制动细档逐级施加）。</summary>
+        public static int AtoBrakeNotchStepUp = 3;
+        /// <summary>扩展制动档位每次最多减档数。</summary>
+        public static int AtoBrakeNotchStepDown = 2;
+
         public static double ReverseStepDistance = 5;
 
         /// <summary>RMR 模式速度限制（km/h）。</summary>
@@ -371,6 +413,61 @@ namespace Urbalis888 {
                 Acceleration.Add(new KeyValuePair<int, double>(speed, accel));
             }
             Acceleration.Sort((a, b) => a.Key.CompareTo(b.Key));
+
+            // ───────────── ATO 控制调参（[ato] 段；默认值针对节能惰行与停车平滑，可按需调整） ─────────────
+            dict.Cfg("ato.feedforwardseconds", ref AtoFeedforwardSeconds);
+            AtoFeedforwardSeconds = Clamp(AtoFeedforwardSeconds, 0.05, 10.0);
+            dict.Cfg("ato.speedresponseseconds", ref AtoSpeedResponseSeconds);
+            AtoSpeedResponseSeconds = Clamp(AtoSpeedResponseSeconds, 0.2, 10.0);
+            dict.Cfg("ato.notchupdateintervalms", ref AtoNotchUpdateIntervalMs);
+            if (AtoNotchUpdateIntervalMs < 16) AtoNotchUpdateIntervalMs = 16;
+            if (AtoNotchUpdateIntervalMs > 1000) AtoNotchUpdateIntervalMs = 1000;
+            dict.Cfg("ato.accelerationdeadband", ref AtoAccelerationDeadband);
+            AtoAccelerationDeadband = Clamp(AtoAccelerationDeadband, 0.0, 2.0);
+            dict.Cfg("ato.directionswitchthreshold", ref AtoDirectionSwitchThreshold);
+            AtoDirectionSwitchThreshold = Clamp(AtoDirectionSwitchThreshold, 0.0, 2.0);
+            if (AtoDirectionSwitchThreshold < AtoAccelerationDeadband)
+                AtoDirectionSwitchThreshold = AtoAccelerationDeadband;
+            dict.Cfg("ato.controltargetriseseconds", ref AtoControlTargetRiseSeconds);
+            AtoControlTargetRiseSeconds = Clamp(AtoControlTargetRiseSeconds, 0.05, 10.0);
+            dict.Cfg("ato.controltargetfallseconds", ref AtoControlTargetFallSeconds);
+            AtoControlTargetFallSeconds = Clamp(AtoControlTargetFallSeconds, 0.05, 10.0);
+            dict.Cfg("ato.controltargetdropband", ref AtoControlTargetDropBand);
+            AtoControlTargetDropBand = Clamp(AtoControlTargetDropBand, 0.1, 20.0);
+            dict.Cfg("ato.coasting", ref AtoCoasting);
+            dict.Cfg("ato.coastenterband", ref AtoCoastEnterBand);
+            AtoCoastEnterBand = Clamp(AtoCoastEnterBand, 0.0, 5.0);
+            dict.Cfg("ato.coastband", ref AtoCoastBand);
+            AtoCoastBand = Clamp(AtoCoastBand, 0.1, 20.0);
+            if (AtoCoastBand <= AtoCoastEnterBand) AtoCoastBand = AtoCoastEnterBand + 0.1;
+            dict.Cfg("ato.coastmaxreferencerate", ref AtoCoastMaxReferenceRate);
+            AtoCoastMaxReferenceRate = Clamp(AtoCoastMaxReferenceRate, 0.0, 5.0);
+            dict.Cfg("ato.stoplookaheadseconds", ref AtoStopLookaheadSeconds);
+            AtoStopLookaheadSeconds = Clamp(AtoStopLookaheadSeconds, 0.0, 1.0);
+            dict.Cfg("ato.stopmarginmeters", ref AtoStopMarginMeters);
+            AtoStopMarginMeters = Clamp(AtoStopMarginMeters, 0.0, 1.0);
+            dict.Cfg("ato.stopguardratio", ref AtoStopGuardRatio);
+            AtoStopGuardRatio = Clamp(AtoStopGuardRatio, 0.3, 1.0);
+            dict.Cfg("ato.accelslewrate", ref AtoAccelerationSlewRate);
+            AtoAccelerationSlewRate = Clamp(AtoAccelerationSlewRate, 0.0, 50.0);
+            dict.Cfg("ato.brakenotchhysteresis", ref AtoBrakeNotchHysteresis);
+            AtoBrakeNotchHysteresis = Clamp(AtoBrakeNotchHysteresis, 0.0, 0.5);
+            dict.Cfg("ato.brakenotchminholdms", ref AtoBrakeNotchMinHoldMs);
+            if (AtoBrakeNotchMinHoldMs < 0) AtoBrakeNotchMinHoldMs = 0;
+            if (AtoBrakeNotchMinHoldMs > 2000) AtoBrakeNotchMinHoldMs = 2000;
+            dict.Cfg("ato.brakenotchstepup", ref AtoBrakeNotchStepUp);
+            if (AtoBrakeNotchStepUp < 1) AtoBrakeNotchStepUp = 1;
+            if (AtoBrakeNotchStepUp > 62) AtoBrakeNotchStepUp = 62;
+            dict.Cfg("ato.brakenotchstepdown", ref AtoBrakeNotchStepDown);
+            if (AtoBrakeNotchStepDown < 1) AtoBrakeNotchStepDown = 1;
+            if (AtoBrakeNotchStepDown > 62) AtoBrakeNotchStepDown = 62;
+        }
+
+        private static double Clamp(double value, double min, double max) {
+            if (double.IsNaN(value)) return min;
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
         }
 
         /// <summary>
