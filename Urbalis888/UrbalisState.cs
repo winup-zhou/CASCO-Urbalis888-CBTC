@@ -386,6 +386,32 @@ namespace Urbalis888
             Localised = localised;
         }
 
+        /// <summary>
+        /// 计算 M10 定位图标帧：
+        /// - 未定位：打叉 L；
+        /// - RM/IXL（含 RMR）：已定位显示 L（不受 MA/识别影响）；
+        /// - BM：已定位后不再显示定位图标，不要求完成 CBTC 头部识别；
+        /// - CBTC：已定位但尚未完成头部识别时显示 L；识别完成后即使 MA 暂时失效也隐藏；
+        ///   跳站显示按 PassStation 帧。
+        /// </summary>
+        internal static SpecialStateKind ResolveSpecialState(bool localised, bool offMode,
+            DeviceCapability deviceCapability, bool cmAmBaseAvailable,
+            OperationLevel signalMode, bool rmrMode, bool trainIdentified, bool passIndicator)
+        {
+            if (!localised) return SpecialStateKind.RmUnlocalised;
+            if (offMode) return SpecialStateKind.Normal;
+            if (deviceCapability == DeviceCapability.None) return SpecialStateKind.RmUnlocalised;
+            if (!cmAmBaseAvailable
+                && (signalMode == OperationLevel.IXL || rmrMode
+                    || (signalMode == OperationLevel.CBTC && !trainIdentified)))
+            {
+                return SpecialStateKind.RmLocalised;
+            }
+            if (signalMode == OperationLevel.CBTC && passIndicator)
+                return SpecialStateKind.PassStation;
+            return SpecialStateKind.Normal;
+        }
+
         public static void Reset()
         {
             Level = OperationLevel.CBTC;

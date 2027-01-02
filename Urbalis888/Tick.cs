@@ -1780,36 +1780,14 @@ static bool manualEbLatched;
 
             // M10：定位图标只在尚未形成 CM/AM 基础条件时显示；
             // 已定位且已经识别、下发移动授权后，不因初始化测试/成功提示而重新显示。
-            if (!localised)
-            {
-                UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
-            }
-            else if (UrbalisState.OffMode)
-            {
-                // OFF 下已定位后不再显示定位信息；未定位时仍保留未定位提示。
-                UrbalisState.SpecialState = SpecialStateKind.Normal;
-            }
-            else if (deviceCapability == DeviceCapability.None)
-            {
-                UrbalisState.SpecialState = SpecialStateKind.RmUnlocalised;
-            }
-            else if (!cmAmBaseAvailable
-                     && (signalMode == OperationLevel.IXL || UrbalisState.RMRMode
-                         || !UrbalisState.TrainIdentified))
-            {
-                // RM-IXL 不受该规则限制；BM/CBTC 已完成识别后，即使移动授权暂时失效
-                // 也不再把正常定位状态显示成未就绪定位图标（例如 BM 主应答器后的授权边界）。
-                UrbalisState.SpecialState = SpecialStateKind.RmLocalised;
-            }
-            else if (signalMode == OperationLevel.CBTC
-                     && StationManager.ShouldShowPassIndicator(location, GetTrainLength()))
-            {
-                UrbalisState.SpecialState = SpecialStateKind.PassStation;
-            }
-            else
-            {
-                UrbalisState.SpecialState = SpecialStateKind.Normal;
-            }
+            // BM 不要求 CBTC 头部识别，已定位后不再显示 L 图标（未定位时仍显示打叉 L）；
+            // CBTC 未完成头部识别时显示 L，识别完成后即使 MA 短暂失效也不恢复；
+            // RM/IXL（含 RMR）始终按实际定位状态显示；OFF 已定位后隐藏。
+            UrbalisState.SpecialState = UrbalisState.ResolveSpecialState(
+                localised, UrbalisState.OffMode, deviceCapability, cmAmBaseAvailable,
+                signalMode, UrbalisState.RMRMode, UrbalisState.TrainIdentified,
+                signalMode == OperationLevel.CBTC
+                    && StationManager.ShouldShowPassIndicator(location, GetTrainLength()));
 
             // 手动 EB 允许中途缓解；离开 EB 位后不再维持手动 EB 原因。
             if (driverEmergencyBrake)
